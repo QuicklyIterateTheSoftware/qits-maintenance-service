@@ -169,6 +169,28 @@ public final class Fixture {
 
   private Fixture() {}
 
+  /**
+   * The root pom with one more INTERNAL maven dependency, written out at a literal version — how a
+   * consumer pins a provider's pact or golden-master package (qits-2807). Call after {@link
+   * #scriptScan}; the answer replaces the root pom it scripted.
+   */
+  public static void scriptRootPomAlsoPinning(FakePeers peers, String artifactId, String version) {
+    String dependency =
+        "    <dependency>\n"
+            + "      <groupId>eu.wohlben.qits</groupId>\n"
+            + "      <artifactId>" + artifactId + "</artifactId>\n"
+            + "      <version>" + version + "</version>\n"
+            + "    </dependency>\n";
+    String pom = POM.replace("  </dependencies>\n</project>", dependency + "  </dependencies>\n</project>");
+    if (pom.equals(POM)) {
+      throw new IllegalStateException("the fixture pom has no closing dependencies block to extend");
+    }
+    peers.answer(
+        PeerTarget.GITHOST,
+        BLOB + "pom.xml",
+        FakePeers.Scripted.ok(pom, Map.of("Git-Commit-Sha", HEAD_SHA)));
+  }
+
   /** Everything a scan of one repository reads, answered. */
   public static void scriptScan(FakePeers peers) {
     peers.answer(

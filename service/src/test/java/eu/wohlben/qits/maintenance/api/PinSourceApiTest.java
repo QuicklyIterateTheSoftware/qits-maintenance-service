@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.api;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -8,6 +9,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.model.ReleaseOrigin;
 import eu.wohlben.qits.maintenance.peer.FakePeers;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.work.WorkQueue;
@@ -260,6 +262,116 @@ class PinSourceApiTest {
         .body(
             "pins.collect { it.name + ':' + it.version }",
             not(hasItem(coordinate(DAEMON_IMAGE, EVENTSTREAM_VERSION))));
+  }
+
+  // --- a contract carries nothing (qits-2807) ------------------------------------------------------
+
+  /** The provider whose release published the image and its contracts. */
+  private static final String PROVIDER_REPOSITORY = "qits-projects-service";
+
+  /** The provider's image, released at every version below. */
+  private static final String PROVIDER_IMAGE = "qits/qits-projects";
+
+  /** A contract version a consumer still pins — weeks behind, as live pins are. */
+  private static final String CONTRACT_VERSION = "2026.1027.154457";
+
+  /**
+   * One provider release as the frame left it: the image under {@code artifacts}, and the named
+   * coordinate under the given release.yml section.
+   */
+  private void theProviderRelease(String coordinate, String section) {
+    Instant at = Instant.parse("2026-10-27T15:44:57Z");
+    store.upsertArtifact(
+        Ecosystem.MAVEN,
+        coordinate,
+        CONTRACT_VERSION,
+        PROVIDER_REPOSITORY,
+        at,
+        new ReleaseOrigin(null, section, null));
+    store.upsertArtifact(
+        Ecosystem.DOCKER,
+        PROVIDER_IMAGE,
+        CONTRACT_VERSION,
+        PROVIDER_REPOSITORY,
+        at,
+        new ReleaseOrigin(null, "artifacts", null));
+  }
+
+  /** The docker rows the route serves, as {@code <name>:<version>}. */
+  private List<String> dockerRows() {
+    return given()
+        .header("Authorization", SuiteBearers.platform())
+        .when()
+        .get(BASE + "/pins")
+        .then()
+        .statusCode(200)
+        .extract()
+        .path("pins.findAll { it.ecosystem == 'docker' }.collect { it.name + ':' + it.version }");
+  }
+
+  /**
+   * A PACT PIN KEEPS ITSELF AND NOTHING ELSE. The consumer pins the provider's pact package at a
+   * version weeks old; the provider released an image at that version too, and that image is not
+   * kept on the pact's account — the pact is no image's carrier.
+   */
+  @Test
+  void aPactPinDerivesNoImageRow() {
+    String pact = "eu.wohlben.qits:qits-projects-service-pacts-qits-ci";
+    theProviderRelease(pact, "contracts");
+    Fixture.scriptRootPomAlsoPinning(peers, "qits-projects-service-pacts-qits-ci", CONTRACT_VERSION);
+    scan();
+
+    given()
+        .header("Authorization", SuiteBearers.platform())
+        .when()
+        .get(BASE + "/pins")
+        .then()
+        .statusCode(200)
+        // The pact pin itself is served, as the manifest wrote it…
+        .body("pins.collect { it.name + ':' + it.version }", hasItem(coordinate(pact, CONTRACT_VERSION)));
+    // …and it derives no image.
+    assertThat(
+        dockerRows(), not(hasItem(coordinate(PROVIDER_IMAGE, CONTRACT_VERSION))));
+  }
+
+  /** The same for a provider's golden-master package. */
+  @Test
+  void aGoldenMasterPinDerivesNoImageRow() {
+    String goldenMasters = "eu.wohlben.qits:qits-projects-golden-masters";
+    theProviderRelease(goldenMasters, "contracts");
+    Fixture.scriptRootPomAlsoPinning(peers, "qits-projects-golden-masters", CONTRACT_VERSION);
+    scan();
+
+    assertThat(
+        dockerRows(), not(hasItem(coordinate(PROVIDER_IMAGE, CONTRACT_VERSION))));
+  }
+
+  /**
+   * THE CASE THE RULE WAS WRITTEN FOR STILL DERIVES. A daemon-protocol coordinate is released under
+   * {@code artifacts} and stands for the image of the same version, so its pin keeps that image, with
+   * the pinning manifest and the {@code via} it always had.
+   */
+  @Test
+  void aDaemonProtocolPinStillDerivesItsImageRow() {
+    String protocol = "eu.wohlben.qits:qits-projects-daemon-protocol";
+    theProviderRelease(protocol, "artifacts");
+    Fixture.scriptRootPomAlsoPinning(peers, "qits-projects-daemon-protocol", CONTRACT_VERSION);
+    scan();
+
+    given()
+        .header("Authorization", SuiteBearers.platform())
+        .when()
+        .get(BASE + "/pins")
+        .then()
+        .statusCode(200)
+        .body(
+            "pins.findAll { it.ecosystem == 'docker' }.collect { it.name + ':' + it.version }",
+            hasItem(coordinate(PROVIDER_IMAGE, CONTRACT_VERSION)))
+        .body(
+            "pins.find { it.name == '" + PROVIDER_IMAGE + "' }.repository",
+            equalTo(Fixture.REPOSITORY))
+        .body("pins.find { it.name == '" + PROVIDER_IMAGE + "' }.manifestPath", equalTo("pom.xml"))
+        .body("pins.find { it.name == '" + PROVIDER_IMAGE + "' }.via", equalTo("maven " + protocol));
   }
 
   /**
