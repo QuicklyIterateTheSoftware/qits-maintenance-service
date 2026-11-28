@@ -248,7 +248,8 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
     if (declared == null) {
       return Plan.unknown(
           GroupConfig.PATH + " could not be read at the fold: "
-              + (file.message() == null ? file.status().name() : file.message()));
+              + (file.message() == null ? file.status().name() : file.message()),
+          file.status() == FileLookup.Status.UNREACHABLE);
     }
     if (!declared.ok()) {
       // The scan's own rule: an invalid file is a CONFIG_ERROR and nothing is bumped for it. FRESH
@@ -271,7 +272,8 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
           RepositoryConfig.PATH + " could not be read at the fold: "
               + (repositoryFile.message() == null
                   ? repositoryFile.status().name()
-                  : repositoryFile.message()));
+                  : repositoryFile.message()),
+          repositoryFile.status() == FileLookup.Status.UNREACHABLE);
     }
     if (!repository.ok()) {
       // The same rule as an invalid maintenance.yml, and for the same reason.
@@ -290,7 +292,8 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
     if (read.status() != FileLookup.Status.FOUND) {
       return Plan.unknown(
           "the manifests at the fold could not be read: "
-              + (read.message() == null ? read.status().name() : read.message()));
+              + (read.message() == null ? read.status().name() : read.message()),
+          read.status() == FileLookup.Status.UNREACHABLE);
     }
 
     boolean wrapper = wrapper(subject);

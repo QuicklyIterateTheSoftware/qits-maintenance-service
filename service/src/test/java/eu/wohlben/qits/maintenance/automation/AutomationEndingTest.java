@@ -167,6 +167,39 @@ class AutomationEndingTest {
   }
 
   /**
+   * <b>A head read the git host answered 421 recovers within one poll period</b> (qits-2793), and
+   * through the sweep itself — the scheduled job's own entry — not a poll called by hand.
+   * qits-edge-service-rr-207's row sat RUNNING on {@code HTTP 421} for 75 minutes on 2026-11-28; the
+   * sweep did re-read it every fifteen seconds, so what has to hold is that the row stays in the
+   * sweep's set while the git host fails, and that the first sweep after it answers ends it.
+   */
+  @Test
+  void aHeadReadAnswered421EndsOnTheFirstSweepOnceTheGitHostAnswers() {
+    UUID id = running();
+    Fixture.scriptForeignBranchMisdirected(peers, AutomationFixture.branch(REQUEST));
+    Fixture.scriptRun(peers, RUN, "SUCCESS");
+
+    for (int poll = 0; poll < 3; poll++) {
+      bumps.sweep();
+      queue.awaitIdle(Duration.ofSeconds(30));
+      MtBump waiting = store.bump(id).orElseThrow();
+      assertEquals(BumpStatus.RUNNING.name(), waiting.status, waiting.message);
+      assertTrue(waiting.message.startsWith(AutomationService.HEAD_UNREADABLE), waiting.message);
+      assertTrue(waiting.message.contains("HTTP 421"), waiting.message);
+    }
+
+    Fixture.scriptForeignBranchAt(peers, AutomationFixture.branch(REQUEST), PUSHED);
+    bumps.sweep();
+    queue.awaitIdle(Duration.ofSeconds(30));
+
+    MtBump done = store.bump(id).orElseThrow();
+    assertEquals(BumpStatus.SUCCEEDED.name(), done.status, done.message);
+    assertEquals(PUSHED, done.resultSha);
+    assertEquals(AutomationState.COMMITTED.name(), entry().state());
+    assertEquals(1, peers.bodiesFor(AutomationFixture.joinPath(REQUEST)).size(), "joined once");
+  }
+
+  /**
    * <b>A start head that could not be read sends nothing</b> (qits-206). Stored as "no branch", a run
    * that wrote nothing onto a branch already at BEFORE would end at BEFORE and read as a push. The
    * row stays REQUESTED and says why; once the head is readable, the next dispatch sends it.

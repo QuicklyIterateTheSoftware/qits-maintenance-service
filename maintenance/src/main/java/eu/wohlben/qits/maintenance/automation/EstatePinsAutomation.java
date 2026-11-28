@@ -299,7 +299,8 @@ public class EstatePinsAutomation implements ReleaseRequestAutomation {
       default -> {
         return Plan.unknown(
             "the submodule declaration at the fold could not be read: "
-                + describe(declaration.status(), declaration.message()));
+                + describe(declaration.status(), declaration.message()),
+            declaration.status() == FileLookup.Status.UNREACHABLE);
       }
     }
     List<Declared> declared = new ArrayList<>();

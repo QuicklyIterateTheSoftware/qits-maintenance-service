@@ -3,6 +3,7 @@ package eu.wohlben.qits.maintenance.peer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.http.QitsHttpClients;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.net.URI;
@@ -43,6 +44,10 @@ import org.jboss.logging.Logger;
  * <p><b>Nothing throws.</b> A scan reads every repository in the catalog, so one unreachable peer
  * — or one call this process has no bearer for — must cost one row's status and not the run.
  *
+ * <p><b>A {@code 421} is asked once more on a fresh connection</b> (qits-2793), through {@link
+ * FreshConnectionOnMisdirected}: every peer is reached through an edge, and a pooled connection to
+ * the wrong one answers 421 until it is replaced.
+ *
  * <p><b>A response is bounded.</b> A packument for a popular package is megabytes of version
  * history and this service reads one field out of it; an unbounded read would let one dependency's
  * release count decide this process's heap.
@@ -66,8 +71,9 @@ public class PeerClient {
   @Inject QitsHttpClients clients;
 
   /** One client for the life of the process — a scan is hundreds of calls and a new pool per call
-   * is waste. An INSTANCE field, never static: a static HttpClient is a native-image hazard. */
-  private volatile HttpClient client;
+   * is waste. An INSTANCE field, never static: a static HttpClient is a native-image hazard.
+   * Replaced whole on a 421 (qits-2793): see {@link FreshConnectionOnMisdirected}. */
+  private volatile FreshConnectionOnMisdirected client;
 
   /** The absolute url a path resolves to on one target. */
   public String url(PeerTarget target, String path) {
@@ -224,18 +230,29 @@ public class PeerClient {
         .orElseThrow(() -> new IllegalStateException(target.urlKey() + " is not configured"));
   }
 
-  private HttpClient client() {
-    HttpClient existing = client;
+  private FreshConnectionOnMisdirected client() {
+    FreshConnectionOnMisdirected existing = client;
     if (existing == null) {
       synchronized (this) {
         existing = client;
         if (existing == null) {
-          existing = clients.wrap(HttpClient.newBuilder().connectTimeout(callTimeout).build());
+          existing =
+              new FreshConnectionOnMisdirected(
+                  () -> clients.wrap(HttpClient.newBuilder().connectTimeout(callTimeout).build()));
           client = existing;
         }
       }
     }
     return existing;
+  }
+
+  /** Shuts the client down with the bean, when one was ever built. */
+  @PreDestroy
+  void close() {
+    FreshConnectionOnMisdirected existing = client;
+    if (existing != null) {
+      existing.shutdownNow();
+    }
   }
 
   /**

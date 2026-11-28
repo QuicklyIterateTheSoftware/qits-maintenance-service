@@ -209,6 +209,13 @@ public class AutomationService {
   public static final String PLANNING = "planning: the plan is read before the run is sent";
 
   /**
+   * How a re-run row's sentence starts while its plan cannot be read because the git host could not
+   * be asked (qits-2793); the rest is the plan's reason. The row stays REQUESTED and unplanned, and
+   * the plan the next poll reads clears it.
+   */
+  public static final String PLAN_UNREADABLE = "planning waits for the git host: ";
+
+  /**
    * How a row waiting behind {@link #MAX_RUNNING} starts its sentence (qits-2226); the rest names
    * the rows holding the slots. Cleared when the row is sent.
    */
@@ -1050,7 +1057,9 @@ public class AutomationService {
    *   <li>a kind whose plan IS its change list (estate pins, and any SOURCE_BRANCHES kind) ends the
    *       row NOTHING_TO_DO on a FRESH plan, because a run with nothing to change writes nothing,
    *       and FAILED on an undecided one — the sentence the door's 409 used to carry, now on the row
-   *       where qits-projects' gate and a person read it;
+   *       where qits-projects' gate and a person read it — unless what it could not read was the git
+   *       host's to answer ({@link Plan#unreachable()}, qits-2793): then the row stays REQUESTED and
+   *       unplanned with {@link #PLAN_UNREADABLE}, and the next poll plans it again;
    *   <li>any other kind is run whatever its plan says, because somebody asked for it to be RUN: a
    *       FRESH or undecided plan does not talk an own-branch kind out of it, and only a RUN plan's
    *       own payload fields are kept;
@@ -1088,6 +1097,20 @@ public class AutomationService {
           return Optional.empty();
         }
         case UNKNOWN -> {
+          if (plan.unreachable()) {
+            // THE GIT HOST'S MOMENT, NOT THE ROW'S (qits-2793). Failing it held the request until
+            // somebody pressed again: qits-mirror-service-rr-162's bump went FAILED on a 421 that a
+            // stale connection answered. Left REQUESTED and unplanned, the sweep's re-dispatch plans
+            // it again every poll-interval, and the first read the git host answers decides it.
+            String waits = PLAN_UNREADABLE + plan.reason() + "; the next poll plans it again";
+            // bumpWaits writes onto a row that is still REQUESTED only: one a second press
+            // superseded meanwhile keeps its ending.
+            if (!waits.equals(row.message) && store.bumpWaits(row.id, waits)) {
+              LOG.infof("The %s re-run %s of %s waits for the git host: %s", kind.kind(), row.id,
+                  row.repository, plan.reason());
+            }
+            return Optional.empty();
+          }
           fail(row, kind.label() + " could not be planned: " + plan.reason());
           LOG.warnf("The %s re-run %s of %s could not be planned: %s", kind.kind(), row.id,
               row.repository, plan.reason());

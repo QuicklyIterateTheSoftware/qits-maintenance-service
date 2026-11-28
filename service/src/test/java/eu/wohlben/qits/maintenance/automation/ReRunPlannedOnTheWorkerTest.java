@@ -82,6 +82,8 @@ class ReRunPlannedOnTheWorkerTest {
 
   @Inject WorkQueue queue;
 
+  @Inject BumpService bumps;
+
   @BeforeEach
   void scriptThePeers() {
     queue.awaitIdle(Duration.ofSeconds(60));
@@ -230,6 +232,47 @@ class ReRunPlannedOnTheWorkerTest {
     assertTrue(ended.message.startsWith("fresh: "), ended.message);
     assertEquals(1, rows().size(), "one row, the one the door opened");
     assertTrue(peers.bodiesFor(CiClient.TRIGGER_PATH).isEmpty(), "nothing sent to qits-ci");
+  }
+
+  /**
+   * <b>A plan the git host could not be asked for waits, it does not fail</b> (qits-2793).
+   * qits-mirror-service-rr-162's re-run went FAILED on {@code maintenance.yml ... HTTP 421} and held
+   * the request until somebody pressed again. Now the row stays REQUESTED and unplanned, saying
+   * why, sends nothing while the git host fails, and the first sweep after it answers plans it and
+   * sends it, once.
+   */
+  @Test
+  void aPlanReadTheGitHostFailedWaitsAndIsPlannedOnTheNextSweep() {
+    peers.answer(
+        PeerTarget.GITHOST, PLAN_READ, FakePeers.Scripted.status(421, "{\"error\":\"misdirected\"}"));
+
+    String id = rerun(BODY).when().post(RERUN).then().statusCode(202).extract().path("id");
+    assertTrue(queue.awaitIdle(Duration.ofSeconds(60)), "the worker read the plan");
+    for (int poll = 0; poll < 2; poll++) {
+      MtBump waiting = store.bump(UUID.fromString(id)).orElseThrow();
+      assertEquals(BumpStatus.REQUESTED.name(), waiting.status, waiting.message);
+      assertNull(waiting.changes, "still unplanned, so the next dispatch plans it again");
+      assertTrue(waiting.message.startsWith(AutomationService.PLAN_UNREADABLE), waiting.message);
+      assertTrue(waiting.message.contains("HTTP 421"), waiting.message);
+      assertTrue(peers.bodiesFor(CiClient.TRIGGER_PATH).isEmpty(), "nothing sent to qits-ci");
+      bumps.sweep();
+      assertTrue(queue.awaitIdle(Duration.ofSeconds(60)));
+    }
+
+    // The git host answers again: no maintenance.yml at the fold, the fallback configuration.
+    peers.answer(PeerTarget.GITHOST, PLAN_READ, FakePeers.Scripted.status(404, ""));
+    bumps.sweep();
+    assertTrue(queue.awaitIdle(Duration.ofSeconds(60)));
+
+    MtBump sent = store.bump(UUID.fromString(id)).orElseThrow();
+    assertEquals(BumpStatus.RUNNING.name(), sent.status, sent.message);
+    assertNull(sent.message, "the plan cleared the waiting sentence");
+    assertEquals(
+        List.of(EVENTSTREAM),
+        BumpService.changes(sent).stream().map(Change::name).toList(),
+        "the plan's changes, written onto the row");
+    assertEquals(1, rows().size(), "one row, the one the door opened");
+    assertEquals(1, peers.bodiesFor(CiClient.TRIGGER_PATH).size(), "sent once");
   }
 
   /**

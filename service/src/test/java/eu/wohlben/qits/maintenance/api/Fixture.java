@@ -298,6 +298,18 @@ public final class Fixture {
   }
 
   /**
+   * …and the same branch answered {@code 421 Misdirected Request} (qits-2793): what a pooled
+   * connection to the wrong edge answers, and like any other answer that is not 2xx or 404, no
+   * verdict.
+   */
+  public static void scriptForeignBranchMisdirected(FakePeers peers, String branch) {
+    peers.answer(
+        PeerTarget.GITHOST,
+        TREE + branch.replace("/", "%2F"),
+        FakePeers.Scripted.status(421, "{\"error\":\"misdirected\"}"));
+  }
+
+  /**
    * …and the same branch NOT THERE: a 404 on the root tree, which the reader answers GONE. Unlike
    * {@link #scriptForeignBranchUnreachable}, that is a fact about the branch (qits-206).
    */
