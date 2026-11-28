@@ -18,14 +18,16 @@
         }
       },
       "description": "listDependencyPins: listPins",
-      "key": "a381ef73",
+      "key": "6bb6f5c",
       "pending": false,
       "providerStates": [
         {
           "name": "an application serving with a rollback version",
           "params": {
+            "applicationId": "00000000-0000-4000-8000-000000000001:contract-app-00000001",
             "applicationName": "contract-app-00000001",
-            "environmentId": "00000000-0000-4000-8000-000000000001"
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "version": "2026.101.120000"
           }
         }
       ],
