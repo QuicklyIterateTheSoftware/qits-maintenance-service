@@ -794,6 +794,12 @@ POST /sbom-check/runs                             → 202 the report above, once
   a `P0D` window and `RELEASES_KEPT=2`. A derived row carries `via` (`maven eu.wohlben.qits:…`) and
   the repository and manifest of the **pinning** pom; a row a `FROM` line really wrote carries none,
   and where both exist the stored row wins.
+  **A contract carries nothing (qits-2807).** A coordinate its release declared under `contracts:`
+  — a pact package or a golden-master package, `mt_artifact.section = 'contracts'` off the
+  `SoftwareRelease` frame — keeps itself and no image or daemon. Consumers pin their providers'
+  contracts and let them lag for weeks; counted as carriers, those pins kept 783 of 828 served docker
+  rows alive on 2026-11-28. The rule reads the release's own section (`ArtifactGraph.carrierProducers`),
+  never a name pattern.
 - **The same rule one artifact type over: the `daemon` rows.** `control/CarriedDaemons` is
   `control/CarriedImages` with the platform's binary store in place of the registry — for every
   internal maven or npm pin, the repository that released that coordinate, and every **daemon**

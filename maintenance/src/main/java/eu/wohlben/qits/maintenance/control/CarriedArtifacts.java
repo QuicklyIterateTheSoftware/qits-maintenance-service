@@ -24,6 +24,14 @@ import java.util.function.Function;
  * the rule that a manifest which already writes the coordinate out wins, because its row is the one
  * a bump can edit. Two copies of those would be two places to fix the day one of them is wrong.
  *
+ * <p><b>A contract carries nothing (qits-2807).</b> A coordinate its release declared under {@code
+ * contracts:} — a pact package, a golden-master package — is stamped with the release's version
+ * like the rest, but it does not stand for the image or the binary. Consumers pin their providers'
+ * contracts and let them lag for weeks, so counting such a pin as a carrier kept every old image
+ * of every provider alive: live on 2026-11-28, 783 of 828 served docker rows. The carrier lookup is
+ * therefore {@link ArtifactGraph#carrierProducers}, which leaves contracts out by the section the
+ * {@code SoftwareRelease} frame announced, never by a name pattern.
+ *
  * <p>What is NOT shared is the reasoning, and that is deliberate: each caller's javadoc says which
  * hole in the keep-set it closes and what was measured, because those are different facts about
  * different stores with different retention.
@@ -43,7 +51,8 @@ final class CarriedArtifacts {
    * @param pins the stored pin rows, already filtered to INTERNAL and to a known ecosystem — which
    *     is what makes the producer lookup meaningful: an external coordinate is somebody else's
    *     release and carries nothing of ours
-   * @param graph the read side of what our releases contain, for {@link ArtifactGraph#producers}
+   * @param graph the read side of what our releases contain, for {@link
+   *     ArtifactGraph#carrierProducers}
    * @param carriedEcosystem what the derived rows are served AS — a wire spelling the consumer
    *     matches exactly, so it is a contract rather than a label
    * @param releasedWith the caller's half: what each named release carried, keyed repository to
@@ -60,8 +69,9 @@ final class CarriedArtifacts {
       return List.of();
     }
     // Which repository released each coordinate anybody pins, read once. A carrier that names no
-    // release of ours — a coordinate this platform has never published — falls out here.
-    Map<String, String> producers = graph.producers();
+    // release of ours — a coordinate this platform has never published — falls out here, and so
+    // does a contract (a pact or golden-master package): it keeps itself and nothing else.
+    Map<String, String> producers = graph.carrierProducers();
     Map<String, Set<String>> versionsByRepository = new LinkedHashMap<>();
     for (PinSourceDto.ArtifactPinDto pin : pins) {
       String repository = carrierOf(producers, pin);
@@ -113,7 +123,7 @@ final class CarriedArtifacts {
 
   /**
    * The repository whose release published this pin's coordinate, or null when it carries nothing of
-   * ours.
+   * ours — including when that coordinate is a contract, which {@code producers} already left out.
    *
    * <p>DOCKER and GITLINK are refused at the door rather than filtered later: an image is its own
    * carrier and resolving one would restate the row it came from, and a gitlink's version is a

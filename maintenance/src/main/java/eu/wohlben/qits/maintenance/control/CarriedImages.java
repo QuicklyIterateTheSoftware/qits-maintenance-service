@@ -50,6 +50,15 @@ import java.util.List;
  * supplied pin document has to land before this one can ship, for a keep that is not a different
  * kind of fact.
  *
+ * <p><b>Only a coordinate that stands for an image carries one (qits-2807).</b> The release also
+ * stamps its CONTRACTS — pact packages, golden-master packages, declared under {@code contracts:} in
+ * release.yml — with the same version, and consumers pin those and let them lag for weeks. Reading
+ * such a pin as a carrier kept a full old image alive per lagging pin: live on 2026-11-28, 783 of 828
+ * served docker rows came via a pact (305) or golden-master (478) package and only 22 via a
+ * daemon-protocol coordinate. A contract pin keeps itself and nothing else; the walk tells it apart
+ * by the release's own {@code section}, not by its name — see {@link
+ * ArtifactGraph#carrierProducers}.
+ *
  * <p><b>No artifact row, no keep, and that is honest rather than defensive.</b> Nothing asserted an
  * image for a version this service never saw released, and inventing one would put a name in a
  * keep-set that no release ever carried. The window that matters is the freshly released version,

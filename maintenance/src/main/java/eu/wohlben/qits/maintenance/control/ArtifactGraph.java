@@ -379,6 +379,29 @@ public class ArtifactGraph {
    * {@link RepositoryNames}' as everywhere else here.
    */
   public Map<String, String> producers() {
+    return producers(false);
+  }
+
+  /**
+   * <b>WHO PUBLISHES WHAT, CONTRACTS LEFT OUT</b> — {@link #producers} without the coordinates a
+   * release declared under {@code contracts:} in {@code .config/qits/release.yml} (qits-2807).
+   *
+   * <p>The carrier lookup of {@link CarriedArtifacts}. A pact package or a golden-master package is
+   * stamped with the release's version like everything else that release published, but it does not
+   * stand for an image or a daemon binary: consumers pin a provider's contracts and let them lag for
+   * weeks, so treating such a pin as a carrier kept every old image of the provider alive. A contract
+   * pin keeps itself and nothing else.
+   *
+   * <p>The section is the release's own word, off the {@code SoftwareRelease} frame into {@code
+   * mt_artifact.section} (V14; V15 filled it for rows announced before the frame carried it). A null
+   * section counts as {@code artifacts}, as everywhere else it is read. The newest row per coordinate
+   * decides, as in {@link #producers}.
+   */
+  public Map<String, String> carrierProducers() {
+    return producers(true);
+  }
+
+  private Map<String, String> producers(boolean withoutContracts) {
     RepositoryNames names = names();
     Map<String, String> byCoordinate = new LinkedHashMap<>();
     for (MtArtifact artifact : store.newestArtifactPerName()) {
@@ -386,10 +409,16 @@ public class ArtifactGraph {
       if (repository == null || repository.isBlank() || artifact.name == null) {
         continue;
       }
+      if (withoutContracts && CONTRACTS_SECTION.equalsIgnoreCase(artifact.section)) {
+        continue;
+      }
       byCoordinate.putIfAbsent(producerKey(artifact.ecosystem, artifact.name), repository);
     }
     return Map.copyOf(byCoordinate);
   }
+
+  /** The release.yml section a contract artifact (pact, golden master) is announced under. */
+  static final String CONTRACTS_SECTION = "contracts";
 
   /**
    * <b>WHICH REPOSITORY A DEPLOYED APPLICATION IS BUILT FROM</b> — application name to the catalog
