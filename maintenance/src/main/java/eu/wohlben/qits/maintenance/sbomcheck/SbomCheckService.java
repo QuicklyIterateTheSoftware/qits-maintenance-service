@@ -2,6 +2,7 @@ package eu.wohlben.qits.maintenance.sbomcheck;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.maintenance.catalog.CatalogEntry;
 import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import eu.wohlben.qits.maintenance.dto.SbomCheckReportDto;
@@ -290,7 +291,7 @@ public class SbomCheckService {
         new SbomCheckReportDto(
             now, fileTickets, entries(counted), List.copyOf(warnings), openTickets());
     try {
-      store.recordSbomCheckRun(UUID.randomUUID(), now, fileTickets, json.writeValueAsString(report));
+      store.recordSbomCheckRun(Ids.newId(), now, fileTickets, json.writeValueAsString(report));
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("the sbom check report does not serialize", e);
     }

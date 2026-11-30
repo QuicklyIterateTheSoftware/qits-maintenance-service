@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
 import eu.wohlben.qits.db.DbRetry;
+import eu.wohlben.qits.id.Ids;
 import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
@@ -249,7 +250,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           MtPin.delete("repository", name);
           for (ParsedPin pin : pins) {
             MtPin stored = new MtPin();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.repository = name;
             stored.manifestPath = pin.manifestPath();
             stored.ecosystem = pin.ecosystem().wireName();
@@ -265,7 +266,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           int ordinal = 0;
           for (GroupConfig.Group group : groups) {
             MtGroup stored = new MtGroup();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.repository = name;
             stored.name = group.name();
             stored.ordinal = ordinal++;
@@ -280,7 +281,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           MtGitlinkPin.delete("repository", name);
           for (GitlinkPin pin : gitlinkPins == null ? List.<GitlinkPin>of() : gitlinkPins) {
             MtGitlinkPin stored = new MtGitlinkPin();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.repository = name;
             stored.gitlinkPath = pin.gitlinkPath();
             stored.submodule = pin.submodule();
@@ -369,7 +370,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
             return;
           }
           MtGitlinkTree row = new MtGitlinkTree();
-          row.id = UUID.randomUUID();
+          row.id = Ids.newId();
           row.submodule = submodule;
           row.sha = sha;
           row.pins = writeJson(pins);
@@ -699,7 +700,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           boolean fresh = row == null;
           if (fresh) {
             row = new MtLatest();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.ecosystem = ecosystem.wireName();
             row.name = name;
           }
@@ -782,7 +783,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
     boolean fresh = row == null;
     if (fresh) {
       row = new MtLatest();
-      row.id = UUID.randomUUID();
+      row.id = Ids.newId();
       row.ecosystem = ecosystem.wireName();
       row.name = name;
     }
@@ -851,7 +852,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           }
           if (row == null) {
             row = new MtPublishedArtifact();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.repository = repository;
             row.ecosystem = ecosystem.wireName();
             row.name = name;
@@ -901,7 +902,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               .createNativeQuery(
                   "insert into mt_finalized_release (id, repository, version, finalized_at)"
                       + " values (?1, ?2, ?3, ?4) on conflict (repository, version) do nothing")
-              .setParameter(1, UUID.randomUUID())
+              .setParameter(1, Ids.newId())
               .setParameter(2, repository)
               .setParameter(3, version)
               .setParameter(4, finalizedAt)
@@ -1066,7 +1067,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           boolean fresh = row == null;
           if (fresh) {
             row = new MtLatest();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.ecosystem = Ecosystem.GITLINK.wireName();
             row.name = name;
           }
@@ -1216,7 +1217,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           List<String> added = new ArrayList<>();
           for (String provider : wanted) {
             MtPactEdge edge = new MtPactEdge();
-            edge.id = UUID.randomUUID();
+            edge.id = Ids.newId();
             edge.consumerRepository = consumer;
             edge.providerRepository = provider;
             edge.persist();
@@ -1307,7 +1308,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         "open a " + scope + " scan",
         () -> {
           MtScan row = new MtScan();
-          row.id = UUID.randomUUID();
+          row.id = Ids.newId();
           row.scope = scope.name();
           row.repository = repository;
           row.trigger = trigger;
@@ -1448,7 +1449,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           }
           if (fresh) {
             row = new MtBranch();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.repository = repository;
             row.groupName = group;
           }
@@ -1482,7 +1483,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               MtBranch.find("repository = ?1 and groupName = ?2", repository, group).firstResult();
           if (row == null) {
             row = new MtBranch();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.repository = repository;
             row.groupName = group;
             row.branch = branchName;
@@ -2237,7 +2238,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               .setParameter(
                   1, "automation|" + opening.repository() + "|" + opening.kind() + "|" + scope)
               .getSingleResult();
-          UUID id = UUID.randomUUID();
+          UUID id = Ids.newId();
           if (exclusive) {
             List<MtBump> active =
                 opening.requestId() != null
@@ -2476,7 +2477,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                         + " (id, request_id, fold_sha, automation_kind, detail, created_at)"
                         + " values (?1, ?2, ?3, ?4, ?5, ?6)"
                         + " on conflict (request_id, fold_sha, automation_kind) do nothing")
-                .setParameter(1, UUID.randomUUID())
+                .setParameter(1, Ids.newId())
                 .setParameter(2, requestId)
                 .setParameter(3, foldSha)
                 .setParameter(4, kind)
@@ -2791,7 +2792,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
             return row.id;
           }
           row = new MtArtifact();
-          row.id = UUID.randomUUID();
+          row.id = Ids.newId();
           row.ecosystem = type;
           row.name = name;
           row.version = version;
@@ -2834,7 +2835,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           MtArtifact row = artifactRow(type, name, version);
           if (row == null) {
             row = new MtArtifact();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.ecosystem = type;
             row.name = name;
             row.version = version;
@@ -2896,7 +2897,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
             // EVERY FIELD BEFORE THE PERSIST — the same rock replaceInventory names: a query below
             // makes Hibernate flush, and a row whose not-null columns are still unset fails the
             // flush rather than the insert.
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.artifactId = artifactId;
             stored.bomRef = component.bomRef();
             stored.purl = component.purl();
@@ -2913,7 +2914,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               continue;
             }
             MtArtifactEdge stored = new MtArtifactEdge();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.artifactId = artifactId;
             // -1 is the root, which is the artifact row itself and has no component id.
             stored.parentComponentId = edge.parent() < 0 ? null : ids.get(edge.parent());
@@ -3381,7 +3382,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                   .firstResult();
           if (row == null) {
             row = new MtSbomTicket();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.projectId = projectId;
             row.ecosystem = ecosystem;
             row.name = name;
@@ -3484,7 +3485,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           boolean fresh = row == null;
           if (fresh) {
             row = new MtRelease();
-            row.id = UUID.randomUUID();
+            row.id = Ids.newId();
             row.repository = repository;
             row.version = version;
           }
@@ -3502,7 +3503,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               continue;
             }
             MtReleasePin stored = new MtReleasePin();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.releaseId = row.id;
             stored.ecosystem = pin.ecosystem().wireName();
             stored.name = pin.name();
@@ -3619,7 +3620,7 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
               continue;
             }
             MtMainPin stored = new MtMainPin();
-            stored.id = UUID.randomUUID();
+            stored.id = Ids.newId();
             stored.repository = repository;
             stored.sha = sha;
             stored.ecosystem = pin.ecosystem();

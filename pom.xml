@@ -100,7 +100,9 @@
              container can actually reach — see docker/Dockerfile and .qits-maven-settings.xml. -->
         <qits.db-core.version>2026.1107.191249</qits.db-core.version>
         <qits.auth-core.version>2026.1129.90331</qits.auth-core.version>
-        <qits.arch-rules.version>2026.1113.14706</qits.arch-rules.version>
+        <!-- The v7 id generator, qits-2910. -->
+        <qits.id-core.version>2026.1130.202517</qits.id-core.version>
+        <qits.arch-rules.version>2026.1130.202517</qits.arch-rules.version>
         <!-- Service-to-service HTTP that says who is calling: QitsHttpClients.wrap turns a raw
              java.net.http.HttpClient into one that opens a CLIENT span and sends traceparent plus
              X-Qits-Caller; the server filter (jandex-discovered off this jar alone) records an
@@ -394,8 +396,15 @@
                 <version>${qits.db-core.version}</version>
             </dependency>
             <dependency>
+                <!-- Ids.newId(): time-ordered UUID v7 minting (qits-2910). -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-id-core</artifactId>
+                <version>${qits.id-core.version}</version>
+            </dependency>
+            <dependency>
                 <!-- The platform's shared rules, test scope. DatasourceBaselineRules is what this
-                     repo takes them for. -->
+                     repo takes them for; IdRules (qits-2910) refuses UUID.randomUUID() outside
+                     @RandomUuid. -->
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-arch-rules</artifactId>
                 <version>${qits.arch-rules.version}</version>

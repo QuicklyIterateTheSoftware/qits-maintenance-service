@@ -525,6 +525,10 @@ failed the insert would leave a repository looking as though it pins nothing —
 Schema changes go in `maintenance/src/main/resources/db/maintenance/migration/`, hand-written, its
 own lineage on its own datasource. Keep appending, never edit an applied migration.
 
+New ids are UUIDv7: mint them with `eu.wohlben.qits.id.Ids.newId()`; a SQL backfill that mints ids
+uses `uuidv7()`. `UUID.randomUUID()` only for secrets, nonces or kept prefixes, under `@RandomUuid`
+(qits-2910).
+
 **`ScanTrigger` and the five status enums are `@Enumerated`-style string columns under no check
 constraint, so a new value is one enum constant and no migration.** `ScanTrigger.EVENT` arrived that
 way. The invariant lives where the writes are — `ScanService.request` is the only writer of
