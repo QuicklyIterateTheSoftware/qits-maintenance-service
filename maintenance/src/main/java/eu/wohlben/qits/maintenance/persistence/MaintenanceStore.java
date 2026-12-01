@@ -13,6 +13,7 @@ import eu.wohlben.qits.maintenance.entity.MtArtifactEdge;
 import eu.wohlben.qits.maintenance.entity.MtAutomationDeferral;
 import eu.wohlben.qits.maintenance.entity.MtBranch;
 import eu.wohlben.qits.maintenance.entity.MtBump;
+import eu.wohlben.qits.maintenance.entity.MtBumpDependency;
 import eu.wohlben.qits.maintenance.entity.MtFinalizedRelease;
 import eu.wohlben.qits.maintenance.entity.MtGitlinkPin;
 import eu.wohlben.qits.maintenance.entity.MtGitlinkTree;
@@ -30,6 +31,7 @@ import eu.wohlben.qits.maintenance.entity.MtSbomCheckRun;
 import eu.wohlben.qits.maintenance.entity.MtSbomTicket;
 import eu.wohlben.qits.maintenance.entity.MtSbomTicketVersion;
 import eu.wohlben.qits.maintenance.entity.MtScan;
+import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.error.BumpAlreadyActiveException;
 import eu.wohlben.qits.maintenance.latest.LatestLookup;
 import eu.wohlben.qits.maintenance.latest.VersionOrder;
@@ -1917,6 +1919,92 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           List<MtBump> ofOne =
               MtBump.find("repository = ?1", newestFirst, repository).page(0, limit).list();
           return ofOne;
+        });
+  }
+
+  /**
+   * One pin a bump moved, as {@link #replaceBumpDependencies} records it (qits-2994).
+   *
+   * @param upstreamRepository the repository whose releases {@code versions} walks; null for a change
+   *     with no changelog range
+   * @param versions the range, oldest first; empty for a change with no range
+   */
+  public record BumpDependency(
+      String ecosystem,
+      String manifestPath,
+      String name,
+      String from,
+      String to,
+      String upstreamRepository,
+      List<SkippedVersionDto> versions) {}
+
+  /**
+   * <b>Replaces what one bump moved</b> (qits-2994): its rows deleted and the given ones written in
+   * ONE transaction, positions in list order. A retried dispatch writes again, so a bump holds the
+   * rows of its newest attempt and never a mix of two.
+   */
+  @ActivateRequestContext
+  public void replaceBumpDependencies(UUID bumpId, List<BumpDependency> dependencies) {
+    DbRetry.runInNewTx(
+        "replace the dependency changes of bump " + bumpId,
+        () -> {
+          MtBumpDependency.delete("bumpId", bumpId);
+          int position = 0;
+          for (BumpDependency dependency : dependencies) {
+            MtBumpDependency row = new MtBumpDependency();
+            row.id = Ids.newId();
+            row.bumpId = bumpId;
+            row.position = position++;
+            row.ecosystem = dependency.ecosystem();
+            row.manifestPath = dependency.manifestPath() == null ? "" : dependency.manifestPath();
+            row.name = dependency.name();
+            row.fromVersion = dependency.from();
+            row.toVersion = dependency.to();
+            row.upstreamRepository = dependency.upstreamRepository();
+            row.versions = writeJson(dependency.versions());
+            row.persist();
+          }
+          getEntityManager().flush();
+        });
+  }
+
+  /** What the given bumps moved, by bump and then in each bump's change order. */
+  @ActivateRequestContext
+  public List<MtBumpDependency> bumpDependencies(Collection<UUID> bumpIds) {
+    if (bumpIds == null || bumpIds.isEmpty()) {
+      return List.of();
+    }
+    return DbRetry.inNewTx(
+        "read the dependency changes of " + bumpIds.size() + " bump(s)",
+        () -> {
+          List<MtBumpDependency> rows =
+              MtBumpDependency.find(
+                      "bumpId in ?1", Sort.by("bumpId").and("position"), List.copyOf(bumpIds))
+                  .list();
+          return rows;
+        });
+  }
+
+  /**
+   * The bumps that pushed one of {@code shas} ({@code result_sha}), newest finished first — a bump
+   * still running has none.
+   */
+  @ActivateRequestContext
+  public List<MtBump> bumpsByResultSha(Collection<String> shas) {
+    if (shas == null || shas.isEmpty()) {
+      return List.of();
+    }
+    return DbRetry.inNewTx(
+        "read the bumps that pushed " + shas.size() + " commit(s)",
+        () -> {
+          List<MtBump> rows =
+              MtBump.find(
+                      "resultSha in ?1",
+                      Sort.by(
+                          "finishedAt", Sort.Direction.Descending, Sort.NullPrecedence.NULLS_LAST),
+                      List.copyOf(shas))
+                  .list();
+          return rows;
         });
   }
 

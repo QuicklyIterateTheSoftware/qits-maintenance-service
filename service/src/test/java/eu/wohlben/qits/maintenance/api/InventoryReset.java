@@ -7,6 +7,7 @@ import eu.wohlben.qits.maintenance.entity.MtArtifactEdge;
 import eu.wohlben.qits.maintenance.entity.MtAutomationDeferral;
 import eu.wohlben.qits.maintenance.entity.MtBranch;
 import eu.wohlben.qits.maintenance.entity.MtBump;
+import eu.wohlben.qits.maintenance.entity.MtBumpDependency;
 import eu.wohlben.qits.maintenance.entity.MtGitlinkPin;
 import eu.wohlben.qits.maintenance.entity.MtGitlinkTree;
 import eu.wohlben.qits.maintenance.entity.MtGroup;
@@ -70,6 +71,8 @@ public class InventoryReset {
     MtArtifactComponent.deleteAll();
     MtArtifact.deleteAll();
     MtAutomationDeferral.deleteAll();
+    // What a bump moved (V34) points at its bump; the cascade would take it, but say so.
+    MtBumpDependency.deleteAll();
     MtBump.deleteAll();
     // What this service remembers about release requests (V21): who opened one, its upstream
     // restarts. A leftover "opened by maintenance" would plan external upgrades in the next test.

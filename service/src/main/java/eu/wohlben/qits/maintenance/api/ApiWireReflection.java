@@ -7,6 +7,9 @@ import eu.wohlben.qits.maintenance.dto.AutomationKindsDto;
 import eu.wohlben.qits.maintenance.dto.BumpDto;
 import eu.wohlben.qits.maintenance.dto.BumpStandingDto;
 import eu.wohlben.qits.maintenance.dto.PendingBumpsDto;
+import eu.wohlben.qits.maintenance.dto.DependencyChangeDto;
+import eu.wohlben.qits.maintenance.dto.DependencyChangesDto;
+import eu.wohlben.qits.maintenance.dto.DependencyCommitDto;
 import eu.wohlben.qits.maintenance.dto.DependencyDto;
 import eu.wohlben.qits.maintenance.dto.DownstreamDto;
 import eu.wohlben.qits.maintenance.dto.DependentDto;
@@ -25,6 +28,7 @@ import eu.wohlben.qits.maintenance.dto.RepositoryDetailDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDto;
 import eu.wohlben.qits.maintenance.dto.SbomCheckReportDto;
 import eu.wohlben.qits.maintenance.dto.ScanDto;
+import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.dto.TransitiveDto;
 import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
@@ -108,6 +112,12 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       BumpStandingDto.StandingEntryDto.class,
       BumpStandingDto.StandingChangeDto.class,
       ScanDto.class,
+      // What each bump commit moved (qits-2994). SkippedVersionDto is also the element of
+      // mt_bump_dependency.versions, written and read back through Jackson like TreePin below.
+      DependencyChangesDto.class,
+      DependencyCommitDto.class,
+      DependencyChangeDto.class,
+      SkippedVersionDto.class,
       Change.class,
       // The ad-hoc downstream closure and the adoption journey, which replaced the release trains'
       // four records. `DownstreamDto` is the one that would hurt most: it is a wire contract

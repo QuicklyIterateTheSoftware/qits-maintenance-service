@@ -483,7 +483,16 @@ public class ChangelogRanges {
 
       // 9. No candidate, no range.
       if (!candidates.isEmpty()) {
-        ranges.put(change, new ChangelogRange(repository, List.copyOf(candidates)));
+        // The release request of each version, as the listing names it (qits-2994): provenance
+        // only, decided nothing above.
+        Map<String, String> requests = new LinkedHashMap<>();
+        for (String version : candidates) {
+          String request = listing.releaseRequests().get(version);
+          if (request != null) {
+            requests.put(version, request);
+          }
+        }
+        ranges.put(change, new ChangelogRange(repository, List.copyOf(candidates), requests));
       }
     }
     return new Result(ranges, List.copyOf(problems), transientFailure, List.copyOf(pending));

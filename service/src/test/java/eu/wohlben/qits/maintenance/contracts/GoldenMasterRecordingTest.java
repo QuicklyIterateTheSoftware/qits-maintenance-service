@@ -160,6 +160,14 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/bumps/{bumpId}",
               Map.of(),
               null),
+          // What each bump commit moved (qits-2994): one commit asked for by its sha, its internal
+          // pin with the releases, requests and tickets it pulled in, and its external pin.
+          Interaction.read(
+              ProviderStates.A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES,
+              "listDependencyChanges",
+              "/maintenance/api/dependency-changes",
+              Map.of("sha", "{sha}"),
+              null),
           new Interaction(
               ProviderStates.NO_SUCH_BUMP,
               "getBump",

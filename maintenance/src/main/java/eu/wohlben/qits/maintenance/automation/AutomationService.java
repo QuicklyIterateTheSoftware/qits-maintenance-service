@@ -7,6 +7,7 @@ import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogRanges;
+import eu.wohlben.qits.maintenance.bump.changelog.DependencyProvenance;
 import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.dto.AutomationKindsDto;
 import eu.wohlben.qits.maintenance.dto.AutomationKindsDto.KindDto;
@@ -271,6 +272,10 @@ public class AutomationService {
 
   /** Which changelogs a run's changes pull in, and the proof they exist (qits-893). */
   @Inject ChangelogRanges changelogRanges;
+
+  /** What each change moved and where it came from, recorded once the changelogs are proved
+   * (qits-2994). */
+  @Inject DependencyProvenance provenance;
 
   @Inject @Any Instance<ReleaseRequestAutomation> registered;
 
@@ -1794,6 +1799,9 @@ public class AutomationService {
           row.id, BumpStatus.REQUESTED, null, BumpService.CHANGELOGS_UNREADABLE, now);
       return Optional.empty();
     }
+    // What each pin moved and where it came from (qits-2994), recorded once everything above has
+    // decided — it never throws and decides nothing, so the bump goes on whatever it records.
+    provenance.record(row, changes, resolved.ranges());
     return Optional.of(resolved.ranges());
   }
 

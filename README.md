@@ -333,6 +333,13 @@ branch somebody pushes by hand.
 the retired group bumps' history. A row's `releaseRequestId` is the request an automation belongs
 to; on a group row it was the request it asked for, or a sentinel (`converged`, `refused`).
 
+**What each bump commit moved** (qits-2994): when an automation's changelogs are proved and it is
+about to be sent, `AutomationService.changelogs` records one `mt_bump_dependency` row per change
+(V34) — its range's versions, each with the release request the docs listing names and the tickets
+the last line of its `CHANGELOG.md` names. A retried dispatch replaces them. Recording never fails,
+delays or blocks a bump: an unreadable document is `ticketsRead: false`, a failed write a WARN line.
+`GET /dependency-changes?sha=` reads them by the commit the bump pushed.
+
 **Four answers from qits-ci and they mean different things:**
 
 | answer | outcome |
@@ -629,6 +636,14 @@ GET  /bumps/{id}                                  → {id, repository, group, br
                                                      trigger, status, ciEventId, ciRunId, ciRunIds,
                                                      configPath, ciRunStatus, startedAt, finishedAt,
                                                      message, changes:[…]}
+GET  /dependency-changes?sha=<40-hex>[&sha=…]     → {commits:[{sha, bumpId, repository, branch,
+                                                     dependencies:[{ecosystem, manifestPath, name,
+                                                       from, to, upstreamRepository,
+                                                       versions:[{version,
+                                                         releaseRequestQualifiedId, tickets,
+                                                         ticketsRead}]}]}]}
+                                                    by mt_bump.result_sha, newest finished bump;
+                                                    unknown shas left out; 400 none/>50/malformed
 POST /release-requests/{id}/automations           → {requestId, foldSha,
      {repository, foldSha, previousFoldSha?,            automations:[{kind, label, state, detail,
       changedSincePrevious?:[path]|null,                             bumpId, runIds, branch,

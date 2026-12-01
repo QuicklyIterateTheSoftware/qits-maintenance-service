@@ -16,6 +16,7 @@ import eu.wohlben.qits.pact.consumer.GoldenInteraction;
 import eu.wohlben.qits.pact.consumer.GoldenMasters;
 import eu.wohlben.qits.pact.consumer.Trigger;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * <b>What qits-maintenance asks qits-artifacts, and why</b> (ticket qits-1149): an artifact's SBOM
@@ -57,6 +58,9 @@ final class ArtifactsContract {
   static final String GET_MAVEN_METADATA = "getMavenMetadata";
 
   static final String GET_MAVEN_FILE = "getMavenFile";
+
+  /** One file of a docs bundle — a changelog's {@code CHANGELOG.md}. */
+  static final String GET_DOCS_FILE = "getDocsFile";
 
   static final String GET_NPM_PACKUMENT = "getNpmPackument";
   static final String LIST_IMAGE_TAGS = "listImageTags";
@@ -119,6 +123,32 @@ final class ArtifactsContract {
                   assertEquals(
                       ChangelogClient.Outcome.NONE,
                       peers.changelogs().versions(p.get("repository")).outcome())),
+          // One version's CHANGELOG.md, read for the tickets its last line names (qits-2994).
+          // Markdown, so — as for maven-metadata.xml below — the 200 is bound by its status alone
+          // and the mock answers it without the document: the row asserts the client took the 200
+          // and found no tickets line in it, which it records as "not read". A 404 is the same.
+          new PeerRow(
+              GoldenInteraction.of(
+                  Trigger.schedule("BumpDispatcher.tick"),
+                  A_REPOSITORY_WITH_PUBLISHED_CHANGELOGS,
+                  GET_DOCS_FILE),
+              (peers, p) ->
+                  assertEquals(
+                      Optional.empty(),
+                      peers
+                          .changelogs()
+                          .associatedTickets(p.get("repository"), p.get("version", "2100.1.0")))),
+          new PeerRow(
+              GoldenInteraction.of(
+                  Trigger.schedule("BumpDispatcher.tick"),
+                  A_REPOSITORY_WITH_NO_CHANGELOG,
+                  GET_DOCS_FILE),
+              (peers, p) ->
+                  assertEquals(
+                      Optional.empty(),
+                      peers
+                          .changelogs()
+                          .associatedTickets(p.get("repository"), p.get("version", "2100.1.0")))),
           new PeerRow(
               GoldenInteraction.of(
                       Trigger.schedule("SbomCheckService.probe"),

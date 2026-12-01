@@ -23,7 +23,10 @@ import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto.AutomationDto;
 import eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto;
+import eu.wohlben.qits.maintenance.dto.DependencyChangeDto;
+import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.entity.MtBump;
+import eu.wohlben.qits.maintenance.entity.MtBumpDependency;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.latest.GitlinkSha;
@@ -227,6 +230,96 @@ class DependencyBumpAutomationTest {
         change.get("changelog"));
   }
 
+  /** One version's CHANGELOG.md on the docs store, answering {@code answer}. */
+  private void scriptChangelogDocument(String version, FakePeers.Scripted answer) {
+    peers.answer(
+        PeerTarget.ARTIFACTS_DOCS,
+        Fixture.CHANGELOG_PATH + "qits-eventstream/-/" + version + "/CHANGELOG.md",
+        answer);
+  }
+
+  /** What the bump recorded of its changes, read back the way the door serves them. */
+  private List<DependencyChangeDto> recorded(MtBump row) {
+    List<MtBumpDependency> rows = store.bumpDependencies(List.of(row.id));
+    return rows.stream().map(DependencyChangeDto::from).toList();
+  }
+
+  /**
+   * THE PROVENANCE (qits-2994): the change the bump sends is recorded with the releases its range
+   * pulls in, each with the release request the docs listing names and the tickets the last line of
+   * its CHANGELOG.md names — the line the CLI reads for the subject.
+   */
+  @Test
+  void anInternalChangeRecordsItsReleasesRequestsAndTickets() {
+    peers.answer(
+        PeerTarget.ARTIFACTS_DOCS,
+        Fixture.CHANGELOG_PATH + "qits-eventstream",
+        FakePeers.Scripted.ok(
+            "{\"name\":\"@changelog/qits-eventstream\",\"versions\":["
+                + "{\"version\":\"2026.821.3\",\"metadata\":"
+                + "{\"release.request.qualified-id\":\"qits-eventstream-rr-821\"}},"
+                + "{\"version\":\"2026.811.1\",\"metadata\":"
+                + "{\"release.request.qualified-id\":\"qits-eventstream-rr-811\"}},"
+                + "{\"version\":\"2026.815.1\",\"metadata\":"
+                + "{\"release.request.qualified-id\":\"qits-eventstream-rr-815\"}}]}"));
+    scriptChangelogDocument(
+        "2026.815.1",
+        FakePeers.Scripted.ok("# qits-eventstream 2026.815.1\n\nassociated tickets: `qits-815`\n"));
+    scriptChangelogDocument(
+        "2026.821.3",
+        FakePeers.Scripted.ok("associated tickets: `qits-821` `qits-1945`\n"));
+    AutomationFixture.scriptManifests(peers, FOLD_A, STALE_POM, null);
+
+    MtBump row =
+        row(AutomationFixture.entry(trigger(FOLD_A, null, null, ACCEPTS),
+            DependencyBumpAutomation.KIND));
+
+    assertEquals(BumpStatus.RUNNING.name(), row.status, row.message);
+    assertEquals(
+        List.of(
+            new DependencyChangeDto(
+                "maven",
+                "pom.xml",
+                EVENTSTREAM,
+                "2026.811.1",
+                "2026.821.3",
+                "qits-eventstream",
+                List.of(
+                    new SkippedVersionDto(
+                        "2026.815.1", "qits-eventstream-rr-815", List.of("qits-815"), true),
+                    new SkippedVersionDto(
+                        "2026.821.3",
+                        "qits-eventstream-rr-821",
+                        List.of("qits-821", "qits-1945"),
+                        true)))),
+        recorded(row));
+  }
+
+  /**
+   * Provenance never holds a bump (qits-2994): a CHANGELOG.md that cannot be read — one answering
+   * 503, one not there at all — records its version as not read, and the bump is sent all the same.
+   */
+  @Test
+  void anUnreadableChangelogDocumentIsRecordedAsNotReadAndTheBumpIsSent() {
+    Fixture.scriptChangelogs(peers, "qits-eventstream", "2026.821.3", "2026.811.1", "2026.815.1");
+    scriptChangelogDocument("2026.821.3", FakePeers.Scripted.status(503, "busy"));
+    AutomationFixture.scriptManifests(peers, FOLD_A, STALE_POM, null);
+
+    MtBump row =
+        row(AutomationFixture.entry(trigger(FOLD_A, null, null, ACCEPTS),
+            DependencyBumpAutomation.KIND));
+
+    assertEquals(BumpStatus.RUNNING.name(), row.status, row.message);
+    assertEquals(1, triggers().size(), "the bump is sent");
+    List<DependencyChangeDto> recorded = recorded(row);
+    assertEquals(1, recorded.size());
+    assertEquals(
+        List.of(
+            new SkippedVersionDto("2026.815.1", null, List.of(), false),
+            new SkippedVersionDto("2026.821.3", null, List.of(), false)),
+        recorded.getFirst().versions());
+  }
+
   /**
    * A release between the pins that published no changelog FAILS the bump with the sentence naming
    * it, and nothing is sent to qits-ci — the same ending a group bump's missing changelog gets.
@@ -245,6 +338,7 @@ class DependencyBumpAutomationTest {
     assertTrue(
         row.message.contains("no changelog for qits-eventstream 2026.821.3"), row.message);
     assertTrue(triggers().isEmpty(), "nothing is sent to qits-ci: " + triggers());
+    assertTrue(recorded(row).isEmpty(), "a bump that is not sent records nothing");
   }
 
   /** An unreadable docs store says nothing about the changelogs: the bump waits for the sweep. */

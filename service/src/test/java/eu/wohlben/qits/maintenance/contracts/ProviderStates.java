@@ -11,6 +11,7 @@ import eu.wohlben.qits.maintenance.automation.AutomationService;
 import eu.wohlben.qits.maintenance.automation.ReleaseRequestAutomation;
 import eu.wohlben.qits.maintenance.automation.ScreenshotBaselinesAutomation;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
+import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.latest.LatestLookup;
 import eu.wohlben.qits.maintenance.entity.MtBump;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
@@ -200,6 +201,20 @@ public class ProviderStates {
   public static final String A_FAILED_BUMP = "a failed bump";
 
   /**
+   * What a bump commit moved (qits-2994): one {@code dependency-bump} automation of {@link
+   * #REQUEST_ID} that SUCCEEDED and pushed {@link #DEPENDENCY_BUMP_SHA}, recording two changes — an
+   * internal maven pin whose range is two releases of {@code qits-platform-access-monorepo}, each
+   * with its release request, the first with its tickets and the second whose changelog could not
+   * be read; and an external pin with no range. {@code listDependencyChanges} answers it under the
+   * param {@code sha}.
+   */
+  public static final String A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES =
+      "a bump that recorded its dependency changes";
+
+  /** The commit {@link #A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES}' bump pushed. */
+  static final String DEPENDENCY_BUMP_SHA = "d1e2b3a4c5d6e7f8091a2b3c4d5e6f708192a3b4";
+
+  /**
    * The bump page's unknown id (qits-2332): {@code bumpId} names no row, so {@code getBump} answers
    * 404. Nothing is seeded.
    */
@@ -362,6 +377,8 @@ public class ProviderStates {
     states.put(NO_EXTERNAL_DEPENDENCIES_MATCHING_A_GLOB, this::dependenciesMatchingAGlob);
     states.put(A_BUMP_THAT_CHANGED_NOTHING, this::bumpThatChangedNothing);
     states.put(A_FAILED_BUMP, this::failedBump);
+    states.put(
+        A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES, this::bumpThatRecordedItsDependencyChanges);
     states.put(NO_SUCH_BUMP, ProviderStates::noSuchBump);
     states.put(A_REPOSITORY_WITH_PINS_AND_BUMPS, this::repositoryWithPinsAndBumps);
     states.put(A_REPOSITORY_WITH_NOTHING_PINNED, this::repositoryWithNothingPinned);
@@ -554,6 +571,55 @@ public class ProviderStates {
                 + " 42, Failures: 1, Errors: 0, Skipped: 0",
             true);
     return new Setup(Map.of("bumpId", id.toString()), List.of());
+  }
+
+  /**
+   * One {@code dependency-bump} automation that SUCCEEDED and pushed {@link #DEPENDENCY_BUMP_SHA},
+   * and the two changes it recorded, written through the store as the dispatch writes them.
+   */
+  private Setup bumpThatRecordedItsDependencyChanges() {
+    String kind = "dependency-bump";
+    UUID id =
+        automationBump(
+            kind,
+            AutomationService.BRANCH_PREFIX + kind + "/" + REQUEST_ID,
+            "SUCCEEDED",
+            "run-contract-1",
+            "SUCCESS",
+            "pushed " + DEPENDENCY_BUMP_SHA.substring(0, 12),
+            false);
+    QuarkusTransaction.requiringNew()
+        .run(() -> MtBump.<MtBump>findById(id).resultSha = DEPENDENCY_BUMP_SHA);
+    store.replaceBumpDependencies(
+        id,
+        List.of(
+            new MaintenanceStore.BumpDependency(
+                "maven",
+                "service/pom.xml",
+                "eu.wohlben.qits:qits-platform-access-monorepo-pacts-qits-projects-service",
+                "2026.1127.205740",
+                "2026.1130.173024",
+                "qits-platform-access-monorepo",
+                List.of(
+                    new SkippedVersionDto(
+                        "2026.1128.82456",
+                        "qits-platform-access-monorepo-rr-269",
+                        List.of("qits-2743"),
+                        true),
+                    new SkippedVersionDto(
+                        "2026.1130.173024",
+                        "qits-platform-access-monorepo-rr-275",
+                        List.of(),
+                        false))),
+            new MaintenanceStore.BumpDependency(
+                "maven",
+                "pom.xml",
+                "io.quarkus.platform:quarkus-bom",
+                "3.40.0",
+                "3.40.1",
+                null,
+                List.of())));
+    return new Setup(Map.of("sha", DEPENDENCY_BUMP_SHA), List.of());
   }
 
   /** No row: {@link #UNKNOWN_BUMP_ID} is a uuid no state seeds, so {@code getBump} answers 404. */

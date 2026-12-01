@@ -816,4 +816,35 @@ class ChangelogRangesTest {
       assertEquals(List.of(PIN_HOLE), result.problems(), state);
     }
   }
+
+  /**
+   * Each version of a range carries the release request the listing's metadata names for it
+   * (qits-2994); a version the listing names none for is absent, and a version outside the range is
+   * not carried.
+   */
+  @Test
+  void aRangeCarriesTheReleaseRequestOfEachVersion() {
+    listings.put(
+        REPO,
+        new Object[] {
+          200,
+          "{\"name\":\"@changelog/" + REPO + "\",\"versions\":["
+              + "{\"version\":\"2026.1001.1\",\"metadata\":{\"release.request.qualified-id\":"
+              + "\"qits-eventstream-rr-1\"}},"
+              + "{\"version\":\"2026.1002.1\",\"metadata\":{\"release.request.qualified-id\":"
+              + "\"qits-eventstream-rr-2\"}},"
+              + "{\"version\":\"2026.1003.1\",\"metadata\":{}}]}"
+        });
+
+    Change change = maven("2026.1001.1", "2026.1003.1");
+    ChangelogRanges.Result result = resolve(change);
+
+    assertEquals(List.of(), result.problems());
+    assertEquals(
+        new ChangelogRange(
+            REPO,
+            List.of("2026.1002.1", "2026.1003.1"),
+            Map.of("2026.1002.1", "qits-eventstream-rr-2")),
+        result.ranges().get(change));
+  }
 }

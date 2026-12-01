@@ -337,6 +337,11 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_BUMP_THAT_CHANGED_NOTHING);
   }
 
+  @State(ProviderStates.A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES)
+  Map<String, String> aBumpThatRecordedItsDependencyChanges() {
+    return states.params(ProviderStates.A_BUMP_THAT_RECORDED_ITS_DEPENDENCY_CHANGES);
+  }
+
   @State(ProviderStates.A_FAILED_BUMP)
   Map<String, String> aFailedBump() {
     return states.params(ProviderStates.A_FAILED_BUMP);
