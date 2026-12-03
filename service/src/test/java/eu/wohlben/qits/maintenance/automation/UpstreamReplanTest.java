@@ -168,6 +168,67 @@ class UpstreamReplanTest {
     assertEquals(1, store.upstreamRestarts(REQUEST));
   }
 
+  /**
+   * The listing with the pre-run state and the QA phase as qits-projects draws them (qits-3008); a
+   * null QA leaves the phase out.
+   */
+  private void listingInFlight(String preRun, String qa) {
+    peers.answer(
+        PeerTarget.PROJECTS,
+        Fixture.RELEASE_REQUESTS_PATH,
+        FakePeers.Scripted.ok(
+            "{\"requests\":[{\"id\":\"" + REQUEST + "\",\"state\":\"PENDING\",\"mergedSha\":\""
+                + FOLD_A + "\",\"gates\":[{\"kind\":\"CI\",\"state\":\"PENDING\","
+                + "\"detail\":null}],\"preRun\":{\"state\":\"" + preRun + "\"},"
+                + "\"pipeline\":{\"phases\":["
+                + (qa == null ? "" : "{\"phase\":\"QA\",\"state\":\"" + qa + "\"}")
+                + "]}}]}"));
+  }
+
+  /**
+   * <b>A fold whose automations are at work is frozen</b> (qits-3008): an upstream release does not
+   * re-plan its bump, which would re-fold it and start the automations over
+   * (qits-workspaces-service-rr-399), and counts no restart.
+   */
+  @Test
+  void aFoldWhosePreRunIsRunningIsNotReplanned() {
+    listingInFlight("RUNNING", "WAITING_FOR_PRE_RUN");
+
+    latestMoved();
+
+    assertTrue(bumpRows(REQUEST).isEmpty(), bumpRows(REQUEST).toString());
+    assertEquals(0, store.upstreamRestarts(REQUEST));
+  }
+
+  /** A fold whose QA run is queued or running is frozen the same way (qits-3008). */
+  @Test
+  void aFoldWhoseQaRunsIsNotReplanned() {
+    listingInFlight("PASSED", "RUNNING");
+    latestMoved();
+    assertTrue(bumpRows(REQUEST).isEmpty(), bumpRows(REQUEST).toString());
+
+    listingInFlight("PASSED", "PENDING");
+    latestMoved();
+    assertTrue(bumpRows(REQUEST).isEmpty(), bumpRows(REQUEST).toString());
+    assertEquals(0, store.upstreamRestarts(REQUEST));
+  }
+
+  /**
+   * A fold held in front of QA — the pre-run passed, the upstream-in-flight gate holds it, no run —
+   * is not in flight: that gate waits for exactly this re-plan (qits-3008 keeps it).
+   */
+  @Test
+  void aFoldHeldInFrontOfQaIsStillReplanned() {
+    listingInFlight("PASSED", null);
+
+    latestMoved();
+
+    List<MtBump> rows = bumpRows(REQUEST);
+    assertEquals(1, rows.size(), rows.toString());
+    assertEquals(BumpTrigger.UPSTREAM.name(), rows.getFirst().trigger);
+    assertEquals(1, store.upstreamRestarts(REQUEST));
+  }
+
   /** A READY request has its verdict; an upstream release does not restart it (Q2). */
   @Test
   void aReadyRequestIsLeftAlone() {

@@ -328,14 +328,43 @@ public class ReleaseRequestClient {
    *     null where it lists none
    * @param deploymentGate the state of its {@code DEPLOYMENT} gate at that fold, or null where it
    *     lists none
+   * @param preRun the state of its pre-run at that fold ({@code preRun.state}: {@code PENDING},
+   *     {@code RUNNING}, {@code FAILED}, {@code PASSED}, {@code WAIVED}), or null where it lists none
+   *     (qits-3008)
+   * @param qa the state of its newest {@code QA} phase ({@code pipeline.phases[]}: {@code
+   *     WAITING_FOR_PRE_RUN}, {@code PENDING}, {@code RUNNING}, {@code SUCCESS}, ...), or null where
+   *     it lists none (qits-3008)
    */
   public record Listed(
       String id, String state, String mergedSha, String ciGate, String publish,
-      String deploymentGate) {
+      String deploymentGate, String preRun, String qa) {
 
     /** The four-field shape every caller before qits-1251 constructed. */
     public Listed(String id, String state, String mergedSha, String ciGate) {
       this(id, state, mergedSha, ciGate, null, null);
+    }
+
+    /** The six-field shape every caller before qits-3008 constructed. */
+    public Listed(
+        String id, String state, String mergedSha, String ciGate, String publish,
+        String deploymentGate) {
+      this(id, state, mergedSha, ciGate, publish, deploymentGate, null, null);
+    }
+
+    /**
+     * <b>Whether the request's current fold is in flight (qits-3008)</b>: PENDING, with its pre-run
+     * {@code RUNNING} — its automations at work on the fold — or its {@code QA} run queued or
+     * running. An upstream release does not re-plan such a fold: re-folding it restarts the
+     * automations or cancels the run, and with releases leapfrogging an urgent request never
+     * reached CI (qits-workspaces-service-rr-399). The bump it skips goes to the next request,
+     * whose own pre-run plans it against the new latest.
+     *
+     * <p>A fold waiting in front of QA — the pre-run passed and the upstream-in-flight gate holds it
+     * — is NOT in flight: that gate waits precisely so the upstream's bump lands before QA builds.
+     */
+    public boolean foldInFlight() {
+      return "PENDING".equals(state)
+          && ("RUNNING".equals(preRun) || "PENDING".equals(qa) || "RUNNING".equals(qa));
     }
 
     /** Whether the request still takes a branch: open, and not past its release. */
@@ -445,7 +474,9 @@ public class ReleaseRequestClient {
                 text(request, "mergedSha"),
                 ciGate(request),
                 publish(request),
-                deploymentGate(request)));
+                deploymentGate(request),
+                text(request.path("preRun"), "state"),
+                phase(request, "QA")));
       }
     }
     return new Listing(all, null);
@@ -587,12 +618,17 @@ public class ReleaseRequestClient {
 
   /** The state of the {@code PUBLISH} phase off {@code pipeline.phases}, or null where it is absent. */
   private static String publish(JsonNode request) {
+    return phase(request, "PUBLISH");
+  }
+
+  /** The state of one phase off {@code pipeline.phases}, or null where it is absent. */
+  private static String phase(JsonNode request, String name) {
     JsonNode phases = request == null ? null : request.path("pipeline").path("phases");
     if (phases == null || !phases.isArray()) {
       return null;
     }
     for (JsonNode phase : phases) {
-      if ("PUBLISH".equals(text(phase, "phase"))) {
+      if (name.equals(text(phase, "phase"))) {
         return text(phase, "state");
       }
     }

@@ -43,6 +43,11 @@ import org.jboss.logging.Logger;
  *       AutomationService#replan}. A FRESH plan opens nothing; a RUN plan's commit joins the request,
  *       re-folds it and (over there) cancels a QA run that was going. A READY request is not touched
  *       (Q2): it has its verdict and a person's push still re-folds it as before.
+ *   <li><b>A fold in flight is frozen</b> (qits-3008): a request whose pre-run is RUNNING or whose
+ *       QA run is queued or running is not re-planned for a {@code dependency-bump}, and no restart
+ *       is counted. Its automations or its QA would start over for a bump the next request takes
+ *       anyway. A fold held in front of QA by the upstream-in-flight gate is not in flight: that
+ *       gate waits for exactly this re-plan.
  *   <li><b>The starvation guard.</b> A busy upstream could restart one request's pre-run for ever, so
  *       after {@value #STARVATION_RESTARTS} upstream restarts without a QA verdict — its {@code CI}
  *       gate PASSED or FAILED at the current fold, or the request past both PENDING and REJECTED —
@@ -297,6 +302,16 @@ public class UpstreamReplan {
       Instant now = Instant.now();
       if (request.verdict()) {
         store.resetUpstreamRestarts(request.id(), now);
+      }
+      if (DependencyBumpAutomation.KIND.equals(kind) && request.foldInFlight()) {
+        // THE FOLD IN FLIGHT IS FROZEN (qits-3008): its automations or its QA are at work on it, and
+        // a bump commit now would re-fold it and start them over. The release goes to the next
+        // request, whose pre-run plans it; nothing is opened, so no restart is counted.
+        LOG.infof(
+            "The release request %s of %s is in flight (pre-run %s, QA %s); an upstream release"
+                + " does not re-plan its %s, the next request takes the bump",
+            request.id(), repository, request.preRun(), request.qa(), kind);
+        continue;
       }
       int restarts = store.upstreamRestarts(request.id());
       if (restarts >= STARVATION_RESTARTS) {
