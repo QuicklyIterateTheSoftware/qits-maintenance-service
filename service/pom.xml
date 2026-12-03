@@ -17,19 +17,7 @@
 
          A DEPLOYABLE APP, not a library jar — <packaging>quarkus</packaging> below is what says so.
 
-         IT ALSO CARRIES THE CLIENT: Quinoa builds the SPA submodule at src/main/webui
-         (qits-platform-spa-maintenance) during augmentation and serves it at /maintenance/, beside
-         this module's own /maintenance/api and /maintenance/q. That makes `./mvnw verify` need BOTH
-         a node on PATH and an initialised submodule — `verify` runs `package` on its way to
-         failsafe, and an empty webui/ stops it at "No package.json found in Web UI directory".
-         `./mvnw test` still needs neither, because Quinoa is off in test mode.
-
-         NEVER let quarkus-undertow onto this classpath. It arrives transitively from anything
-         servlet-shaped; `./mvnw -pl service -am dependency:tree | grep -i undertow` before adding a
-         dependency that sounds like a web framework. Quinoa's production static serving goes
-         through Quarkus' own static-resource route, which undertow's servlet stack takes over and
-         then cannot find — a packaged process that answers the API correctly and the SPA with a
-         404. -->
+         It serves no web client: the platform's one UI is qits-landing-app. -->
     <artifactId>qits-platform-maintenance-service</artifactId>
     <name>qits-platform-maintenance :: service</name>
     <packaging>quarkus</packaging>
@@ -63,14 +51,6 @@
                  key beside it. -->
             <groupId>io.quarkus</groupId>
             <artifactId>quarkus-scheduler</artifactId>
-        </dependency>
-        <dependency>
-            <!-- The maintenance client. Quinoa runs the npm build in src/main/webui (the
-                 qits-platform-spa-maintenance submodule) during augmentation and serves the result
-                 as static resources at /maintenance/ — see the quarkus.quinoa.* block in
-                 application.properties. Version from the root pom's dependencyManagement. -->
-            <groupId>io.quarkiverse.quinoa</groupId>
-            <artifactId>quarkus-quinoa</artifactId>
         </dependency>
         <dependency>
             <!-- SecurityIdentity and the HttpAuthenticationMechanism SPI. Two tracks of identity

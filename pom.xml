@@ -162,13 +162,6 @@
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
         <quarkus.platform.version>3.40.1</quarkus.platform.version>
 
-        <!-- Quinoa is a Quarkiverse extension: not in quarkus-bom, and its version does NOT track
-             the platform's. 2.8.2 is built against Quarkus 3.27.3 LTS — older than the 3.34.6
-             above, which is the direction that works, since an extension compiled against an older
-             core runs on a newer one. Bump it only past a platform bump. Same pin as
-             qits-platform-orchestrator and every other SPA-serving service. -->
-        <quinoa.version>2.8.2</quinoa.version>
-
         <!-- MAVEN'S OWN VERSION ORDER, not a home-grown one. `ComparableVersion` is the class every
              maven resolver ranks versions with, and "which release is newer" is exactly the
              question this service asks of a `maven-metadata.xml`. A re-implementation would differ
@@ -459,13 +452,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-eventstream-contracts</artifactId>
                 <version>${qits.eventstream.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Managed here rather than versioned at the use site because Quinoa is in no BOM;
-                     the pin and its reasoning stay in one place. -->
-                <groupId>io.quarkiverse.quinoa</groupId>
-                <artifactId>quarkus-quinoa</artifactId>
-                <version>${quinoa.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
