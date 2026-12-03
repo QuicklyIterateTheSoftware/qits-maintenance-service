@@ -695,8 +695,9 @@ public class BumpDispatcher {
   }
 
   /**
-   * The walk: every OK repository whose bumps are on and whose INTERNAL group has something
-   * pending, flagged held when a request already carries it, with the refused ones set aside.
+   * The walk: every OK or UNREACHABLE repository ({@link #walked}) whose bumps are on and whose
+   * INTERNAL group has something pending, flagged held when a request already carries it, with the
+   * refused ones set aside.
    * Records nothing — {@code owed_since} is read as the ticks left it (qits-2094).
    *
    * <p><b>Held is a flag rather than a skip</b>: a held repository is still owed, and dropping it
@@ -711,9 +712,9 @@ public class BumpDispatcher {
    * found recorded as {@code owed_since} (qits-2094): stamped {@code stampAt} on every repository
    * with a non-empty pending set that carries none yet (refused and soon-to-be-blocked ones included,
    * so their wait is kept; a held one is not, a request already carries its debt), cleared on every
-   * repository the walk finds owed nothing. A row that is UNREACHABLE keeps its stamp, as it keeps
-   * its pins: a peer that could not be asked is not evidence that the debt was paid. Only rows whose
-   * stamp actually changes are written.
+   * repository the walk finds owed nothing. A row that is UNREACHABLE is walked on the pins it kept
+   * (qits-3024, {@link #walked}): a peer that could not be asked is not evidence that the debt was
+   * paid. Only rows whose stamp actually changes are written.
    */
   private Assessment assess(Instant stampAt) {
     String group = GroupConfig.DEFAULT_GROUP;
@@ -730,8 +731,8 @@ public class BumpDispatcher {
     Map<String, List<String>> pactConsumers =
         PactAdoptions.consumersByProvider(store.pactEdges());
     for (MtRepository row : store.repositories()) {
-      if (!RepositoryStatus.OK.name().equals(row.status)) {
-        if (row.owedSince != null && !RepositoryStatus.UNREACHABLE.name().equals(row.status)) {
+      if (!walked(row)) {
+        if (row.owedSince != null) {
           toClear.add(row.name);
         }
         continue;
@@ -812,6 +813,27 @@ public class BumpDispatcher {
               .thenComparing(BumpOrder.Candidate::repository));
     }
     return new Assessment(List.copyOf(candidates), List.copyOf(refusals), Map.copyOf(owedSince));
+  }
+
+  /**
+   * <b>Whether the walk reads this row's pins at all: OK, and UNREACHABLE too</b> (qits-3024).
+   *
+   * <p>An UNREACHABLE row is one whose last scan could not ask the git host, and the scan keeps the
+   * pins it had ({@code ScanService}: a peer that could not be asked is not evidence that a
+   * repository stopped pinning anything). Its debt is therefore still stated, and skipping it made
+   * the repository invisible to the dispatcher and to the standing until a push or the next nightly
+   * scan read it again. Measured 2026-12-03: the 00:39Z scan met git-host timeouts and 502s on 28
+   * repositories, and qits-agents-daemon, owed {@code qits/workspace-base}, stood nowhere for a day
+   * while the standing answered NOTHING_OWED. Dispatching on the kept pins is safe: the main-only
+   * request's pre-run plans every pin at its own fold, so a pin that went stale costs one withdrawn
+   * request, never a wrong bump.
+   *
+   * <p>ABSENT, UNDECLARED and CONFIG_ERROR stay out: the catalog dropped or retired the first two,
+   * and the third is a manifest nobody can plan against.
+   */
+  static boolean walked(MtRepository row) {
+    return RepositoryStatus.OK.name().equals(row.status)
+        || RepositoryStatus.UNREACHABLE.name().equals(row.status);
   }
 
   /**

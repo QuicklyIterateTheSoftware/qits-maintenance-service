@@ -23,6 +23,7 @@ import eu.wohlben.qits.maintenance.bump.BumpOrder;
 import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.bump.SystemClient;
+import eu.wohlben.qits.maintenance.dto.BumpStandingDto;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.latest.GitlinkSha;
 import eu.wohlben.qits.maintenance.manifest.DependencyBumps;
@@ -521,6 +522,58 @@ class BumpDispatchTest {
     assertTrue(dispatcher.assess().candidates().isEmpty(), "not a candidate");
     assertTrue(dispatcher.tick().isEmpty());
     assertEquals(0, asks("catalog-" + repository), "no release ask was posted");
+  }
+
+  /**
+   * <b>An UNREACHABLE repository still stands on the pins it kept, and is dispatched</b>
+   * (qits-3024). A nightly scan that met a git-host timeout marks the row UNREACHABLE and keeps its
+   * pins; the walk used to skip every row that was not OK, so the repository stood nowhere — not in
+   * the standing, not in a tick — until a push or the next night re-read it.
+   */
+  @Test
+  void anUnreachableRepositoryStandsOnItsKeptPinsAndIsDispatched() {
+    store.markRepository(
+        Fixture.REPOSITORY,
+        Fixture.PROJECT,
+        Fixture.CATALOG_ID,
+        null,
+        RepositoryStatus.UNREACHABLE,
+        "the git host could not list it: request timed out",
+        Instant.now());
+    Fixture.scriptCiQueueEmpty(peers);
+
+    BumpStandingDto standing = dispatcher.standing(Instant.now());
+    assertEquals(
+        List.of(Fixture.REPOSITORY),
+        standing.standing().stream().map(BumpStandingDto.StandingEntryDto::repository).toList(),
+        "the standing lists it with its owed changes");
+    assertFalse(standing.standing().get(0).changes().isEmpty());
+
+    UUID id = only(dispatcher.tick());
+    assertEquals(requestIdOf(Fixture.REPOSITORY), id.toString());
+    assertTrue(
+        store.releaseRequest(id.toString()).orElseThrow().changes.contains("qits-eventstream"));
+  }
+
+  /**
+   * <b>…while a row the catalog dropped stays out</b>, even should it still carry pins: ABSENT is
+   * not a peer that could not be asked, it is a repository that is gone.
+   */
+  @Test
+  void anAbsentRepositoryIsNeverDispatched() {
+    store.markRepository(
+        Fixture.REPOSITORY,
+        Fixture.PROJECT,
+        Fixture.CATALOG_ID,
+        null,
+        RepositoryStatus.ABSENT,
+        ScanService.DROPPED_FROM_THE_CATALOG,
+        Instant.now());
+    Fixture.scriptCiQueueEmpty(peers);
+
+    assertTrue(dispatcher.assess().candidates().isEmpty(), "not a candidate");
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(0, asks(Fixture.CATALOG_ID), "no release ask was posted");
   }
 
   // --- bumps switched off (qits-1784) -----------------------------------------------------------
