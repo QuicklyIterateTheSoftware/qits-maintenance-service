@@ -93,4 +93,45 @@ class ReleaseRequestClientTest {
     assertFalse(listedInFlight("OBSOLETE", "FAILED", null).inFlight());
     assertFalse(listedInFlight("WITHDRAWN", null, "FAILED").inFlight());
   }
+
+  // --- the fold in flight (qits-3008) -------------------------------------------------------
+
+  private static ReleaseRequestClient.Listed fold(String state, String preRun, String qa) {
+    return new ReleaseRequestClient.Listed(
+        "req-1", state, "abc", "PENDING", null, null, preRun, qa);
+  }
+
+  @Test
+  void aRunningPreRunIsAFoldInFlight() {
+    assertTrue(fold("PENDING", "RUNNING", "WAITING_FOR_PRE_RUN").foldInFlight());
+  }
+
+  @Test
+  void aQueuedOrRunningQaRunIsAFoldInFlight() {
+    assertTrue(fold("PENDING", "PASSED", "PENDING").foldInFlight());
+    assertTrue(fold("PENDING", "PASSED", "RUNNING").foldInFlight());
+    assertTrue(fold("PENDING", "WAIVED", "RUNNING").foldInFlight());
+  }
+
+  @Test
+  void aFoldHeldInFrontOfQaIsNotInFlight() {
+    // The pre-run passed and the upstream-in-flight gate holds QA: no run, or the interrupted one.
+    assertFalse(fold("PENDING", "PASSED", null).foldInFlight());
+    assertFalse(fold("PENDING", "PASSED", "CANCELLED").foldInFlight());
+    assertFalse(fold("PENDING", "PENDING", "WAITING_FOR_PRE_RUN").foldInFlight());
+  }
+
+  @Test
+  void aFinishedOrFailedFoldIsNotInFlight() {
+    assertFalse(fold("PENDING", "PASSED", "SUCCESS").foldInFlight());
+    assertFalse(fold("PENDING", "FAILED", "WAITING_FOR_PRE_RUN").foldInFlight());
+    assertFalse(fold("REJECTED", "PASSED", "FAILED").foldInFlight());
+    assertFalse(fold("READY", "PASSED", "RUNNING").foldInFlight());
+  }
+
+  @Test
+  void aListingWithoutEitherFieldIsNeverInFlight() {
+    assertFalse(
+        new ReleaseRequestClient.Listed("req-1", "PENDING", "abc", "PENDING").foldInFlight());
+  }
 }
