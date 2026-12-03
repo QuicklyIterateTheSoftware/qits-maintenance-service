@@ -949,7 +949,7 @@ profile has to state one either.
   as much as a machine's) and the datasource
   arrives as the shipped `QITS_RESOURCE_DB_*` indirection rather than as the datasource keys.
   `PackagedSurfaceIT` is the one that is about the artifact itself — the route prefixes, Flyway's
-  migration surviving as a classpath resource, the client at the root, and **peers that are real
+  migration surviving as a classpath resource, and **peers that are real
   calls to a dead loopback port**, which is the honest end-to-end proof that a failure reaches a
   readable row with none of the suite's fakes involved. The other five are the story catalogue
   below, and they point those same peers at recording stand-ins instead. ITs are skipped by default;
@@ -1059,34 +1059,10 @@ walks an arriving frame. Covering one would mean a qits-events stand-in on the f
 websocket, which is a stand-in of a different kind from the six `StoryPeers` and a decision worth
 making deliberately. The listeners' own coverage is `bus/*Test`, driving `onFrame` directly.
 
-## The client
+## No web client
 
-`service/src/main/webui` is the `qits-maintenance-platform-frontend` submodule (`ignore = all`,
-`update = merge`, `branch = main` — the sibling shape). Quinoa 2.8.2 is pinned by hand in the root
-pom, because Quinoa is in no BOM and its version does not track the platform's.
-
-- **The segment is spelled twice**, `quarkus.quinoa.ui-root-path` here and `baseHref` in the
-  submodule's `angular.json`. A mismatch serves a page whose every asset 404s and nothing on this
-  side notices, so `PackagedSurfaceIT` asserts the `<base href>` string rather than the status.
-- **`ignored-path-prefixes` values are RELATIVE**, matched after `ui-root-path` is stripped: `/api`
-  and `/q`, never `/maintenance/api`. An absolute value matches nothing and is indistinguishable
-  from an unset key. Setting the key REPLACES Quinoa's derivation, which is why both are spelled by
-  hand. **Add a literal route under `/maintenance` and its entry here in the same commit** — and
-  give it a segment of its own, because an entry protects a segment and not a string prefix.
-- **The bundle is built OUTSIDE the docker build.** `@qits/ui-components` exists only on the
-  platform's own npm registry, which a `RUN` reaches by no address at all. So
-  the pipeline step (`.config/qits/ci-event-release.yml`, or `ci-event-release-request.yml` for a
-  fold) builds it in the step container (on qits-net) and the
-  Dockerfile neuters Quinoa's install/ci/build commands with `--version`, guards the staged bundle
-  with a `test -f` before the multi-minute native compile, and `cp`s the bundle onto itself so
-  Quinoa's MOVE does not hit overlayfs' EXDEV.
-- **Quinoa is off in test mode and stays off.** Every claim about the SPA belongs in
-  `PackagedSurfaceIT`.
-- **`quarkus-undertow` must never be on the classpath.** It arrives transitively from anything
-  servlet-shaped and takes over the static-resource route Quinoa serves the bundle through — a
-  packaged process that answers the API correctly and the SPA with a 404.
-
-      ./mvnw -pl service -am dependency:tree | grep -i undertow
+This service serves no web client: the platform's one UI is qits-landing-app (epic qits-3038). The
+host root answers 404.
 
 ## Deliberately not here yet
 

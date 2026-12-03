@@ -53,38 +53,9 @@ release-request:
     build: true
     timeout-seconds: 3600
     script: |
-      origin_parent="${QITS_CI_REPOSITORY_URL%/*}"
-      webui_dirs=""
-      if [ -f .gitmodules ]; then
-        for key in $(git config -f .gitmodules --name-only --get-regexp '^submodule\..*\.path$'); do
-          name=${key#submodule.}
-          name=${name%.path}
-          path=$(git config -f .gitmodules --get "$key")
-          git -c "submodule.$name.url=$origin_parent/$name" submodule update --init "$path"
-          if [ -f "$path/package.json" ]; then
-            webui_dirs="$webui_dirs $path"
-          fi
-        done
-      fi
-      # THE ADDRESSES ARE CODE (qits-731): the platform's public domain is the one input, and the
-      # hosts and paths below are constants — registry.qits.<domain> serves the hosted @qits scope,
-      # mirror.qits.<domain> the npmjs cache. `wohlben.eu` covers a qits-ci too old to inject
-      # $QITS_DOMAIN.
+      # THE ADDRESSES ARE CODE (qits-731): the platform's public domain is the one input.
+      # `wohlben.eu` covers a qits-ci too old to inject $QITS_DOMAIN.
       qits_domain=${QITS_DOMAIN:-wohlben.eu}
-      npm_hosted_origin="https://registry.qits.$qits_domain"
-      npm_proxy_origin="https://mirror.qits.$qits_domain"
-      npm_hosted_path=/artifacts/npm/npm/
-      for dir in $webui_dirs; do
-        (
-          cd "$dir"
-          # The lockfile is installed exactly as committed, no rewrite: it names only the two
-          # public hosts (qits-731), and `npm ci` is pointed at them directly.
-          env npm_config_registry="$npm_proxy_origin/npm/npmjs/" \
-              "npm_config_@qits:registry=$npm_hosted_origin$npm_hosted_path" \
-              npm ci --no-audit --no-fund
-          npm run build
-        )
-      done
       buildctl build --frontend dockerfile.v0 \
         --local context=. --local dockerfile=docker \
         --opt build-arg:QITS_DOMAIN="$qits_domain" \
@@ -148,7 +119,6 @@ release-request:
         ./mvnw -B -ntp -s .qits-maven-settings.xml verify \
         -Dqits.maven.repository.url="$QITS_MAVEN_REPOSITORY_URL" \
         -Dquarkus.http.test-port=0 \
-        -Dquarkus.quinoa=false \
         -DskipITs=false \
         "-Dit.test=TokenValidationBootstrapIT,ScanCycleIT,InventoryIT,BumpIT,MaintenanceRefusalIT"
       stories_dir=$(find . -maxdepth 3 -type d -path '*/target/userstories' | head -1)

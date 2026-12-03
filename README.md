@@ -1103,9 +1103,8 @@ recorded for …`, which is the honest answer rather than a silent success.
 ```
 
 Green on a clone with **no docker and no credentials** — the suite spawns its own PostgreSQL from a
-Maven artifact (zonky) and the six peers are faked. It needs two things: a **node on PATH** and an
-**initialised webui submodule**, because `verify` runs `package` and `package` is where Quinoa
-builds the client. `./mvnw test` needs neither — Quinoa is off in test mode.
+Maven artifact (zonky) and the six peers are faked. It needs no node: this service serves no web
+client.
 
 `-Dquarkus.http.test-port=0` is not optional on the deployment host: Quarkus' default test port 8081
 is the platform's own npm registry there.
