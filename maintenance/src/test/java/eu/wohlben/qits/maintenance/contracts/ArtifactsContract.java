@@ -282,14 +282,14 @@ final class ArtifactsContract {
               GoldenInteraction.of(SCAN, A_GO_MODULE_PUBLISHED, LIST_GO_MODULE_VERSIONS),
               (peers, p) -> {
                 LatestLookup latest =
-                    peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module"));
+                    peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module", "qits.example.org/contract-module"));
                 assertTrue(latest.ok(), latest.error());
                 assertEquals(p.get("version"), latest.latest());
               }),
           new PeerRow(
               GoldenInteraction.of(SCAN, NO_GO_MODULE, LIST_GO_MODULE_VERSIONS),
               (peers, p) ->
-                  assertFalse(peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module")).ok())));
+                  assertFalse(peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module", "qits.example.org/contract-module")).ok())));
 
   static final PeerRow.Contract CONTRACT = new PeerRow.Contract(ARTIFACTS, ROWS);
 

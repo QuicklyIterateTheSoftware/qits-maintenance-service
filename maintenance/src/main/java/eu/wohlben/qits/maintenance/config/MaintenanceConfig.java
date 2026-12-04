@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.config;
 
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
+import eu.wohlben.qits.maintenance.model.GoModulePath;
 import eu.wohlben.qits.maintenance.model.PinKind;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Duration;
@@ -9,7 +10,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 
 /**
  * The policy this service runs on: what counts as internal, whether the clock may scan, whether the
@@ -21,6 +25,14 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  */
 @ApplicationScoped
 public class MaintenanceConfig {
+
+  private static final Logger LOG = Logger.getLogger(MaintenanceConfig.class);
+
+  /** The invalid Go module paths already logged, so each is logged once per process. */
+  private static final Set<String> LOGGED_INVALID_GO_PATHS = ConcurrentHashMap.newKeySet();
+
+  /** A bound on that set, so a hostile repository cannot grow it without end. */
+  private static final int MAX_LOGGED_INVALID_GO_PATHS = 1000;
 
   @ConfigProperty(name = "qits.maintenance.environment")
   String environment;
@@ -315,6 +327,18 @@ public class MaintenanceConfig {
    * looked up or bumped.
    */
   private boolean matchesModule(String module) {
+    // VALIDATED FIRST: the name comes from a go.mod a repository controls, and an internal name
+    // becomes part of a request path. An invalid one is never internal, so never looked up.
+    Optional<String> problem = GoModulePath.problem(module);
+    if (problem.isPresent()) {
+      if (LOGGED_INVALID_GO_PATHS.size() < MAX_LOGGED_INVALID_GO_PATHS
+          && LOGGED_INVALID_GO_PATHS.add(module)) {
+        LOG.warnf(
+            "'%s' is not a valid Go module path (%s); it is not internal and is never looked up",
+            module, problem.get());
+      }
+      return false;
+    }
     if (internalGoPrefixes == null) {
       return false;
     }

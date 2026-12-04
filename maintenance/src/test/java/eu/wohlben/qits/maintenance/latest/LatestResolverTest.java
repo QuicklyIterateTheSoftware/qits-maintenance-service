@@ -381,6 +381,45 @@ class LatestResolverTest {
         "github.com/!burnt!sushi/toml", LatestResolver.escapeModule("github.com/BurntSushi/toml"));
   }
 
+  /**
+   * An invalid module path is never sent, even as an internal pin: the resolver checks it again
+   * whatever the caller checked (qits-3115).
+   */
+  @Test
+  void anInvalidGoModulePathIsNeverAsked() {
+    GoProxy proxy = new GoProxy(java.util.Map.of());
+    LatestResolver resolver = resolver(proxy);
+
+    for (String path :
+        List.of(
+            "qits.example.org/../../x",
+            "qits.example.org/./x",
+            "qits.example.org/x?y",
+            "qits.example.org/x#y",
+            "qits.example.org/x%2e%2e",
+            "qits.example.org/x\\y",
+            "qits.example.org//x",
+            "/qits.example.org/x",
+            "qits.example.org/.x")) {
+      LatestLookup refused = resolver.resolve(Ecosystem.GO, PinKind.INTERNAL, path);
+      assertFalse(refused.ok(), path);
+    }
+    assertTrue(proxy.asked.isEmpty(), "nothing was asked: " + proxy.asked);
+  }
+
+  /** The built request path stays under the registry's base. */
+  @Test
+  void aRequestPathThatWouldLeaveTheBaseIsRefused() {
+    assertTrue(LatestResolver.staysUnderBase("/qits.example.org/x/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/../x/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/a/./x/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/a?x=/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/a#x/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/a%2f..%2f/@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("/a\\../@v/list"));
+    assertFalse(LatestResolver.staysUnderBase("a/@v/list"));
+  }
+
   /** A third-party Go module is never looked up, so it is never bumped. */
   @Test
   void aThirdPartyGoModuleIsNeverLookedUp() {

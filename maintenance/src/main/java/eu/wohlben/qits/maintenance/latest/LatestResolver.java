@@ -3,6 +3,7 @@ package eu.wohlben.qits.maintenance.latest;
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.Xml;
+import eu.wohlben.qits.maintenance.model.GoModulePath;
 import eu.wohlben.qits.maintenance.model.PinKind;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
@@ -275,7 +276,18 @@ public class LatestResolver {
       return LatestLookup.failed(
           null, "third-party Go modules are not looked up; only internal ones are bumped");
     }
-    PeerExchange exchange = peers.get(PeerTarget.GO_REGISTRY, "/" + escapeModule(name) + "/@v/list");
+    // The name comes from a go.mod, so it is checked again here, whatever the caller checked.
+    java.util.Optional<String> problem = GoModulePath.problem(name);
+    if (problem.isPresent()) {
+      return LatestLookup.failed(
+          null, "'" + name + "' is not a valid Go module path (" + problem.get() + "); nothing was asked");
+    }
+    String path = "/" + escapeModule(name) + "/@v/list";
+    if (!staysUnderBase(path)) {
+      return LatestLookup.failed(
+          null, "'" + name + "' would leave the Go registry's base path; nothing was asked");
+    }
+    PeerExchange exchange = peers.get(PeerTarget.GO_REGISTRY, path);
     String url = exchange.call().url();
     PeerAnswer answer = exchange.answer();
     if (!answer.ok()) {
@@ -293,6 +305,27 @@ public class LatestResolver {
       return LatestLookup.failed(url, "the module lists no versions");
     }
     return pick(Ecosystem.GO, kind, name, published, url);
+  }
+
+  /**
+   * Whether a request path appended to a base stays under that base: no {@code .} or {@code ..}
+   * segment, no query, no fragment, no escape. A second guard behind {@link GoModulePath}.
+   */
+  static boolean staysUnderBase(String path) {
+    if (path == null || !path.startsWith("/")) {
+      return false;
+    }
+    try {
+      java.net.URI uri = java.net.URI.create("http://base.invalid/root" + path);
+      return uri.getRawQuery() == null
+          && uri.getRawFragment() == null
+          && uri.getRawPath().equals("/root" + path)
+          && uri.normalize().getRawPath().equals("/root" + path)
+          && path.indexOf('%') < 0
+          && path.indexOf('\\') < 0;
+    } catch (IllegalArgumentException malformed) {
+      return false;
+    }
   }
 
   /**

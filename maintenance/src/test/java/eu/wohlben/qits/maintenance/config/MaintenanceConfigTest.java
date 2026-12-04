@@ -42,6 +42,29 @@ class MaintenanceConfigTest {
     assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, "github.com/qits/thing"));
   }
 
+  /**
+   * A module path that breaks Go's rules is never internal, even below the prefix: the name comes
+   * from a go.mod a repository controls, and an internal name becomes a request path.
+   */
+  @Test
+  void anInvalidGoModulePathIsNeverInternal() {
+    MaintenanceConfig config = config();
+
+    for (String path :
+        List.of(
+            "qits.example.org/../../x",
+            "qits.example.org/./x",
+            "qits.example.org/x?y",
+            "qits.example.org/x#y",
+            "qits.example.org/x%2e%2e",
+            "qits.example.org/x\\y",
+            "qits.example.org//x",
+            "qits.example.org/x/",
+            "qits.example.org/.x")) {
+      assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, path), path);
+    }
+  }
+
   /** The shipped default is derived from the platform domain and never names one. */
   @Test
   void theShippedGoPrefixIsTheDomainTheyWereBootstrappedWith() throws Exception {
