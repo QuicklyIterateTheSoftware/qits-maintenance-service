@@ -8,18 +8,21 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 /**
  * TEMPORARY (qits-3140, removed in qits-3158): where the two git hosts are, and the switch.
  *
- * <p><b>The sync is off until {@code qits.maintenance.githost-sync.go-url} is set.</b> It has no
- * default: the Go githost is not deployed yet, and its address ({@code
- * https://githost-go.qits.<QITS_DOMAIN>} during the move) comes from the deployment, never from
- * code. Unset, the listener settles every frame and the schedule does nothing.
+ * <p><b>The sync is off until {@code qits.maintenance.githost-sync.enabled} is true.</b> Both urls
+ * have defaults ({@code qits.maintenance.targets.githost-url} and {@code
+ * qits.maintenance.targets.githost-go-url}), so the switch is what keeps it inert. Off, the
+ * listener settles every frame and the schedule does nothing.
  */
 @ApplicationScoped
 public class GithostSyncSettings {
 
-  @ConfigProperty(name = "qits.maintenance.githost-sync.go-url")
-  Optional<String> goUrl;
+  @ConfigProperty(name = "qits.maintenance.githost-sync.enabled", defaultValue = "false")
+  boolean enabled;
 
-  @ConfigProperty(name = "qits.maintenance.githost-sync.java-url")
+  @ConfigProperty(name = "qits.maintenance.targets.githost-go-url")
+  String goUrl;
+
+  @ConfigProperty(name = "qits.maintenance.targets.githost-url")
   String javaUrl;
 
   /**
@@ -30,9 +33,8 @@ public class GithostSyncSettings {
   String javaPublisher;
 
   /**
-   * The {@code publisher} the Go githost stamps on its events ({@code QITS_EVENTSTREAM_PUBLISHER},
-   * else its {@code OTEL_SERVICE_NAME}). No default: the deployment states it with the go-url.
-   * Unset, every Go frame is dropped and only the full reconcile copies Go's pushes.
+   * The {@code publisher} the Go githost stamps on its events: {@code qits-githost-goservice}.
+   * Blank, every Go frame is dropped and only the full reconcile copies Go's pushes.
    */
   @ConfigProperty(name = "qits.maintenance.githost-sync.go-publisher")
   Optional<String> goPublisher;
@@ -41,14 +43,14 @@ public class GithostSyncSettings {
   @ConfigProperty(name = "qits.maintenance.githost-sync.work-dir")
   String workDir;
 
-  /** Whether the sync runs at all: only once the Go githost's base url is configured. */
+  /** Whether the sync runs at all: only when switched on. */
   public boolean enabled() {
-    return goUrl.map(String::trim).filter(url -> !url.isEmpty()).isPresent();
+    return enabled;
   }
 
   /** A host's base url, with no trailing slash, such as {@code https://githost.qits.example}. */
   public String baseUrl(Side side) {
-    String url = side == Side.JAVA ? javaUrl : goUrl.orElse("");
+    String url = side == Side.JAVA ? javaUrl : goUrl;
     url = url.trim();
     return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
   }

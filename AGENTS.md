@@ -45,11 +45,12 @@ adds it. See "The event bus".
 
 **The one exception to "pushes no ref", and it goes with the cutover.** While the Java and the Go
 githost run side by side (epic qits-3133), `githostsync/` keeps them equal, both ways. It is off
-until `qits.maintenance.githost-sync.go-url` is set. `bus/GithostSyncListener`
+until `qits.maintenance.githost-sync.enabled` is true (default false). It uses
+`qits.maintenance.targets.githost-url` and `qits.maintenance.targets.githost-go-url`. `bus/GithostSyncListener`
 (`maintenance-githost-sync`) queues one ref per `SCMPublishCommit`, `SCMPublishTag`,
 `SCMDeleteBranch` and `SCMDeleteTag` of either host. Only a frame whose `publisher` is on the
 allowlist is taken: `java-publisher` (`eu.wohlben.qits:qits-githost-service`) and `go-publisher`
-(set by the deployment); any other is logged and dropped. The frame names a ref and nothing more.
+(`qits-githost-goservice`); any other is logged and dropped. The frame names a ref and nothing more.
 `schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
 creating it on the missing host through the storage scheme (`/git/<repoId>`), with the other
 host's default branch and names. qits-projects knows one githost only, so this is how the other
