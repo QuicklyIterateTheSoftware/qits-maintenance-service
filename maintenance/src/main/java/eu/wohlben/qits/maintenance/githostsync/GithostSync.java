@@ -32,9 +32,9 @@ import org.jboss.logging.Logger;
  * or a push the host refused — is a CONFLICT: reported once ({@link ConflictReporter}), never
  * retried, and left alone until either value changes.
  *
- * <p><b>An echo is a no-op.</b> The push to the second host makes that host publish its own event.
- * When it arrives both hosts are equal, so the sync records the base and pushes nothing, and the two
- * directions do not loop.
+ * <p><b>Every push carries {@code -o qits.sync}</b>, so the receiving host publishes no push
+ * events for it: the platform reacts to a push once, on the host that took it. An echo, should one
+ * come, is still a no-op: both hosts are equal, so the sync records the base and pushes nothing.
  *
  * <p><b>It works as this service, with its {@code qits:system} bearer, on the storage scheme</b>
  * ({@code /git/<repoId>}; {@code qits:system} may call any API, owner ruling qits-3092). Pushes meet
@@ -62,6 +62,12 @@ public class GithostSync {
 
   /** The push option the default branch's protection accepts, for a fast-forward only. */
   static final String RELEASE_OPTION = "qits.release";
+
+  /**
+   * The push option on every push the sync makes: the receiving host publishes no push events for
+   * it, because the other host already announced the push. The hosts take it from qits:system only.
+   */
+  static final String SYNC_OPTION = "qits.sync";
 
   /** What one ref (or repository) came to. */
   public enum Outcome {
@@ -204,7 +210,7 @@ public class GithostSync {
     git.fetch(target.other(), repoId, source.keySet());
     List<GitMirror.Update> updates = new ArrayList<>();
     source.forEach((ref, id) -> updates.add(new GitMirror.Update(ref, id, null)));
-    Map<String, RemoteRefUpdate> result = git.push(target, repoId, updates, List.of());
+    Map<String, RemoteRefUpdate> result = git.push(target, repoId, updates, List.of(SYNC_OPTION));
     Map<Outcome, Integer> counts = new EnumMap<>(Outcome.class);
     for (Map.Entry<String, ObjectId> entry : source.entrySet()) {
       RemoteRefUpdate update = result.get(entry.getKey());
@@ -270,8 +276,8 @@ public class GithostSync {
     String head = refs.of(target).head();
     List<String> options =
         ref.equals(head == null ? Constants.R_HEADS + "main" : head)
-            ? List.of(RELEASE_OPTION)
-            : List.of();
+            ? List.of(SYNC_OPTION, RELEASE_OPTION)
+            : List.of(SYNC_OPTION);
     Map<String, RemoteRefUpdate> result =
         git.push(target, repoId, List.of(new GitMirror.Update(ref, value, current)), options);
     RemoteRefUpdate update = result.get(ref);

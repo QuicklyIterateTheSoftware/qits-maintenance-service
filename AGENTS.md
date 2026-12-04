@@ -74,7 +74,10 @@ gets its repositories.
   recorded in `mt_githost_sync_conflict`, and left alone until either value changes. A push the
   host refuses is a conflict too. A push to the default branch carries `-o qits.release`, which
   the default branch's protection accepts for a fast-forward only.
-- **An echo is a no-op**: the second host's event finds both equal and pushes nothing.
+- **Every push carries `-o qits.sync`**: the receiving host publishes no push events for it (the
+  hosts accept the option from `qits:system` only), so qits-ci, qits-projects and the rest react to
+  a push once, on the host that took it. The sync then sees no echo of its own pushes; were one to
+  come, it would find both hosts equal and push nothing.
 - **The credential is this service's own `qits:system` bearer** (`ServiceBearer` over
   `PeerTokens`), the one every service-to-service call carries. The hosts admit `qits:system` to
   the storage scheme (owner ruling qits-3092: it may call any API), and its pushes meet their
