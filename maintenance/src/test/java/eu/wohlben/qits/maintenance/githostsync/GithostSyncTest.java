@@ -92,6 +92,7 @@ class GithostSyncTest {
     assertEquals(first, ref(Side.GO, "refs/tags/v1"));
     // One push, so the hosts adopt the history unchecked, as written elsewhere.
     assertEquals(1, pushCalls);
+    assertTrue(pushes.stream().allMatch(p -> p.contains("qits.sync")), pushes.toString());
   }
 
   /** The hosts reserve maintenance/* to the bump runs; the sync takes no exemption there. */
@@ -126,7 +127,7 @@ class GithostSyncTest {
 
   /** The default branch is pushed with -o qits.release, which its protection takes for a ff. */
   @Test
-  void onlyTheDefaultBranchCarriesTheReleaseOption() throws Exception {
+  void everyPushCarriesTheSyncOptionAndOnlyTheDefaultBranchTheReleaseOption() throws Exception {
     createHost(Side.JAVA);
     createHost(Side.GO);
     commit(Side.JAVA, MAIN, "first");
@@ -138,9 +139,9 @@ class GithostSyncTest {
 
     reconcile();
 
-    assertTrue(pushes.contains(MAIN + " [qits.release]"), pushes.toString());
-    assertTrue(pushes.contains("refs/heads/feature []"), pushes.toString());
-    assertTrue(pushes.contains("refs/tags/v1 []"), pushes.toString());
+    assertTrue(pushes.contains(MAIN + " [qits.sync, qits.release]"), pushes.toString());
+    assertTrue(pushes.contains("refs/heads/feature [qits.sync]"), pushes.toString());
+    assertTrue(pushes.contains("refs/tags/v1 [qits.sync]"), pushes.toString());
   }
 
   @Test

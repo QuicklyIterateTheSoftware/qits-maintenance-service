@@ -470,7 +470,10 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    * <p><b>The pins and the groups go</b>, because they are the cache: a repository the catalog
    * dropped contributes no pending change, is owed no bump (see {@code BumpDispatcher}, which
    * additionally skips everything that is not OK), and has no line anybody
-   * could edit. <b>{@code mt_branch} is left standing</b>, with {@code mt_scan} and {@code mt_bump}:
+   * could edit. <b>So do the pact edges it declares as a consumer</b> ({@code mt_pact_edge},
+   * qits-3038): only its own scan ever replaced them, so a dropped consumer's edges outlived it and
+   * every provider it had named was offered its pact jar as an adoption again, release after
+   * release. <b>{@code mt_branch} is left standing</b>, with {@code mt_scan} and {@code mt_bump}:
    * those three are the LOG of what was asked and what came back, derivable from nothing, and a
    * repository leaving the catalog does not un-push a branch that was pushed.
    *
@@ -607,6 +610,13 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
     // …and what its gitlinks reached, which is the same cache one hop further out.
     MtGitlinkPin.delete("repository in ?1", absent);
     MtMainPin.delete("repository in ?1", absent);
+    // …and the pact edges it declared as a CONSUMER (qits-3038), which are its scan's cache too:
+    // only its own next scan ever replaced them, and a repository the catalog dropped is never
+    // scanned again — so its edges stood for ever and PactAdoptions re-adopted the pact jar of a
+    // deleted consumer into every provider it had named. An edge naming it as a PROVIDER is the
+    // live consumer's declaration and stays; adoption skips it anyway, since an absent provider is
+    // owed no bump.
+    MtPactEdge.delete("consumerRepository in ?1", absent);
     getEntityManager().flush();
     return List.copyOf(dropped);
   }
@@ -679,6 +689,8 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           MtGroup.delete("repository in ?1", names);
           MtGitlinkPin.delete("repository in ?1", names);
           MtMainPin.delete("repository in ?1", names);
+          // The consumer's pact edges, for markAbsent's reason (qits-3038).
+          MtPactEdge.delete("consumerRepository in ?1", names);
           getEntityManager().flush();
           return List.copyOf(newly);
         });
