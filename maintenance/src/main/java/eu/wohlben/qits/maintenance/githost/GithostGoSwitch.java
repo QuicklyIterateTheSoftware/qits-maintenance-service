@@ -1,9 +1,13 @@
 package eu.wohlben.qits.maintenance.githost;
 
+import eu.wohlben.qits.http.CallerHeader;
 import eu.wohlben.qits.http.QitsHttpClients;
+import eu.wohlben.qits.http.RetryPolicy;
+import io.opentelemetry.api.OpenTelemetry;
 import eu.wohlben.qits.maintenance.peer.PeerTokens;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Instance;
 import jakarta.inject.Inject;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -46,7 +50,8 @@ public class GithostGoSwitch {
 
   @Inject PeerTokens tokens;
 
-  @Inject QitsHttpClients clients;
+  /** For the CLIENT span; the toggle read's own client is NOT retried (see {@link #client}). */
+  @Inject Instance<OpenTelemetry> openTelemetry;
 
   private record Cached(boolean on, long at) {}
 
@@ -120,7 +125,14 @@ public class GithostGoSwitch {
         existing = client;
         if (existing == null) {
           HttpClient plain = HttpClient.newBuilder().connectTimeout(TIMEOUT).build();
-          existing = clients == null ? plain : clients.wrap(plain);
+          // No retry: a toggle read that fails means "off" at once, never a 30 s retry window.
+          OpenTelemetry otel =
+              openTelemetry != null && openTelemetry.isResolvable()
+                  ? openTelemetry.get()
+                  : OpenTelemetry.noop();
+          existing =
+              QitsHttpClients.wrap(
+                  plain, otel, CallerHeader.value().orElse(null), RetryPolicy.none());
           client = existing;
         }
       }
