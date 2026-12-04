@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
@@ -63,6 +64,21 @@ class MaintenanceConfigTest {
             "qits.example.org/.x")) {
       assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, path), path);
     }
+  }
+
+  /** An invalid path is logged in its printable form, and keyed by it, never raw (qits-3115). */
+  @Test
+  void anInvalidGoModulePathIsLoggedPrintable() {
+    String hostile = "qits.example.org/x\n2026-12-04 INFO forged\r\u001b[31mred";
+
+    assertEquals(PinKind.EXTERNAL, config().kindOf(Ecosystem.GO, hostile));
+
+    assertTrue(
+        MaintenanceConfig.LOGGED_INVALID_GO_PATHS.contains(
+            "qits.example.org/x?2026-12-04 INFO forged??[31mred"));
+    assertTrue(
+        MaintenanceConfig.LOGGED_INVALID_GO_PATHS.stream()
+            .allMatch(key -> key.chars().allMatch(c -> c >= 0x20 && c <= 0x7e)));
   }
 
   /** The shipped default is derived from the platform domain and never names one. */

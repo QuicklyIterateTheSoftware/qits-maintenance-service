@@ -407,6 +407,19 @@ class LatestResolverTest {
     assertTrue(proxy.asked.isEmpty(), "nothing was asked: " + proxy.asked);
   }
 
+  /** The error column holds the name in its printable form only. */
+  @Test
+  void aRefusedNameIsPrintedSafelyInTheErrorColumn() {
+    GoProxy proxy = new GoProxy(java.util.Map.of());
+    LatestLookup refused =
+        resolver(proxy).resolve(Ecosystem.GO, PinKind.INTERNAL, "qits.example.org/x\n2026-12-04 INFO forged\r\u001b[31mred");
+
+    assertFalse(refused.ok());
+    assertTrue(
+        refused.error().chars().allMatch(c -> c >= 0x20 && c <= 0x7e), refused.error());
+    assertTrue(proxy.asked.isEmpty());
+  }
+
   /** The built request path stays under the registry's base. */
   @Test
   void aRequestPathThatWouldLeaveTheBaseIsRefused() {

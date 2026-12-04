@@ -19,7 +19,30 @@ import java.util.Optional;
  */
 public final class GoModulePath {
 
+  /** How many characters of a name {@link #printable} keeps before it cuts. */
+  static final int MAX_PRINTED = 200;
+
   private GoModulePath() {}
+
+  /**
+   * A name from a repository, safe to put in a log line or an error column: every character outside
+   * printable ASCII (control characters, CR, LF, ESC, anything non-ASCII) becomes {@code ?}, and a
+   * name longer than {@value #MAX_PRINTED} characters is cut and ends in {@code ...}. A repository
+   * then cannot forge a log line or colour a terminal through a go.mod.
+   */
+  public static String printable(String name) {
+    if (name == null) {
+      return "null";
+    }
+    boolean cut = name.length() > MAX_PRINTED;
+    String kept = cut ? name.substring(0, MAX_PRINTED) : name;
+    StringBuilder out = new StringBuilder(kept.length() + 3);
+    for (int i = 0; i < kept.length(); i++) {
+      char c = kept.charAt(i);
+      out.append(c >= 0x20 && c <= 0x7e ? c : '?');
+    }
+    return cut ? out.append("...").toString() : out.toString();
+  }
 
   /** Whether {@code path} is a valid Go module path. */
   public static boolean valid(String path) {
@@ -40,10 +63,10 @@ public final class GoModulePath {
         return Optional.of("the path has an empty element");
       }
       if (element.equals(".") || element.equals("..")) {
-        return Optional.of("the path has a '" + element + "' element");
+        return Optional.of("the path has a '" + printable(element) + "' element");
       }
       if (element.startsWith(".") || element.endsWith(".")) {
-        return Optional.of("the element '" + element + "' starts or ends with a dot");
+        return Optional.of("the element '" + printable(element) + "' starts or ends with a dot");
       }
       for (int i = 0; i < element.length(); i++) {
         char c = element.charAt(i);
@@ -62,7 +85,7 @@ public final class GoModulePath {
     }
     String first = elements[0];
     if (first.indexOf('.') < 0) {
-      return Optional.of("the first element '" + first + "' holds no dot");
+      return Optional.of("the first element '" + printable(first) + "' holds no dot");
     }
     if (first.startsWith("-")) {
       return Optional.of("the first element starts with a dash");

@@ -85,7 +85,7 @@ public class LatestResolver {
   public LatestLookup resolve(Ecosystem ecosystem, PinKind kind, String name) {
     if (name == null || name.isBlank() || !ADDRESSABLE.matcher(name).matches()) {
       return LatestLookup.failed(
-          null, "'" + name + "' is not a name this service can address; nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' is not a name this service can address; nothing was asked");
     }
     try {
       return switch (ecosystem) {
@@ -153,7 +153,7 @@ public class LatestResolver {
     }
     if (name == null || name.isBlank() || !ADDRESSABLE.matcher(name).matches()) {
       return PublishedLookup.failed(
-          null, "'" + name + "' is not a name this service can address; nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' is not a name this service can address; nothing was asked");
     }
     try {
       PublishedLookup listed = publishedMaven(kind, name);
@@ -280,12 +280,12 @@ public class LatestResolver {
     java.util.Optional<String> problem = GoModulePath.problem(name);
     if (problem.isPresent()) {
       return LatestLookup.failed(
-          null, "'" + name + "' is not a valid Go module path (" + problem.get() + "); nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' is not a valid Go module path (" + problem.get() + "); nothing was asked");
     }
     String path = "/" + escapeModule(name) + "/@v/list";
     if (!staysUnderBase(path)) {
       return LatestLookup.failed(
-          null, "'" + name + "' would leave the Go registry's base path; nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' would leave the Go registry's base path; nothing was asked");
     }
     PeerExchange exchange = peers.get(PeerTarget.GO_REGISTRY, path);
     String url = exchange.call().url();

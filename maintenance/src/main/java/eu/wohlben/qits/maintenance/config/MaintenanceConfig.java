@@ -29,7 +29,7 @@ public class MaintenanceConfig {
   private static final Logger LOG = Logger.getLogger(MaintenanceConfig.class);
 
   /** The invalid Go module paths already logged, so each is logged once per process. */
-  private static final Set<String> LOGGED_INVALID_GO_PATHS = ConcurrentHashMap.newKeySet();
+  static final Set<String> LOGGED_INVALID_GO_PATHS = ConcurrentHashMap.newKeySet();
 
   /** A bound on that set, so a hostile repository cannot grow it without end. */
   private static final int MAX_LOGGED_INVALID_GO_PATHS = 1000;
@@ -331,11 +331,13 @@ public class MaintenanceConfig {
     // becomes part of a request path. An invalid one is never internal, so never looked up.
     Optional<String> problem = GoModulePath.problem(module);
     if (problem.isPresent()) {
+      // The name is the repository's: logged only in its printable form, so it cannot forge a line.
+      String printed = GoModulePath.printable(module);
       if (LOGGED_INVALID_GO_PATHS.size() < MAX_LOGGED_INVALID_GO_PATHS
-          && LOGGED_INVALID_GO_PATHS.add(module)) {
+          && LOGGED_INVALID_GO_PATHS.add(printed)) {
         LOG.warnf(
             "'%s' is not a valid Go module path (%s); it is not internal and is never looked up",
-            module, problem.get());
+            printed, problem.get());
       }
       return false;
     }
