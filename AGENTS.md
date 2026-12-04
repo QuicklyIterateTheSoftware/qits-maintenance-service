@@ -50,10 +50,10 @@ until `qits.maintenance.githost-sync.go-url` is set. `bus/GithostSyncListener`
 `SCMDeleteBranch` and `SCMDeleteTag` of either host. Only a frame whose `publisher` is on the
 allowlist is taken: `java-publisher` (`eu.wohlben.qits:qits-githost-service`) and `go-publisher`
 (set by the deployment); any other is logged and dropped. The frame names a ref and nothing more.
-`schedule/GithostSyncSchedule` runs the full reconcile over qits-projects' catalog; its first run
-copies every repository. It reaches each host by the public clone url `/git/<project>/<name>`
-and keys its state by the catalog row id (the storage id the events carry). It creates no
-repository: one that only one host holds waits until qits-projects has created it on both.
+`schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
+creating it on the missing host through the storage scheme (`/git/<repoId>`), with the other
+host's default branch and names. qits-projects knows one githost only, so this is how the other
+gets its repositories.
 
 - **One thread of its own** (`GithostSyncQueue`), never the `WorkQueue`, and never inside a claim.
   Local bare mirrors under `work-dir` hold both hosts' tips: a cache.
@@ -75,8 +75,9 @@ repository: one that only one host holds waits until qits-projects has created i
   the default branch's protection accepts for a fast-forward only.
 - **An echo is a no-op**: the second host's event finds both equal and pushes nothing.
 - **The credential is this service's own `qits:system` bearer** (`ServiceBearer` over
-  `PeerTokens`), the one every service-to-service call carries. It meets the hosts' ordinary rules
-  for a `qits:system` client with no push scope; no rule names the sync.
+  `PeerTokens`), the one every service-to-service call carries. The hosts admit `qits:system` to
+  the storage scheme (owner ruling qits-3092: it may call any API), and its pushes meet their
+  ordinary rules for a `qits:system` client with no push scope; no rule names the sync.
 
 ## Reading another repository
 

@@ -60,7 +60,7 @@ public class GitMirror {
 
   private final Path workDir;
 
-  private final BiFunction<Side, Repo, String> urls;
+  private final BiFunction<Side, String, String> urls;
 
   private final Credential credential;
 
@@ -74,12 +74,12 @@ public class GitMirror {
     void refused();
   }
 
-  public GitMirror(Path workDir, BiFunction<Side, Repo, String> urls, Credential credential) {
+  public GitMirror(Path workDir, BiFunction<Side, String, String> urls, Credential credential) {
     this(workDir, urls, credential, true);
   }
 
   GitMirror(
-      Path workDir, BiFunction<Side, Repo, String> urls, Credential credential, boolean pushOptions) {
+      Path workDir, BiFunction<Side, String, String> urls, Credential credential, boolean pushOptions) {
     this.workDir = workDir;
     this.urls = urls;
     this.credential = credential;
@@ -87,12 +87,12 @@ public class GitMirror {
   }
 
   /** Every {@code refs/heads/*} and {@code refs/tags/*} of the repository on one host. */
-  public Refs refs(Side side, Repo repo) throws IOException {
-    try (Repository local = open(repo.id())) {
+  public Refs refs(Side side, String repoId) throws IOException {
+    try (Repository local = open(repoId)) {
       return withTransport(
           local,
           side,
-          repo,
+          repoId,
           transport -> {
             try (FetchConnection connection = transport.openFetch()) {
               Map<String, ObjectId> refs = new LinkedHashMap<>();
@@ -117,11 +117,11 @@ public class GitMirror {
   }
 
   /** Copies {@code refs} from one host into the mirror. */
-  public void fetch(Side side, Repo repo, Collection<String> refs) throws IOException {
+  public void fetch(Side side, String repoId, Collection<String> refs) throws IOException {
     if (refs.isEmpty()) {
       return;
     }
-    try (Repository local = open(repo.id())) {
+    try (Repository local = open(repoId)) {
       List<RefSpec> specs = new ArrayList<>();
       for (String ref : refs) {
         specs.add(new RefSpec("+" + ref + ":" + localRef(side, ref)));
@@ -129,7 +129,7 @@ public class GitMirror {
       withTransport(
           local,
           side,
-          repo,
+          repoId,
           transport -> {
             transport.setTagOpt(TagOpt.NO_TAGS);
             transport.fetch(NullProgressMonitor.INSTANCE, specs);
@@ -139,9 +139,9 @@ public class GitMirror {
   }
 
   /** Whether {@code ancestor} is reachable from {@code descendant}; both must be in the mirror. */
-  public boolean isAncestor(Repo repo, ObjectId ancestor, ObjectId descendant)
+  public boolean isAncestor(String repoId, ObjectId ancestor, ObjectId descendant)
       throws IOException {
-    try (Repository local = open(repo.id());
+    try (Repository local = open(repoId);
         RevWalk walk = new RevWalk(local)) {
       RevObject a = walk.peel(walk.parseAny(ancestor));
       RevObject d = walk.peel(walk.parseAny(descendant));
@@ -160,11 +160,11 @@ public class GitMirror {
    * @return each ref's update, with its status and the host's message
    */
   public Map<String, RemoteRefUpdate> push(
-      Side side, Repo repo, List<Update> updates, List<String> options) throws IOException {
+      Side side, String repoId, List<Update> updates, List<String> options) throws IOException {
     if (updates.isEmpty()) {
       return Map.of();
     }
-    try (Repository local = open(repo.id())) {
+    try (Repository local = open(repoId)) {
       List<RemoteRefUpdate> commands = new ArrayList<>();
       for (Update update : updates) {
         ObjectId expected = update.expectedOld() == null ? ObjectId.zeroId() : update.expectedOld();
@@ -177,7 +177,7 @@ public class GitMirror {
       return withTransport(
           local,
           side,
-          repo,
+          repoId,
           transport -> {
             if (pushOptions && !options.isEmpty()) {
               transport.setPushOptions(options);
@@ -201,26 +201,26 @@ public class GitMirror {
   }
 
   /** Opens a transport to one host, retrying once with a fresh credential after a 401. */
-  private <T> T withTransport(Repository local, Side side, Repo repo, WithTransport<T> body)
+  private <T> T withTransport(Repository local, Side side, String repoId, WithTransport<T> body)
       throws IOException {
     try {
-      return attempt(local, side, repo, body);
+      return attempt(local, side, repoId, body);
     } catch (TransportException e) {
       if (credential == null || !String.valueOf(e.getMessage()).contains("not authorized")) {
         throw e;
       }
       credential.refused();
-      return attempt(local, side, repo, body);
+      return attempt(local, side, repoId, body);
     }
   }
 
-  private <T> T attempt(Repository local, Side side, Repo repo, WithTransport<T> body)
+  private <T> T attempt(Repository local, Side side, String repoId, WithTransport<T> body)
       throws IOException {
     URIish uri;
     try {
-      uri = new URIish(urls.apply(side, repo));
+      uri = new URIish(urls.apply(side, repoId));
     } catch (java.net.URISyntaxException e) {
-      throw new IOException("not a git url for " + repo + " on " + side.wire(), e);
+      throw new IOException("not a git url for " + repoId + " on " + side.wire(), e);
     }
     try (Transport transport = Transport.open(local, uri)) {
       transport.setTimeout(120);
@@ -249,8 +249,8 @@ public class GitMirror {
   }
 
   /** The tip the mirror holds for a host's ref, if it was fetched. */
-  public Optional<ObjectId> fetched(Repo repo, Side side, String ref) throws IOException {
-    try (Repository local = open(repo.id())) {
+  public Optional<ObjectId> fetched(String repoId, Side side, String ref) throws IOException {
+    try (Repository local = open(repoId)) {
       return Optional.ofNullable(local.resolve(localRef(side, ref)));
     }
   }

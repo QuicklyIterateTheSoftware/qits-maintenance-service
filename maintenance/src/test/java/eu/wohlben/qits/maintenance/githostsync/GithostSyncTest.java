@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -31,12 +32,13 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class GithostSyncTest {
 
-  private static final Repo REPO =
-      new Repo("0f6c1a52-3c1e-4c1b-9d0a-6d1e7f8a9b0c", "project-1", "repo");
+  private static final String REPO = "0f6c1a52-3c1e-4c1b-9d0a-6d1e7f8a9b0c";
 
   private static final String MAIN = "refs/heads/main";
 
   @TempDir Path root;
+
+  private FakeAdmin admin;
 
   private MemoryState state;
 
@@ -51,23 +53,25 @@ class GithostSyncTest {
 
   @BeforeEach
   void setUp() {
+    admin = new FakeAdmin();
     state = new MemoryState();
     // The file transport takes no push options, so the mirror drops them and this records them.
     GitMirror mirror =
         new GitMirror(
-            root.resolve("mirror"), (side, repo) -> host(side).toUri().toString(), null, false) {
+            root.resolve("mirror"), (side, id) -> host(side).toUri().toString(), null, false) {
           @Override
           public Map<String, org.eclipse.jgit.transport.RemoteRefUpdate> push(
-              Side side, Repo repo, List<GitMirror.Update> updates, List<String> options)
+              Side side, String repoId, List<GitMirror.Update> updates, List<String> options)
               throws IOException {
             pushCalls++;
             updates.forEach(update -> pushes.add(update.ref() + " " + options));
-            return super.push(side, repo, updates, options);
+            return super.push(side, repoId, updates, options);
           }
         };
     sync =
         new GithostSync(
             mirror,
+            admin,
             state,
             (project, repo, ref, java, go, reason) -> {
               reported.add(ref + ": " + reason);
@@ -107,15 +111,17 @@ class GithostSyncTest {
     assertNull(ref(Side.GO, bump));
   }
 
-  /** Only qits-projects creates a repository: one on a single host waits until it is on both. */
+  /** qits-projects knows one githost only: the sync creates the repository the other lacks. */
   @Test
-  void aRepositoryOnOneHostOnlyIsNotCreated() throws Exception {
+  void aRepositoryOnOneHostOnlyIsCreatedAndCopied() throws Exception {
     createHost(Side.JAVA);
-    commit(Side.JAVA, MAIN, "first");
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
 
-    assertEquals(Map.of(Outcome.MISSING, 1), reconcile());
+    reconcile();
 
-    assertFalse(Files.exists(host(Side.GO)));
+    assertTrue(Files.exists(host(Side.GO)));
+    assertEquals(first, ref(Side.GO, MAIN));
+    assertEquals(List.of(Side.GO), admin.created);
   }
 
   /** The default branch is pushed with -o qits.release, which its protection takes for a ff. */
@@ -212,7 +218,7 @@ class GithostSyncTest {
 
     try (Repository mirror =
         new FileRepositoryBuilder()
-            .setGitDir(root.resolve("mirror").resolve(REPO.id() + ".git").toFile())
+            .setGitDir(root.resolve("mirror").resolve(REPO + ".git").toFile())
             .setBare()
             .build()) {
       assertEquals("false", mirror.getConfig().getString("http", null, "followRedirects"));
@@ -287,11 +293,19 @@ class GithostSyncTest {
   // --- the two hosts ----------------------------------------------------------------------------
 
   private Map<Outcome, Integer> reconcile() {
-    return sync.reconcile(List.of(REPO));
+    try {
+      return sync.reconcile();
+    } catch (IOException e) {
+      throw new java.io.UncheckedIOException(e);
+    }
   }
 
   private Path host(Side side) {
-    return root.resolve(side.wire()).resolve(REPO.name());
+    return host(side, REPO);
+  }
+
+  private Path host(Side side, String repoId) {
+    return root.resolve(side.wire()).resolve(repoId);
   }
 
   private void createHost(Side side) throws IOException {
@@ -363,6 +377,44 @@ class GithostSyncTest {
     update.setNewObjectId(id);
     update.setForceUpdate(true);
     update.update();
+  }
+
+  private final class FakeAdmin implements HostAdmin {
+
+    final List<Side> created = new ArrayList<>();
+
+    @Override
+    public List<String> list(Side side) throws IOException {
+      Path dir = root.resolve(side.wire());
+      if (!Files.isDirectory(dir)) {
+        return List.of();
+      }
+      try (Stream<Path> repos = Files.list(dir)) {
+        return repos.map(path -> path.getFileName().toString()).toList();
+      }
+    }
+
+    @Override
+    public Optional<String> defaultBranch(Side side, String repoId) {
+      return Files.exists(host(side, repoId)) ? Optional.of("main") : Optional.empty();
+    }
+
+    @Override
+    public void create(Side side, String repoId, String defaultBranch) throws IOException {
+      created.add(side);
+      try (Repository repo =
+          new FileRepositoryBuilder().setGitDir(host(side, repoId).toFile()).setBare().build()) {
+        repo.create(true);
+      }
+    }
+
+    @Override
+    public Optional<Names> names(Side side, String repoId) {
+      return Optional.of(new Names("project-1", "{\"projectId\":\"project-1\"}"));
+    }
+
+    @Override
+    public void putNames(Side side, String repoId, Names names) {}
   }
 
   private static final class MemoryState implements SyncState {
