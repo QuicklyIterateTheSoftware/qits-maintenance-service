@@ -15,7 +15,9 @@ import java.util.UUID;
  *
  * <p>What it is for: {@code pending/PactAdoptions} offers the provider the FIRST pin of {@code
  * eu.wohlben.qits:<consumer>-pacts-<provider>}, which no pin move ever could. An edge the consumer
- * no longer declares is deleted by its next scan and so is never adopted.
+ * no longer declares is deleted by its next scan and so is never adopted; a consumer the catalog
+ * drops, or its project stops declaring, loses every edge with its pins (qits-3038), since no scan
+ * of it will ever come to replace them.
  */
 @Technical(
     reason =

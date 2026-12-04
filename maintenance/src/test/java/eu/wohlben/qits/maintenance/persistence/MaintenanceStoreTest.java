@@ -23,6 +23,7 @@ import eu.wohlben.qits.maintenance.model.RepositoryStatus;
 import eu.wohlben.qits.maintenance.model.ScanScope;
 import eu.wohlben.qits.maintenance.model.ScanStatus;
 import eu.wohlben.qits.maintenance.pending.Change;
+import eu.wohlben.qits.maintenance.pending.PactAdoptions;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -519,6 +520,60 @@ class MaintenanceStoreTest {
     assertNull(row.message);
     assertEquals(List.of("2.0.0"), store.pins(repository).stream().map(p -> p.version).toList());
     assertEquals(1, store.groups(repository).size(), "with its groups back");
+  }
+
+  /**
+   * <b>A CONSUMER THAT LEAVES THE PROJECT TAKES ITS PACT EDGES WITH IT</b> (qits-3038). Twelve
+   * frontends were deleted from project qits, and every provider's next dependency bump re-adopted
+   * their pact jars: their {@code mt_pact_edge} rows were replaced only by their own scan, which
+   * never comes again. Dropped from the catalog or undeclared by the project, the consumer's edges
+   * go with its pins — and a live consumer of the same provider is still adopted.
+   */
+  @Test
+  void aConsumerThatLeavesTheProjectIsNoLongerAdoptedWhileALiveOneStillIs() {
+    String suffix = UUID.randomUUID().toString();
+    String provider = "provider-" + suffix;
+    String live = "live-consumer-" + suffix;
+    String deleted = "deleted-consumer-" + suffix;
+    String undeclared = "undeclared-consumer-" + suffix;
+    scanned(provider, null, "1.0.0");
+    for (String consumer : List.of(live, deleted, undeclared)) {
+      scanned(consumer, null, "1.0.0");
+      store.replacePactEdges(consumer, List.of(provider));
+    }
+    assertEquals(List.of(deleted, live, undeclared), store.pactConsumers(provider));
+
+    store.reconcileCatalog(everyRepositoryExcept(deleted), DROPPED, Instant.now());
+    store.undeclare(
+        List.of(new MaintenanceStore.Undeclared(undeclared, "qits", null, null)),
+        UNDECLARED,
+        Instant.now());
+
+    assertEquals(
+        List.of(live), store.pactConsumers(provider), "only the consumer still in the project");
+    assertTrue(
+        store.pactEdges().stream()
+            .noneMatch(
+                edge ->
+                    deleted.equals(edge.consumerRepository)
+                        || undeclared.equals(edge.consumerRepository)),
+        "the departed consumers declare no edge at all");
+
+    // And what the bump path makes of it: the provider pins one sibling pact jar to clone, and is
+    // offered the live consumer's jar alone.
+    MtPin sibling = new MtPin();
+    sibling.repository = provider;
+    sibling.ecosystem = Ecosystem.MAVEN.wireName();
+    sibling.manifestPath = "pom.xml";
+    sibling.name = PactAdoptions.coordinate("sibling-" + suffix, provider);
+    sibling.version = "1.0.0";
+    sibling.kind = PinKind.INTERNAL.name();
+    sibling.location = "property:sibling";
+    assertEquals(
+        List.of(PactAdoptions.coordinate(live, provider)),
+        PactAdoptions.adoptions(provider, List.of(sibling), store.pactConsumers(provider)).stream()
+            .map(adoption -> adoption.name)
+            .toList());
   }
 
   /** One repository as a successful scan of it would leave it: one pin, one group, OK. */
