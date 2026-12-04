@@ -1095,6 +1095,90 @@
         "references": {
           "qits-call": {
             "app": "qits-artifacts-service",
+            "operationId": "listGoModuleVersions"
+          },
+          "qits-trigger": {
+            "app": "qits-maintenance-service",
+            "kind": "schedule",
+            "schedule": "ScanService.run"
+          }
+        }
+      },
+      "description": "ScanService.run: listGoModuleVersions",
+      "key": "8edbdc49",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a go module published at a version",
+          "params": {
+            "module": "qits.localhost/contract-module",
+            "version": "v0.21000101.10101"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "dataType": "RAW",
+            "expression": "/artifacts/go/go/${module}/@v/list",
+            "type": "ProviderState"
+          }
+        },
+        "method": "GET",
+        "path": "/artifacts/go/go/qits.localhost/contract-module/@v/list"
+      },
+      "response": {
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-service",
+            "operationId": "listGoModuleVersions"
+          },
+          "qits-trigger": {
+            "app": "qits-maintenance-service",
+            "kind": "schedule",
+            "schedule": "ScanService.run"
+          }
+        }
+      },
+      "description": "ScanService.run: listGoModuleVersions",
+      "key": "a05b9728",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "no go module with the given path",
+          "params": {
+            "module": "qits.localhost/contract-absent-module",
+            "version": "v0.21000101.10101"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "dataType": "RAW",
+            "expression": "/artifacts/go/go/${module}/@v/list",
+            "type": "ProviderState"
+          }
+        },
+        "method": "GET",
+        "path": "/artifacts/go/go/qits.localhost/contract-absent-module/@v/list"
+      },
+      "response": {
+        "status": 404
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-service",
             "operationId": "listImageTags"
           },
           "qits-trigger": {

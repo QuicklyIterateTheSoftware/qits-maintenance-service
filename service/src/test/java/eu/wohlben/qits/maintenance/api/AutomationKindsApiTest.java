@@ -86,6 +86,8 @@ class AutomationKindsApiTest {
                 ":(glob)**/pnpm-lock.yaml",
                 ":(glob)**/Dockerfile",
                 ":(glob)**/Dockerfile.*",
-                ":(glob)**/*.Dockerfile"));
+                ":(glob)**/*.Dockerfile",
+                ":(glob)**/go.mod",
+                ":(glob)**/go.sum"));
   }
 }

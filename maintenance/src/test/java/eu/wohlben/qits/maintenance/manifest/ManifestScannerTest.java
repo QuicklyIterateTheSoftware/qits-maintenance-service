@@ -576,6 +576,62 @@ class ManifestScannerTest {
         "a vendored copy is not this repository's module: " + host.read);
   }
 
+  /**
+   * A go.mod at the ROOT is found (qits-3115): the Go libraries and services keep their module at
+   * the repository root. A root with no directories costs no recursive listing.
+   */
+  @Test
+  void aGoModAtTheRootIsRead() {
+    Host host =
+        new Host()
+            .tree("", new TreeLookup.TreeEntry("go.mod", "blob"))
+            .blob("go.mod", GO_MOD);
+
+    ManifestScanner.Read read = read(host);
+
+    assertEquals(RepositoryStatus.OK, read.status(), read.message());
+    assertTrue(
+        read.pins().stream()
+            .anyMatch(
+                pin ->
+                    pin.name().equals("qits.example.org/integrations")
+                        && pin.manifestPath().equals("go.mod")),
+        read.pins().toString());
+    assertTrue(host.read.stream().noneMatch("recursive"::equals), host.read.toString());
+  }
+
+  /**
+   * A root go.mod beside a nested one: both are read, each once, though the recursive listing
+   * names the root file too.
+   */
+  @Test
+  void aRootGoModBesideANestedOneIsReadOnce() {
+    Host host =
+        new Host()
+            .tree(
+                "",
+                new TreeLookup.TreeEntry("go.mod", "blob"),
+                new TreeLookup.TreeEntry("cmd", "tree"))
+            .blob("go.mod", GO_MOD)
+            .blob("cmd/tool/go.mod", GO_MOD);
+    host.recursive =
+        TreeLookup.foundRecursive(SHA, List.of(deep("go.mod"), deep("cmd/tool/go.mod")));
+
+    ManifestScanner.Read read = read(host);
+
+    assertEquals(RepositoryStatus.OK, read.status(), read.message());
+    assertEquals(
+        java.util.Set.of("go.mod", "cmd/tool/go.mod"),
+        read.pins().stream().map(ParsedPin::manifestPath).collect(java.util.stream.Collectors.toSet()));
+    assertEquals(1, host.read.stream().filter("blob go.mod"::equals).count(), host.read.toString());
+    assertEquals(
+        2,
+        read.pins().stream()
+            .filter(pin -> pin.name().equals("qits.example.org/integrations"))
+            .count(),
+        read.pins().toString());
+  }
+
   /** A repository that ignores go is not listed recursively at all. */
   @Test
   void aRepositoryIgnoringGoCostsNoRecursiveListing() {

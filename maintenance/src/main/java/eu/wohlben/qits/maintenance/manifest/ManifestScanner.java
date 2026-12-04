@@ -82,7 +82,10 @@ public class ManifestScanner {
   private static final String DOCKER_DIRECTORY = "docker";
 
   /** A Go module's manifest, found at any depth. */
-  private static final String GO_MOD = "go.mod";
+  public static final String GO_MOD = "go.mod";
+
+  /** A Go module's checksums, beside its go.mod. A bump rewrites it with the go.mod. */
+  public static final String GO_SUM = "go.sum";
 
   /** A cap on the submodule walk. A wrapper repository declares dozens and nothing declares this
    * many; the bound is what keeps one malformed file from being an unbounded read. */
@@ -539,7 +542,9 @@ public class ManifestScanner {
     }
 
     /**
-     * Every {@code go.mod} BELOW the root (qits-3115), from ONE recursive listing.
+     * Every {@code go.mod} BELOW the root (qits-3115), from ONE recursive listing. A root {@code
+     * go.mod} is already among the root listing's blobs, so this leaves it out rather than name it
+     * twice; the library reads it like any other.
      *
      * <p>Go is the one ecosystem found at any depth: a Go module lives wherever its go.mod is ({@code
      * access-client/}, {@code docker/edge-init/}) and no root file names it. The library decides

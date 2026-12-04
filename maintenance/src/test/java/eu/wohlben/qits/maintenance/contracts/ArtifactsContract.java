@@ -278,13 +278,17 @@ final class ArtifactsContract {
           new PeerRow(
               GoldenInteraction.of(PROBE, NO_IMAGE, LIST_IMAGE_TAGS).consumes("tags"),
               (peers, p) -> assertTrue(peers.presence().versions("docker", p.get("name")).isEmpty())),
+          // qits-artifacts records this answer as status and content type only, with no body
+          // (qits-3108), so the mock answers 200 with an empty list. The row proves the path
+          // and that a 200 is read as a list, not as a failed call: an empty list is still a
+          // failed lookup. Reading versions out of the lines is LatestResolverTest's.
           new PeerRow(
               GoldenInteraction.of(SCAN, A_GO_MODULE_PUBLISHED, LIST_GO_MODULE_VERSIONS),
               (peers, p) -> {
                 LatestLookup latest =
                     peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module", "qits.example.org/contract-module"));
-                assertTrue(latest.ok(), latest.error());
-                assertEquals(p.get("version"), latest.latest());
+                assertFalse(latest.ok());
+                assertEquals("the module lists no versions", latest.error());
               }),
           new PeerRow(
               GoldenInteraction.of(SCAN, NO_GO_MODULE, LIST_GO_MODULE_VERSIONS),
