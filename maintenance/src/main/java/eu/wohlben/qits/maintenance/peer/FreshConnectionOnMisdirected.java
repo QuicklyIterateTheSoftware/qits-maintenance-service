@@ -25,6 +25,15 @@ import org.jboss.logging.Logger;
  *
  * <p>A second 421 is returned as it came: the caller reads it as any other failure, and the next
  * call starts on the fresh client anyway.
+ *
+ * <p><b>A dead client is replaced the same way</b> (qits-3036). An {@link HttpClient} runs one
+ * selector-manager thread; when that thread dies — on 2026-12-03 an OutOfMemoryError killed it —
+ * the client is {@linkplain HttpClient#isTerminated() terminated} and answers every later send
+ * with {@code IOException: selector manager closed}, for as long as the process lives. The git
+ * host was unreadable for 7.5 h that way. So a send that fails on a terminated client replaces it
+ * and is sent once more, and {@link #alive()} lets the readiness check do the same between calls.
+ * {@code isTerminated()} is exactly "the selector thread has exited" in the JDK, so a client merely
+ * failing to reach its peer is never replaced.
  */
 final class FreshConnectionOnMisdirected {
 
@@ -44,19 +53,57 @@ final class FreshConnectionOnMisdirected {
   <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler)
       throws IOException, InterruptedException {
     HttpClient used = client;
-    HttpResponse<T> response = used.send(request, handler);
+    if (used.isTerminated()) {
+      used = renew(used, "was terminated before the call");
+    }
+    HttpResponse<T> response;
+    try {
+      response = used.send(request, handler);
+    } catch (IOException failed) {
+      if (!used.isTerminated()) {
+        throw failed;
+      }
+      LOG.warnf(
+          "%s %s failed on a terminated HTTP client (%s); retrying it once on a fresh client",
+          request.method(), request.uri().getPath(), failed.toString());
+      return renew(used, "died under a call").send(request, handler);
+    }
     if (response.statusCode() != MISDIRECTED) {
       return response;
     }
     LOG.infof(
         "%s %s answered 421 Misdirected Request; retrying it once on a fresh connection",
         request.method(), request.uri().getPath());
-    return renew(used).send(request, handler);
+    return renew(used, null).send(request, handler);
   }
 
-  /** Replace {@code stale} with a fresh client, unless another thread already has. */
-  private synchronized HttpClient renew(HttpClient stale) {
+  /**
+   * Whether the client can send, replacing a terminated one first (qits-3036). False only when the
+   * replacement is terminated too, or could not be built: then nothing this process sends will
+   * leave it, and the readiness check says so.
+   */
+  boolean alive() {
+    HttpClient current = client;
+    if (!current.isTerminated()) {
+      return true;
+    }
+    try {
+      return !renew(current, "was found terminated by the readiness check").isTerminated();
+    } catch (RuntimeException unbuildable) {
+      LOG.errorf("could not replace the terminated HTTP client: %s", unbuildable.toString());
+      return false;
+    }
+  }
+
+  /**
+   * Replace {@code stale} with a fresh client, unless another thread already has. {@code why} is
+   * logged when the old client is dead; null for a 421, which {@link #send} already logged.
+   */
+  private synchronized HttpClient renew(HttpClient stale, String why) {
     if (client == stale) {
+      if (why != null) {
+        LOG.warnf("the HTTP client %s (its selector thread has exited); replacing it", why);
+      }
       client = factory.get();
       stale.shutdown();
     }

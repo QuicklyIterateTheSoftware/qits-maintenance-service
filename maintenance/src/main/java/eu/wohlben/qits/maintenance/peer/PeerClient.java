@@ -246,6 +246,16 @@ public class PeerClient {
     return existing;
   }
 
+  /**
+   * Whether this process can still call its peers — the git host above all (qits-3036): false only
+   * when the HTTP client is terminated and a fresh one could not replace it. A client never built
+   * has nothing to be dead; the first call builds it.
+   */
+  public boolean alive() {
+    FreshConnectionOnMisdirected existing = client;
+    return existing == null || existing.alive();
+  }
+
   /** Shuts the client down with the bean, when one was ever built. */
   @PreDestroy
   void close() {
