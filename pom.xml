@@ -75,6 +75,7 @@
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1204.131933</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1202.61016</qits.system-golden-masters.version>
+        <qits.toggles-golden-masters.version>2026.1204.164512</qits.toggles-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1106.507</qits.pact-consumer.version>
@@ -275,6 +276,12 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-system-golden-masters</artifactId>
                 <version>${qits.system-golden-masters.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: recordings a test reads, never code. -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-toggles-golden-masters</artifactId>
+                <version>${qits.toggles-golden-masters.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site. -->

@@ -183,6 +183,13 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- qits-toggles' golden masters: the githost toggle reads (epic qits-3133; goes with
+                 qits-3168). -->
+            <groupId>${project.groupId}</groupId>
+            <artifactId>qits-toggles-golden-masters</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <!-- The shared consumer helper: GoldenMasters, GoldenInteraction, ConsumerPact. -->
             <groupId>${project.groupId}</groupId>
             <artifactId>qits-pact-consumer</artifactId>
