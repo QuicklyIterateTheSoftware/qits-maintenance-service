@@ -327,7 +327,7 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
     // redelivered for ever, and this listener's watermark would sit behind it. The row IS the
     // outbox — see SbomIngestService.
     sboms.announced(
-        ecosystem, name, version, repository(release), occurredAt(frame), release.origin());
+        ecosystem, name, version, repository(release), occurredAt(frame), origin(frame, release));
   }
 
   /**
@@ -384,11 +384,51 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
   private void daemon(
       EventFrame frame, SoftwareReleasePayload release, String name, String version) {
     sboms.announcedDaemon(
-        name, version, repository(release), occurredAt(frame), release.origin());
+        name, version, repository(release), occurredAt(frame), origin(frame, release));
     LOG.infof(
         "%s %s released the daemon binary %s %s; it is recorded so a pin of its co-released"
             + " artifact can keep it",
         frame.name(), frame.id(), name, version);
+  }
+
+  /**
+   * <b>The release's project, always as the project's UUID</b> (qits-3080, epic qits-2909).
+   *
+   * <p>qits-ci names the project by its UUID today and will name it by its slug ({@code qits}).
+   * Every {@code mt_artifact.project_id} and every {@code mt_sbom_ticket.project_id} already holds
+   * the UUID, and the SBOM check groups and dedupes tickets by {@code (project, ecosystem, name)}, so
+   * a slug stored verbatim would split a package into a second group and file a second ticket. The
+   * UUID is therefore the one stored form: a UUID-shaped value is kept as it came, and anything else
+   * is resolved through the release's repository, whose scanned {@code mt_repository} row records
+   * its project's UUID — one read, no HTTP in the claim.
+   *
+   * <p>A slug that does not resolve is stored as NO project rather than verbatim. A project-less
+   * row is what the SBOM check already knows how to place: it resolves the project from the row's
+   * repository through qits-projects' catalog, exactly, and warns instead of guessing.
+   */
+  private ReleaseOrigin origin(EventFrame frame, SoftwareReleasePayload release) {
+    ReleaseOrigin carried = release.origin();
+    String project = carried.projectId();
+    if (project == null || uuidShaped(project)) {
+      return carried;
+    }
+    String resolved = store.repositoryProject(trimmed(release.repository()));
+    if (resolved == null) {
+      LOG.infof(
+          "%s %s names project '%s', which its repository '%s' does not resolve to a project id;"
+              + " it is recorded with none and the SBOM check resolves it from the catalog",
+          frame.name(), frame.id(), project, release.repository());
+    }
+    return new ReleaseOrigin(resolved, carried.section(), carried.runId());
+  }
+
+  private static boolean uuidShaped(String value) {
+    try {
+      UUID.fromString(value);
+      return value.length() == 36;
+    } catch (IllegalArgumentException notAUuid) {
+      return false;
+    }
   }
 
   /**
