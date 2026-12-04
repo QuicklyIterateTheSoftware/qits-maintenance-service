@@ -3,6 +3,7 @@ package eu.wohlben.qits.maintenance.latest;
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.Xml;
+import eu.wohlben.qits.maintenance.model.GoModulePath;
 import eu.wohlben.qits.maintenance.model.PinKind;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
@@ -23,7 +24,7 @@ import java.util.function.Predicate;
 import org.w3c.dom.Element;
 
 /**
- * "What is the newest version of this dependency" — one question, five addresses.
+ * "What is the newest version of this dependency" — one question, six addresses.
  *
  * <p><b>Which address is decided by the pin's KIND, not by the ecosystem alone.</b> An internal
  * maven artifact lives in qits-artifacts' hosted repository and an external one is read through
@@ -84,13 +85,14 @@ public class LatestResolver {
   public LatestLookup resolve(Ecosystem ecosystem, PinKind kind, String name) {
     if (name == null || name.isBlank() || !ADDRESSABLE.matcher(name).matches()) {
       return LatestLookup.failed(
-          null, "'" + name + "' is not a name this service can address; nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' is not a name this service can address; nothing was asked");
     }
     try {
       return switch (ecosystem) {
         case MAVEN -> maven(kind, name);
         case NPM -> npm(kind, name);
         case DOCKER -> docker(kind, name);
+        case GO -> go(kind, name);
         // Unreachable through a scan, which asks `resolvable` first. It is an answer rather than a
         // throw because this method's whole contract is that nothing escapes it: a caller that
         // forgets the gate gets one row's error column, not a dead scan.
@@ -125,7 +127,11 @@ public class LatestResolver {
     if (ecosystem == Ecosystem.GITLINK) {
       return false;
     }
-    return ecosystem != Ecosystem.DOCKER || kind == PinKind.INTERNAL;
+    // Go and docker are looked up for internal pins only: a third-party Go module is never bumped.
+    if (ecosystem == Ecosystem.GO || ecosystem == Ecosystem.DOCKER) {
+      return kind == PinKind.INTERNAL;
+    }
+    return true;
   }
 
   /**
@@ -147,7 +153,7 @@ public class LatestResolver {
     }
     if (name == null || name.isBlank() || !ADDRESSABLE.matcher(name).matches()) {
       return PublishedLookup.failed(
-          null, "'" + name + "' is not a name this service can address; nothing was asked");
+          null, "'" + GoModulePath.printable(name) + "' is not a name this service can address; nothing was asked");
     }
     try {
       PublishedLookup listed = publishedMaven(kind, name);
@@ -257,6 +263,85 @@ public class LatestResolver {
       return LatestLookup.failed(url, "the packument lists no versions");
     }
     return pick(Ecosystem.NPM, kind, name, published, url);
+  }
+
+  /**
+   * The GOPROXY version list, {@code <module>/@v/list}: one version per line (qits-3115).
+   *
+   * <p><b>Internal modules only</b>, asked of qits-artifacts. A third-party module is recorded in
+   * the inventory and never looked up, so it is never bumped.
+   */
+  private LatestLookup go(PinKind kind, String name) {
+    if (kind != PinKind.INTERNAL) {
+      return LatestLookup.failed(
+          null, "third-party Go modules are not looked up; only internal ones are bumped");
+    }
+    // The name comes from a go.mod, so it is checked again here, whatever the caller checked.
+    java.util.Optional<String> problem = GoModulePath.problem(name);
+    if (problem.isPresent()) {
+      return LatestLookup.failed(
+          null, "'" + GoModulePath.printable(name) + "' is not a valid Go module path (" + problem.get() + "); nothing was asked");
+    }
+    String path = "/" + escapeModule(name) + "/@v/list";
+    if (!staysUnderBase(path)) {
+      return LatestLookup.failed(
+          null, "'" + GoModulePath.printable(name) + "' would leave the Go registry's base path; nothing was asked");
+    }
+    PeerExchange exchange = peers.get(PeerTarget.GO_REGISTRY, path);
+    String url = exchange.call().url();
+    PeerAnswer answer = exchange.answer();
+    if (!answer.ok()) {
+      return LatestLookup.failed(url, answer.failure());
+    }
+    Set<String> published = new LinkedHashSet<>();
+    String body = answer.body() == null ? "" : answer.body();
+    for (String line : body.split("\\R")) {
+      String version = line.trim();
+      if (!version.isEmpty()) {
+        published.add(version);
+      }
+    }
+    if (published.isEmpty()) {
+      return LatestLookup.failed(url, "the module lists no versions");
+    }
+    return pick(Ecosystem.GO, kind, name, published, url);
+  }
+
+  /**
+   * Whether a request path appended to a base stays under that base: no {@code .} or {@code ..}
+   * segment, no query, no fragment, no escape. A second guard behind {@link GoModulePath}.
+   */
+  static boolean staysUnderBase(String path) {
+    if (path == null || !path.startsWith("/")) {
+      return false;
+    }
+    try {
+      java.net.URI uri = java.net.URI.create("http://base.invalid/root" + path);
+      return uri.getRawQuery() == null
+          && uri.getRawFragment() == null
+          && uri.getRawPath().equals("/root" + path)
+          && uri.normalize().getRawPath().equals("/root" + path)
+          && path.indexOf('%') < 0
+          && path.indexOf('\\') < 0;
+    } catch (IllegalArgumentException malformed) {
+      return false;
+    }
+  }
+
+  /**
+   * A module path as the GOPROXY protocol spells it: every upper-case letter becomes {@code !} and
+   * its lower-case form, since a proxy may sit on a case-insensitive file system.
+   */
+  static String escapeModule(String module) {
+    StringBuilder escaped = new StringBuilder(module.length());
+    for (char c : module.toCharArray()) {
+      if (c >= 'A' && c <= 'Z') {
+        escaped.append('!').append((char) (c + ('a' - 'A')));
+      } else {
+        escaped.append(c);
+      }
+    }
+    return escaped.toString();
   }
 
   /** The OCI tag listing, paged. */

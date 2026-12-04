@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.latest;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.bump.Calver;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Locale;
@@ -28,6 +29,12 @@ import org.apache.maven.artifact.versioning.ComparableVersion;
  * maven's order ranks exactly as it ranks every other release of this platform's own; that is what
  * keeps {@code recordLatestIfNewer} forward-only for one. A gitlink PIN is a commit sha, which no
  * order here or anywhere ranks, so nothing compares one — see {@code pending/PendingChanges}.
+ *
+ * <p><b>GO is semver with a leading {@code v}, and a calver is read as its Go spelling.</b> An
+ * internal Go module is published at {@code v0.<YYYYMMDD>.<time>} (owner ruling, epic qits-3101),
+ * while the release requests that finalize it name the calver {@code 2026.1204.81632}. Both reach
+ * the same comparison — the adoption gate compares a listed Go version against a finalized calver —
+ * so a calver is turned into {@code v0.20261204.81632} first, see {@link Calver#toGo}.
  */
 public final class VersionOrder {
 
@@ -52,6 +59,7 @@ public final class VersionOrder {
   public static Comparator<String> comparator(Ecosystem ecosystem) {
     return switch (ecosystem) {
       case NPM -> VersionOrder::compareNpm;
+      case GO -> VersionOrder::compareGo;
       case MAVEN, DOCKER, GITLINK -> VersionOrder::compareMaven;
     };
   }
@@ -74,6 +82,11 @@ public final class VersionOrder {
         SemVer parsed = SemVer.parse(version);
         yield parsed == null ? version.contains("-") : parsed.prereleaseVersion();
       }
+      // A pseudo-version (v0.0.0-20260101120000-abcdef123456) is a semver prerelease too.
+      case GO -> {
+        SemVer parsed = SemVer.parse(goSpelling(version));
+        yield parsed == null ? version.contains("-") : parsed.prereleaseVersion();
+      }
       case MAVEN, DOCKER, GITLINK -> MAVEN_PRERELEASE.matcher(version.trim()).matches();
     };
   }
@@ -92,6 +105,7 @@ public final class VersionOrder {
     String value = version.trim();
     return switch (ecosystem) {
       case NPM -> SemVer.parse(value) != null;
+      case GO -> SemVer.parse(goSpelling(value)) != null;
       case MAVEN, GITLINK -> true;
       case DOCKER -> OCI_VERSION_TAG.matcher(value).matches();
     };
@@ -143,6 +157,17 @@ public final class VersionOrder {
       return value.substring(1);
     }
     return value;
+  }
+
+  /** Go's order: semver over the Go spelling, so a calver ranks as the module version it is. */
+  private static int compareGo(String left, String right) {
+    return compareNpm(goSpelling(left), goSpelling(right));
+  }
+
+  /** A calver release in its Go spelling ({@code v0.20261204.81632}); anything else as given. */
+  static String goSpelling(String version) {
+    String value = version.trim();
+    return Calver.toGo(value).orElse(value);
   }
 
   private static int compareNpm(String left, String right) {

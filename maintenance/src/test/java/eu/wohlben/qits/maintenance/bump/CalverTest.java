@@ -33,6 +33,40 @@ class CalverTest {
     assertEquals(0, Calver.compare("2026.1007", "2026.1007.0"));
   }
 
+  /**
+   * The Go spelling (owner ruling, epic qits-3101): month and day padded INSIDE the date number,
+   * the time unpadded, because semver forbids a leading zero.
+   */
+  @Test
+  void aReleaseMapsToItsGoVersionAndBack() {
+    assertEquals("v0.20261204.81632", Calver.toGo("2026.1204.81632").orElseThrow());
+    assertEquals("v0.20261128.112701", Calver.toGo("2026.1128.112701").orElseThrow());
+    assertEquals("v0.20260919.40352", Calver.toGo("2026.919.40352").orElseThrow());
+    assertEquals("v0.20260101.0", Calver.toGo("2026.101.0").orElseThrow());
+
+    assertEquals("2026.1204.81632", Calver.fromGo("v0.20261204.81632").orElseThrow());
+    assertEquals("2026.919.40352", Calver.fromGo("v0.20260919.40352").orElseThrow());
+    assertEquals("2026.101.0", Calver.fromGo("v0.20260101.0").orElseThrow());
+  }
+
+  /** A leading zero in the time is not semver, so it is never produced and never read. */
+  @Test
+  void theTimeIsNeverZeroPadded() {
+    assertEquals("v0.20261204.81632", Calver.toGo("2026.1204.081632").orElseThrow());
+    assertTrue(Calver.fromGo("v0.20261204.081632").isEmpty());
+  }
+
+  @Test
+  void whatIsNotAReleaseHasNoGoSpelling() {
+    assertTrue(Calver.toGo("1.2.3").isEmpty());
+    assertTrue(Calver.toGo("2026.1301.1").isEmpty(), "no thirteenth month");
+    assertTrue(Calver.toGo("latest").isEmpty());
+    assertTrue(Calver.toGo(null).isEmpty());
+    assertTrue(Calver.fromGo("v1.8.0").isEmpty());
+    assertTrue(Calver.fromGo("v0.0.0-20260101120000-abcdef123456").isEmpty());
+    assertTrue(Calver.fromGo("v0.2026124.1").isEmpty(), "the date is eight digits");
+  }
+
   /** Something the platform did not cut is never chosen over something it did. */
   @Test
   void aNonCalverStringSortsBelowEveryRelease() {

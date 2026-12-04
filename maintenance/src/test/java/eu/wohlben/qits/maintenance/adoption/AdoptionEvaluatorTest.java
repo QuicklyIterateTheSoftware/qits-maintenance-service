@@ -291,7 +291,7 @@ class AdoptionEvaluatorTest {
   }
 
   /**
-   * <b>A component with no ecosystem never matches.</b> {@code pkg:golang/…},
+   * <b>A component with no ecosystem never matches.</b> {@code pkg:cargo/…},
    * {@code pkg:generic/…}, a document with no purl at all: stored, shown on the repository page,
    * and compared with nothing. A name in a world this platform does not inventory means something
    * else.
@@ -313,7 +313,7 @@ class AdoptionEvaluatorTest {
         "eu.wohlben.qits:unmapped-consumer" + run,
         "2.0.0",
         APRIL,
-        new ParsedSbom.Component("c-1", "pkg:golang/x/y@9.9.9", null, pkg, "9.9.9", true));
+        new ParsedSbom.Component("c-1", "pkg:cargo/y@9.9.9", null, pkg, "9.9.9", true));
 
     AdoptionEvaluator.Journey journey = evaluator.of(library, "1.0.0");
 

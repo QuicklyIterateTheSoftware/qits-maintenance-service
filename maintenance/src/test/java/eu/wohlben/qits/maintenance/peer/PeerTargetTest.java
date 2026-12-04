@@ -54,6 +54,9 @@ class PeerTargetTest {
         "https://registry.qits.${QITS_DOMAIN}/v2",
         shipped.getProperty("qits.maintenance.registries.oci-url"));
     assertEquals(
+        "https://registry.qits.${QITS_DOMAIN}/artifacts/go/go",
+        shipped.getProperty("qits.maintenance.registries.go-url"));
+    assertEquals(
         "https://mirror.qits.${QITS_DOMAIN}/artifacts/maven/central",
         shipped.getProperty("qits.maintenance.mirror.maven-url"));
     assertEquals(

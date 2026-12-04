@@ -916,12 +916,14 @@ environment without a rebuild.
 | `qits.maintenance.registries.maven-url` | `https://registry.qits.${QITS_DOMAIN}/artifacts/maven/maven` | internal maven |
 | `qits.maintenance.registries.npm-url` | `https://registry.qits.${QITS_DOMAIN}/artifacts/npm/npm` | internal npm |
 | `qits.maintenance.registries.oci-url` | `https://registry.qits.${QITS_DOMAIN}/v2` | internal images |
+| `qits.maintenance.registries.go-url` | `https://registry.qits.${QITS_DOMAIN}/artifacts/go/go` | internal Go modules, read as a GOPROXY (`<module>/@v/list`) |
 | `qits.maintenance.mirror.maven-url` | `https://mirror.qits.${QITS_DOMAIN}/artifacts/maven/central` | Maven Central, cached |
 | `qits.maintenance.mirror.npm-url` | `https://mirror.qits.${QITS_DOMAIN}/npm/npmjs` | npmjs, cached |
 | `qits.maintenance.call-timeout` | `PT60S` | how long one peer call may take |
 | `qits.maintenance.internal.maven-groups` | `eu.wohlben.qits` | which maven groups this platform publishes |
 | `qits.maintenance.internal.npm-scopes` | `@qits` | which npm scopes it publishes |
 | `qits.maintenance.internal.image-prefixes` | `qits/` | which images it publishes |
+| `qits.maintenance.internal.go-prefixes` | `qits.${QITS_DOMAIN}` | which Go module paths it publishes: the prefix itself or a path below it. Third-party Go modules are never looked up or bumped |
 | `qits.maintenance.sbom.sweep-cron` | `0 5 * * * ?` | re-queue artifact rows still PENDING, hourly. It never retries MISSING or FAILED |
 | `qits.maintenance.sbom.check.pending-grace` | `PT24H` | how long a PENDING row is a queued fetch rather than a finding |
 | `qits.maintenance.sbom.check.file-tickets` | `true` | **shipped on**: a check run files, comments and drops MAINTENANCE tickets; off returns to report-only, where a run calls nothing in qits-projects |

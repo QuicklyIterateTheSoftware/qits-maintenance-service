@@ -187,6 +187,9 @@ public class StoryProfile extends PackagedSurfaceIT.PackagedUnderTarget {
         "qits.maintenance.registries.oci-url",
         url(StoryTarget.ARTIFACTS, StoryTarget.OCI_REGISTRY_PREFIX));
     overrides.put(
+        "qits.maintenance.registries.go-url",
+        url(StoryTarget.ARTIFACTS, StoryTarget.GO_REGISTRY_PREFIX));
+    overrides.put(
         "qits.maintenance.mirror.maven-url",
         url(StoryTarget.MIRROR, StoryTarget.MAVEN_MIRROR_PREFIX));
     overrides.put(

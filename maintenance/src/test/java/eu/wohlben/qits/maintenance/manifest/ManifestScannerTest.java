@@ -54,6 +54,8 @@ class ManifestScannerTest {
     /** A blob read answered with something other than its content, whatever the tree says. */
     final Map<String, FileLookup> unserved = new LinkedHashMap<>();
     final List<String> read = new ArrayList<>();
+    /** The answer to the one recursive listing; a recursive answer with nothing in it by default. */
+    TreeLookup recursive = TreeLookup.foundRecursive(SHA, List.of());
 
     Host() {
       trees.put("", TreeLookup.found(SHA, List.of()));
@@ -84,6 +86,12 @@ class ManifestScannerTest {
       read.add("tree " + path);
       TreeLookup found = trees.get(path);
       return found == null ? TreeLookup.absent() : found;
+    }
+
+    @Override
+    public TreeLookup recursiveTree(String project, String repository, String revision) {
+      read.add("recursive");
+      return recursive;
     }
 
     @Override
@@ -518,5 +526,76 @@ class ManifestScannerTest {
 
     assertEquals(FileLookup.Status.UNREACHABLE, pins.status());
     assertTrue(pins.pins().isEmpty());
+  }
+
+  private static TreeLookup.TreeEntry deep(String path) {
+    return new TreeLookup.TreeEntry(path.substring(path.lastIndexOf('/') + 1), "blob", null, null, path);
+  }
+
+  private static final String GO_MOD =
+      """
+      module qits.example.org/access-client
+
+      go 1.24
+
+      require (
+      	qits.example.org/integrations v0.20261128.112701
+      	golang.org/x/sys v0.30.0
+      )
+      """;
+
+  /**
+   * A go.mod is found at ANY depth (qits-3115), from one recursive listing: a Go module lives
+   * wherever its go.mod is, and no root file names it.
+   */
+  @Test
+  void aGoModAnywhereInTheTreeIsReadFromOneRecursiveListing() {
+    Host host =
+        new Host()
+            .tree("", new TreeLookup.TreeEntry("access-client", "tree"))
+            .blob("access-client/go.mod", GO_MOD);
+    host.recursive =
+        TreeLookup.foundRecursive(
+            SHA,
+            List.of(
+                deep("access-client/go.mod"),
+                deep("access-client/main.go"),
+                deep("access-client/vendor/x/go.mod"),
+                deep("docker/edge-init/go.sum")));
+
+    ManifestScanner.Read read = read(host);
+
+    assertEquals(RepositoryStatus.OK, read.status(), read.message());
+    List<String> names = read.pins().stream().map(ParsedPin::name).toList();
+    assertTrue(names.contains("qits.example.org/integrations"), names.toString());
+    assertTrue(names.contains("golang.org/x/sys"), names.toString());
+    assertTrue(read.pins().stream().allMatch(pin -> pin.ecosystem() == Ecosystem.GO));
+    assertEquals(1, host.read.stream().filter("recursive"::equals).count());
+    assertTrue(
+        host.read.stream().noneMatch(entry -> entry.contains("vendor")),
+        "a vendored copy is not this repository's module: " + host.read);
+  }
+
+  /** A repository that ignores go is not listed recursively at all. */
+  @Test
+  void aRepositoryIgnoringGoCostsNoRecursiveListing() {
+    Host host =
+        new Host()
+            .tree("", new TreeLookup.TreeEntry("access-client", "tree"))
+            .blob(GroupConfig.PATH, "ignore: [go]\n");
+
+    ManifestScanner.Read read = read(host);
+
+    assertEquals(RepositoryStatus.OK, read.status(), read.message());
+    assertTrue(host.read.stream().noneMatch("recursive"::equals), host.read.toString());
+  }
+
+  /** A recursive listing the host could not answer makes the row UNREACHABLE, like any listing. */
+  @Test
+  void anUnreachableRecursiveListingIsUnreachable() {
+    Host host = new Host().tree("", new TreeLookup.TreeEntry("access-client", "tree"));
+    host.recursive = TreeLookup.unreachable("timeout");
+
+    assertEquals(RepositoryStatus.UNREACHABLE, read(host).status());
   }
 }

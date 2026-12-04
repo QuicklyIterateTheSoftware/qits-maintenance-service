@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.config;
 
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
+import eu.wohlben.qits.maintenance.model.GoModulePath;
 import eu.wohlben.qits.maintenance.model.PinKind;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.Duration;
@@ -9,7 +10,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 
 /**
  * The policy this service runs on: what counts as internal, whether the clock may scan, whether the
@@ -21,6 +25,14 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  */
 @ApplicationScoped
 public class MaintenanceConfig {
+
+  private static final Logger LOG = Logger.getLogger(MaintenanceConfig.class);
+
+  /** The invalid Go module paths already logged, so each is logged once per process. */
+  static final Set<String> LOGGED_INVALID_GO_PATHS = ConcurrentHashMap.newKeySet();
+
+  /** A bound on that set, so a hostile repository cannot grow it without end. */
+  private static final int MAX_LOGGED_INVALID_GO_PATHS = 1000;
 
   @ConfigProperty(name = "qits.maintenance.environment")
   String environment;
@@ -68,6 +80,14 @@ public class MaintenanceConfig {
 
   @ConfigProperty(name = "qits.maintenance.internal.image-prefixes")
   List<String> internalImagePrefixes;
+
+  /**
+   * The Go module path prefixes this platform publishes (qits-3115). The shipped default is
+   * {@code qits.${QITS_DOMAIN}}: the module prefix holds the platform's domain, so it is derived
+   * from the domain the platform was set up with and never written down.
+   */
+  @ConfigProperty(name = "qits.maintenance.internal.go-prefixes")
+  List<String> internalGoPrefixes;
 
   /**
    * The git host project of the repository that holds qits-ci's packaged release recipes, which
@@ -275,6 +295,7 @@ public class MaintenanceConfig {
           case NPM -> startsWithAny(value, internalNpmScopes, true);
           case DOCKER -> startsWithAny(value, internalImagePrefixes, false);
           case GITLINK -> true;
+          case GO -> matchesModule(value);
         };
     return internal ? PinKind.INTERNAL : PinKind.EXTERNAL;
   }
@@ -293,6 +314,45 @@ public class MaintenanceConfig {
         continue;
       }
       if (groupId.equals(prefix) || groupId.startsWith(prefix + ".")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * A Go module path is internal when it IS a configured prefix or sits below one as a path: {@code
+   * qits.example.org} claims {@code qits.example.org/access-client} and does not claim {@code
+   * qits.example.org.evil/x}. Everything else is third party, and a third-party module is never
+   * looked up or bumped.
+   */
+  private boolean matchesModule(String module) {
+    // VALIDATED FIRST: the name comes from a go.mod a repository controls, and an internal name
+    // becomes part of a request path. An invalid one is never internal, so never looked up.
+    Optional<String> problem = GoModulePath.problem(module);
+    if (problem.isPresent()) {
+      // The name is the repository's: logged only in its printable form, so it cannot forge a line.
+      String printed = GoModulePath.printable(module);
+      if (LOGGED_INVALID_GO_PATHS.size() < MAX_LOGGED_INVALID_GO_PATHS
+          && LOGGED_INVALID_GO_PATHS.add(printed)) {
+        LOG.warnf(
+            "'%s' is not a valid Go module path (%s); it is not internal and is never looked up",
+            printed, problem.get());
+      }
+      return false;
+    }
+    if (internalGoPrefixes == null) {
+      return false;
+    }
+    for (String configured : internalGoPrefixes) {
+      String prefix = configured.trim();
+      while (prefix.endsWith("/")) {
+        prefix = prefix.substring(0, prefix.length() - 1);
+      }
+      if (prefix.isEmpty()) {
+        continue;
+      }
+      if (module.equals(prefix) || module.startsWith(prefix + "/")) {
         return true;
       }
     }
