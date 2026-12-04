@@ -222,6 +222,10 @@ public class GitMirror {
     if (!Files.exists(dir.resolve("objects"))) {
       Files.createDirectories(workDir);
       repo.create(true);
+      // Never follow a redirect: the sync's bearer must reach the two configured hosts and no other
+      // origin. JGit's TransportHttp reads http.followRedirects from this repository's config.
+      repo.getConfig().setString("http", null, "followRedirects", "false");
+      repo.getConfig().save();
     }
     return repo;
   }

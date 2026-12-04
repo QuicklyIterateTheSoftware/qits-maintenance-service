@@ -43,8 +43,8 @@ public class GithostSyncQueue {
 
   private volatile GithostSync sync;
 
-  /** Queues one ref after an event; {@code hint} is its value before the event, or null. */
-  public void requestRef(String repoId, String ref, String hint) {
+  /** Queues one ref after an event. */
+  public void requestRef(String repoId, String ref) {
     if (!settings.enabled()) {
       return;
     }
@@ -57,7 +57,7 @@ public class GithostSyncQueue {
             () -> {
               pending.remove(key);
               try {
-                sync().syncRef(repoId, ref, hint);
+                sync().syncRef(repoId, ref);
               } catch (IOException | RuntimeException e) {
                 LOG.warnf("githost sync of %s %s failed: %s", repoId, ref, e.toString());
               }

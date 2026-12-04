@@ -19,9 +19,10 @@ import org.jboss.logging.Logger;
  * reads both hosts' values and the BASE, the value both last held at once ({@link SyncState}). The
  * host still at the base did not move, so the other host's value is copied to it. With no base
  * known, a ref only one host holds is copied to the other, and a branch one host holds AHEAD of the
- * other is fast-forwarded. An event passes the value its ref had before ({@code hint}), which stands
- * in for a base the store does not hold yet: that is what makes a delete on one host a delete on the
- * other, rather than a copy back.
+ * other is fast-forwarded. <b>Only a stored base can make a delete</b>: a delete is copied only when
+ * the host that still has the ref holds exactly the stored base. An event says nothing the sync
+ * trusts beyond "look at this ref" — its own old value never stands in for a base — so with no
+ * stored base a ref only one host has is copied back, never deleted.
  *
  * <p><b>It never forces.</b> Every push names the value it expects to replace. Anything else — two
  * branches that diverged, a tag with two values, a ref deleted on one host and moved on the other,
@@ -68,14 +69,13 @@ public class GithostSync {
    * One ref, after an event.
    *
    * @param ref the full ref name
-   * @param hint the ref's value before the event on the host that published it, or null
    */
-  public Outcome syncRef(String repoId, String ref, String hint) throws IOException {
+  public Outcome syncRef(String repoId, String ref) throws IOException {
     Optional<Pair> refs = bothHosts(repoId);
     if (refs.isEmpty()) {
       return Outcome.AGREED;
     }
-    return syncOne(repoId, ref, refs.get(), hint);
+    return syncOne(repoId, ref, refs.get());
   }
 
   /** Every branch and tag of one repository. */
@@ -88,7 +88,7 @@ public class GithostSync {
     Set<String> names = new TreeSet<>(refs.get().java().refs().keySet());
     names.addAll(refs.get().go().refs().keySet());
     for (String ref : names) {
-      counts.merge(syncOne(repoId, ref, refs.get(), null), 1, Integer::sum);
+      counts.merge(syncOne(repoId, ref, refs.get()), 1, Integer::sum);
     }
     return counts;
   }
@@ -145,7 +145,7 @@ public class GithostSync {
     LOG.infof("githost sync: created %s on the %s githost", repoId, to.wire());
   }
 
-  private Outcome syncOne(String repoId, String ref, Pair refs, String hint) throws IOException {
+  private Outcome syncOne(String repoId, String ref, Pair refs) throws IOException {
     ObjectId java = refs.java().get(ref);
     ObjectId go = refs.go().get(ref);
     if (Objects.equals(java, go)) {
@@ -158,8 +158,7 @@ public class GithostSync {
         && Objects.equals(known.get().goSha(), name(go))) {
       return Outcome.KNOWN_CONFLICT;
     }
-    ObjectId base =
-        state.base(repoId, ref).or(() -> Optional.ofNullable(hint)).map(GithostSync::id).orElse(null);
+    ObjectId base = state.base(repoId, ref).map(GithostSync::id).orElse(null);
     if (java != null) {
       git.fetch(Side.JAVA, repoId, List.of(ref));
     }

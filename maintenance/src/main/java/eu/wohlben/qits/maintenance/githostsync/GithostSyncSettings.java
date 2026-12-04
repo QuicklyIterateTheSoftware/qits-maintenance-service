@@ -24,11 +24,18 @@ public class GithostSyncSettings {
 
   /**
    * The {@code publisher} the Java githost stamps on its events: its Maven {@code
-   * groupId:artifactId}, the qits-eventstream default. Every other publisher of the four push
-   * events is the Go githost.
+   * groupId:artifactId}, the qits-eventstream default.
    */
   @ConfigProperty(name = "qits.maintenance.githost-sync.java-publisher")
   String javaPublisher;
+
+  /**
+   * The {@code publisher} the Go githost stamps on its events ({@code QITS_EVENTSTREAM_PUBLISHER},
+   * else its {@code OTEL_SERVICE_NAME}). No default: the deployment states it with the go-url.
+   * Unset, every Go frame is dropped and only the full reconcile copies Go's pushes.
+   */
+  @ConfigProperty(name = "qits.maintenance.githost-sync.go-publisher")
+  Optional<String> goPublisher;
 
   /** Where the local bare mirrors live, one per repository. Lost on restart, refilled by fetches. */
   @ConfigProperty(name = "qits.maintenance.githost-sync.work-dir")
@@ -51,8 +58,18 @@ public class GithostSyncSettings {
     return baseUrl(side) + "/git/" + repoId;
   }
 
-  public String javaPublisher() {
-    return javaPublisher;
+  /**
+   * Which host published a frame, by its {@code publisher}: an explicit allowlist of the two
+   * configured ids. Empty for any other publisher, which the listener drops.
+   */
+  public Optional<Side> publishedBy(String publisher) {
+    if (publisher == null || publisher.isBlank()) {
+      return Optional.empty();
+    }
+    if (publisher.equals(javaPublisher)) {
+      return Optional.of(Side.JAVA);
+    }
+    return goPublisher.map(String::trim).filter(publisher::equals).map(go -> Side.GO);
   }
 
   public Path workDir() {

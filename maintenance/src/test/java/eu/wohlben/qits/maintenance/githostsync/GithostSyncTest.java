@@ -83,13 +83,13 @@ class GithostSyncTest {
     sync.reconcile();
 
     RevCommit second = commit(Side.JAVA, MAIN, "second");
-    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN, first.name()));
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN));
     assertEquals(second, ref(Side.GO, MAIN));
     // The Go host's own event for that push: both equal, nothing pushed.
-    assertEquals(Outcome.AGREED, sync.syncRef(REPO, MAIN, first.name()));
+    assertEquals(Outcome.AGREED, sync.syncRef(REPO, MAIN));
 
     RevCommit third = commit(Side.GO, MAIN, "third");
-    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN, second.name()));
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN));
     assertEquals(third, ref(Side.JAVA, MAIN));
   }
 
@@ -102,24 +102,56 @@ class GithostSyncTest {
     ObjectId feature = ref(Side.JAVA, "refs/heads/feature");
 
     delete(Side.JAVA, "refs/heads/feature");
-    assertEquals(Outcome.COPIED, sync.syncRef(REPO, "refs/heads/feature", feature.name()));
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, "refs/heads/feature"));
 
     assertNull(ref(Side.GO, "refs/heads/feature"));
     assertEquals(first, ref(Side.GO, MAIN));
   }
 
+  /** An event never authorises a delete: with no stored base, the one-sided ref is copied back. */
   @Test
-  void aDeleteWithNoBaseIsNotUndoneWhenTheEventNamesTheOldValue() throws Exception {
+  void withNoStoredBaseADeletedRefIsCopiedBackNeverDeleted() throws Exception {
     createHost(Side.JAVA);
     createHost(Side.GO);
-    RevCommit java = commit(Side.JAVA, "refs/heads/feature", "feature");
+    RevCommit feature = commit(Side.JAVA, "refs/heads/feature", "feature");
     copyRef(Side.JAVA, Side.GO, "refs/heads/feature");
 
     delete(Side.JAVA, "refs/heads/feature");
-    sync.syncRef(REPO, "refs/heads/feature", java.name());
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, "refs/heads/feature"));
 
-    assertNull(ref(Side.GO, "refs/heads/feature"));
-    assertNull(ref(Side.JAVA, "refs/heads/feature"));
+    assertEquals(feature, ref(Side.GO, "refs/heads/feature"));
+    assertEquals(feature, ref(Side.JAVA, "refs/heads/feature"));
+  }
+
+  /** A delete is copied only when the host that still has the ref holds the stored base. */
+  @Test
+  void aDeleteIsNotCopiedOverAMoveOnTheOtherHost() throws Exception {
+    createHost(Side.JAVA);
+    commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, "refs/heads/feature", "feature");
+    sync.reconcile();
+    RevCommit moved = commit(Side.GO, "refs/heads/feature", "moved on go");
+
+    delete(Side.JAVA, "refs/heads/feature");
+    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, "refs/heads/feature"));
+
+    assertEquals(moved, ref(Side.GO, "refs/heads/feature"));
+    assertEquals(1, reported.size(), reported.toString());
+  }
+
+  @Test
+  void theMirrorNeverFollowsARedirect() throws Exception {
+    createHost(Side.JAVA);
+    commit(Side.JAVA, MAIN, "first");
+    sync.reconcile();
+
+    try (Repository mirror =
+        new FileRepositoryBuilder()
+            .setGitDir(root.resolve("mirror").resolve(REPO + ".git").toFile())
+            .setBare()
+            .build()) {
+      assertEquals("false", mirror.getConfig().getString("http", null, "followRedirects"));
+    }
   }
 
   @Test
@@ -143,7 +175,7 @@ class GithostSyncTest {
     RevCommit java = commit(Side.JAVA, MAIN, "java");
     RevCommit go = commit(Side.GO, MAIN, "go");
 
-    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN, null));
+    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN));
     sync.reconcile();
 
     assertEquals(1, reported.size(), reported.toString());
@@ -165,8 +197,8 @@ class GithostSyncTest {
     }
     commit(Side.GO, MAIN, "rewritten");
 
-    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN, null));
-    assertEquals(Outcome.KNOWN_CONFLICT, sync.syncRef(REPO, MAIN, null));
+    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN));
+    assertEquals(Outcome.KNOWN_CONFLICT, sync.syncRef(REPO, MAIN));
 
     assertEquals(before, ref(Side.JAVA, MAIN));
     assertEquals(1, reported.size(), reported.toString());

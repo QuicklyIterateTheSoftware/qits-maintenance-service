@@ -8,6 +8,7 @@ import eu.wohlben.qits.maintenance.githostsync.GithostSyncSettings;
 import eu.wohlben.qits.maintenance.githostsync.Side;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.Optional;
 import java.util.Set;
 import org.jboss.logging.Logger;
 
@@ -15,12 +16,12 @@ import org.jboss.logging.Logger;
  * TEMPORARY (qits-3140, removed in qits-3158): the githost sync's ear. Every push event of either
  * git host queues one ref for {@code githostsync/GithostSync}.
  *
- * <p><b>Which host published it is the frame's {@code publisher}</b> (qits-1770). The Java githost
- * stamps its Maven {@code groupId:artifactId}, {@code eu.wohlben.qits:qits-githost-service}
- * ({@code qits.maintenance.githost-sync.java-publisher}); nothing else on the platform publishes
- * these four events, so any other publisher is the Go githost. A frame with no publisher is older
- * than qits-1770 and is settled. The sync itself compares both hosts, so the publisher only labels
- * the log line: a frame from either host leads to the same three-way compare.
+ * <p><b>Which host published it is the frame's {@code publisher}</b> (qits-1770), checked against
+ * an explicit allowlist: {@code qits.maintenance.githost-sync.java-publisher} ({@code
+ * eu.wohlben.qits:qits-githost-service}) and {@code qits.maintenance.githost-sync.go-publisher}.
+ * Any other publisher, or none, is logged and dropped. The frame only says which ref to look at:
+ * the sync then reads both hosts itself, and nothing in the payload decides what it copies or
+ * deletes.
  *
  * <p><b>Nothing over the wire happens in the claim.</b> The frame is queued on the sync's own thread
  * and settled; a restart loses the queue, and the full reconcile finds what it lost.
@@ -39,13 +40,10 @@ public class GithostSyncListener implements QitsDurableEventListener {
       Set.of("SCMPublishCommit", "SCMPublishTag", "SCMDeleteBranch", "SCMDeleteTag");
 
   /**
-   * The fields of the four payloads this listener reads, transcribed from qits-githost-events.
-   * {@code branch} on the two branch events, {@code tagName} on the two tag events; {@code oldSha}
-   * only on {@code SCMPublishCommit}; {@code sha} is the new tip on a publish and the old tip on a
-   * delete.
+   * The fields of the four payloads this listener reads, transcribed from qits-githost-events:
+   * {@code branch} on the two branch events, {@code tagName} on the two tag events.
    */
-  public record GithostPushPayload(
-      String repoId, String branch, String tagName, String oldSha, String sha) {}
+  public record GithostPushPayload(String repoId, String branch, String tagName) {}
 
   @Inject GithostSyncSettings settings;
 
@@ -66,11 +64,13 @@ public class GithostSyncListener implements QitsDurableEventListener {
     if (!settings.enabled()) {
       return;
     }
-    if (frame.publisher() == null || frame.publisher().isBlank()) {
-      LOG.debugf("%s %s names no publisher; the githost sync settles it", frame.name(), frame.id());
+    Optional<Side> side = settings.publishedBy(frame.publisher());
+    if (side.isEmpty()) {
+      LOG.warnf(
+          "%s %s was published by %s, which is neither githost; the githost sync drops it",
+          frame.name(), frame.id(), frame.publisher());
       return;
     }
-    Side side = settings.javaPublisher().equals(frame.publisher()) ? Side.JAVA : Side.GO;
     GithostPushPayload push;
     try {
       push = CanonicalJson.payloadTo(frame.payload(), GithostPushPayload.class);
@@ -83,14 +83,10 @@ public class GithostSyncListener implements QitsDurableEventListener {
       LOG.warnf("%s %s names no repository or ref; the githost sync skips it", frame.name(), frame.id());
       return;
     }
-    String hint =
-        switch (frame.name()) {
-          case "SCMPublishCommit" -> push.oldSha();
-          case "SCMDeleteBranch", "SCMDeleteTag" -> push.sha();
-          default -> null;
-        };
-    LOG.debugf("githost sync: %s on the %s githost: %s %s", frame.name(), side.wire(), push.repoId(), ref);
-    queue.requestRef(push.repoId(), ref, hint);
+    LOG.debugf(
+        "githost sync: %s on the %s githost: %s %s",
+        frame.name(), side.get().wire(), push.repoId(), ref);
+    queue.requestRef(push.repoId(), ref);
   }
 
   /** The full ref name the event is about, or null. */

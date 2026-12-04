@@ -47,8 +47,9 @@ adds it. See "The event bus".
 githost run side by side (epic qits-3133), `githostsync/` keeps them equal, both ways. It is off
 until `qits.maintenance.githost-sync.go-url` is set. `bus/GithostSyncListener`
 (`maintenance-githost-sync`) queues one ref per `SCMPublishCommit`, `SCMPublishTag`,
-`SCMDeleteBranch` and `SCMDeleteTag` of either host; the frame's `publisher` says which host
-(the Java githost's is `eu.wohlben.qits:qits-githost-service`, any other is the Go one).
+`SCMDeleteBranch` and `SCMDeleteTag` of either host. Only a frame whose `publisher` is on the
+allowlist is taken: `java-publisher` (`eu.wohlben.qits:qits-githost-service`) and `go-publisher`
+(set by the deployment); any other is logged and dropped. The frame names a ref and nothing more.
 `schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
 creating it on the missing host through the storage scheme.
 
@@ -56,11 +57,15 @@ creating it on the missing host through the storage scheme.
   Local bare mirrors under `work-dir` hold both hosts' tips: a cache.
 - **A three-way compare per ref** against `mt_githost_sync_ref`, the value both hosts last held
   (V35). The host still at that base did not move, so the other's value is copied; with no base, a
-  ref on one host only is copied, and a branch ahead on one host is fast-forwarded. An event's old
-  value stands in for a missing base, so a delete is copied as a delete.
+  ref on one host only is copied, and a branch ahead on one host is fast-forwarded. **Only a stored
+  base makes a delete**: copied only when the host still holding the ref holds exactly that base.
+  An event never authorises a delete; with no stored base, a one-sided ref is copied back.
+- **Its transport follows no redirect** (`http.followRedirects=false` in each mirror), so the
+  bearer never leaves the two configured hosts.
 - **Never forced.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
   recorded in `mt_githost_sync_conflict`, and left alone until either value changes. The hosts
-  also refuse the sync's credential a non-fast-forward, a moved tag and a delete of a protected ref.
+  also refuse the sync's credential a non-fast-forward, a moved tag and a delete of the default
+  branch, `main`, `release/*` or a tag; such a refusal is a conflict too.
 - **An echo is a no-op**: the second host's event finds both equal and pushes nothing.
 - **Its own credential**: a qits-idp token of context kind `githost-sync`, commissioned with this
   service's client pair (`SyncCredential`). qits-idp gives the kind no role; only the git hosts
