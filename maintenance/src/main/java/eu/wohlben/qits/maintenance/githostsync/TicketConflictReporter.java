@@ -19,25 +19,21 @@ public class TicketConflictReporter implements ConflictReporter {
 
   @Override
   public String report(
-      String projectId, String repoId, String ref, String javaSha, String goSha, String reason) {
-    String what = "githost sync conflict on " + ref + " of repository " + repoId;
-    if (projectId == null) {
-      LOG.warnf("%s (%s), and no host names its project, so no ticket is filed", what, reason);
-      return null;
-    }
+      String projectId, String repository, String ref, String javaSha, String goSha, String reason) {
+    String what = "githost sync conflict on " + ref + " of " + repository;
     String description =
         "The temporary githost sync (qits-3140) found "
             + ref
             + " different on the two git hosts and did not copy it: "
             + reason
             + ".\n\n"
-            + "- repository (storage id): "
-            + repoId
+            + "- repository: "
+            + repository
             + "\n- Java githost: "
             + (javaSha == null ? "no such ref" : javaSha)
             + "\n- Go githost: "
             + (goSha == null ? "no such ref" : goSha)
-            + "\n\nThe sync never forces a push and never deletes a protected ref. Make the two"
+            + "\n\nThe sync never forces a push. Make the two"
             + " hosts hold the same value by hand; the sync then records them as agreed. Until"
             + " either value changes, the sync leaves this ref alone.";
     try {

@@ -50,8 +50,10 @@ until `qits.maintenance.githost-sync.go-url` is set. `bus/GithostSyncListener`
 `SCMDeleteBranch` and `SCMDeleteTag` of either host. Only a frame whose `publisher` is on the
 allowlist is taken: `java-publisher` (`eu.wohlben.qits:qits-githost-service`) and `go-publisher`
 (set by the deployment); any other is logged and dropped. The frame names a ref and nothing more.
-`schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
-creating it on the missing host through the storage scheme.
+`schedule/GithostSyncSchedule` runs the full reconcile over qits-projects' catalog; its first run
+copies every repository. It reaches each host by the public clone url `/git/<project>/<name>`
+and keys its state by the catalog row id (the storage id the events carry). It creates no
+repository: one that only one host holds waits until qits-projects has created it on both.
 
 - **One thread of its own** (`GithostSyncQueue`), never the `WorkQueue`, and never inside a claim.
   Local bare mirrors under `work-dir` hold both hosts' tips: a cache.
@@ -60,16 +62,21 @@ creating it on the missing host through the storage scheme.
   ref on one host only is copied, and a branch ahead on one host is fast-forwarded. **Only a stored
   base makes a delete**: copied only when the host still holding the ref holds exactly that base.
   An event never authorises a delete; with no stored base, a one-sided ref is copied back.
+- **A first copy is one push**: when one host holds no ref of a repository, all the other's refs go
+  in a single push, which the hosts' commit message check adopts unchecked as history written
+  elsewhere. Ref by ref, history from before qits-706 would be refused.
+- **`refs/heads/maintenance/*` is never synced.** The hosts reserve it to this service's bump runs
+  and refuse a `qits:system` client there; the sync takes no exemption.
 - **Its transport follows no redirect** (`http.followRedirects=false` in each mirror), so the
   bearer never leaves the two configured hosts.
 - **Never forced.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
-  recorded in `mt_githost_sync_conflict`, and left alone until either value changes. The hosts
-  also refuse the sync's credential a non-fast-forward, a moved tag and a delete of the default
-  branch, `main`, `release/*` or a tag; such a refusal is a conflict too.
+  recorded in `mt_githost_sync_conflict`, and left alone until either value changes. A push the
+  host refuses is a conflict too. A push to the default branch carries `-o qits.release`, which
+  the default branch's protection accepts for a fast-forward only.
 - **An echo is a no-op**: the second host's event finds both equal and pushes nothing.
-- **Its own credential**: a qits-idp token of context kind `githost-sync`, commissioned with this
-  service's client pair (`SyncCredential`). qits-idp gives the kind no role; only the git hosts
-  admit it.
+- **The credential is this service's own `qits:system` bearer** (`ServiceBearer` over
+  `PeerTokens`), the one every service-to-service call carries. It meets the hosts' ordinary rules
+  for a `qits:system` client with no push scope; no rule names the sync.
 
 ## Reading another repository
 

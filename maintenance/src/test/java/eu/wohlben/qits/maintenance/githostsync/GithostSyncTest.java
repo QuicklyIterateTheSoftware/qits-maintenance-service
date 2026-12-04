@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.PersonIdent;
@@ -32,30 +31,43 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class GithostSyncTest {
 
-  private static final String REPO = "0f6c1a52-3c1e-4c1b-9d0a-6d1e7f8a9b0c";
+  private static final Repo REPO =
+      new Repo("0f6c1a52-3c1e-4c1b-9d0a-6d1e7f8a9b0c", "project-1", "repo");
 
   private static final String MAIN = "refs/heads/main";
 
   @TempDir Path root;
 
-  private FakeAdmin admin;
-
   private MemoryState state;
 
   private final List<String> reported = new ArrayList<>();
+
+  /** Each push's ref and options, as {@code <ref> [options]}. */
+  private final List<String> pushes = new ArrayList<>();
+
+  private int pushCalls;
 
   private GithostSync sync;
 
   @BeforeEach
   void setUp() {
-    admin = new FakeAdmin();
     state = new MemoryState();
+    // The file transport takes no push options, so the mirror drops them and this records them.
     GitMirror mirror =
-        new GitMirror(root.resolve("mirror"), (side, id) -> host(side, id).toUri().toString(), null);
+        new GitMirror(
+            root.resolve("mirror"), (side, repo) -> host(side).toUri().toString(), null, false) {
+          @Override
+          public Map<String, org.eclipse.jgit.transport.RemoteRefUpdate> push(
+              Side side, Repo repo, List<GitMirror.Update> updates, List<String> options)
+              throws IOException {
+            pushCalls++;
+            updates.forEach(update -> pushes.add(update.ref() + " " + options));
+            return super.push(side, repo, updates, options);
+          }
+        };
     sync =
         new GithostSync(
             mirror,
-            admin,
             state,
             (project, repo, ref, java, go, reason) -> {
               reported.add(ref + ": " + reason);
@@ -64,23 +76,73 @@ class GithostSyncTest {
   }
 
   @Test
-  void theFirstRunCopiesEveryRepository() throws Exception {
+  void theFirstRunCopiesEveryRef() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     RevCommit first = commit(Side.JAVA, MAIN, "first");
     tag(Side.JAVA, "refs/tags/v1", first);
 
-    sync.reconcile();
+    reconcile();
 
-    assertTrue(Files.exists(host(Side.GO, REPO)));
     assertEquals(first, ref(Side.GO, MAIN));
     assertEquals(first, ref(Side.GO, "refs/tags/v1"));
+    // One push, so the hosts adopt the history unchecked, as written elsewhere.
+    assertEquals(1, pushCalls);
+  }
+
+  /** The hosts reserve maintenance/* to the bump runs; the sync takes no exemption there. */
+  @Test
+  void maintenanceBranchesAreNeverSynced() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    commit(Side.JAVA, MAIN, "first");
+    String bump = "refs/heads/maintenance/automations/dependency-bump/r-1";
+    commit(Side.JAVA, bump, "bump");
+
+    reconcile();
+    commit(Side.JAVA, bump, "bump again");
+
+    assertEquals(Outcome.SKIPPED, sync.syncRef(REPO, bump));
+    assertEquals(Map.of(Outcome.AGREED, 1, Outcome.SKIPPED, 1), reconcile());
+    assertNull(ref(Side.GO, bump));
+  }
+
+  /** Only qits-projects creates a repository: one on a single host waits until it is on both. */
+  @Test
+  void aRepositoryOnOneHostOnlyIsNotCreated() throws Exception {
+    createHost(Side.JAVA);
+    commit(Side.JAVA, MAIN, "first");
+
+    assertEquals(Map.of(Outcome.MISSING, 1), reconcile());
+
+    assertFalse(Files.exists(host(Side.GO)));
+  }
+
+  /** The default branch is pushed with -o qits.release, which its protection takes for a ff. */
+  @Test
+  void onlyTheDefaultBranchCarriesTheReleaseOption() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    commit(Side.JAVA, MAIN, "first");
+    reconcile();
+    commit(Side.JAVA, MAIN, "second");
+    commit(Side.JAVA, "refs/heads/feature", "feature");
+    tag(Side.JAVA, "refs/tags/v1", ref(Side.JAVA, MAIN));
+    pushes.clear();
+
+    reconcile();
+
+    assertTrue(pushes.contains(MAIN + " [qits.release]"), pushes.toString());
+    assertTrue(pushes.contains("refs/heads/feature []"), pushes.toString());
+    assertTrue(pushes.contains("refs/tags/v1 []"), pushes.toString());
   }
 
   @Test
   void aPushReachesTheOtherHostBothWaysAndItsEchoIsANoOp() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     RevCommit first = commit(Side.JAVA, MAIN, "first");
-    sync.reconcile();
+    reconcile();
 
     RevCommit second = commit(Side.JAVA, MAIN, "second");
     assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN));
@@ -96,9 +158,10 @@ class GithostSyncTest {
   @Test
   void aDeleteReachesTheOtherHost() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     RevCommit first = commit(Side.JAVA, MAIN, "first");
     commit(Side.JAVA, "refs/heads/feature", "feature");
-    sync.reconcile();
+    reconcile();
     ObjectId feature = ref(Side.JAVA, "refs/heads/feature");
 
     delete(Side.JAVA, "refs/heads/feature");
@@ -127,9 +190,10 @@ class GithostSyncTest {
   @Test
   void aDeleteIsNotCopiedOverAMoveOnTheOtherHost() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     commit(Side.JAVA, MAIN, "first");
     commit(Side.JAVA, "refs/heads/feature", "feature");
-    sync.reconcile();
+    reconcile();
     RevCommit moved = commit(Side.GO, "refs/heads/feature", "moved on go");
 
     delete(Side.JAVA, "refs/heads/feature");
@@ -142,12 +206,13 @@ class GithostSyncTest {
   @Test
   void theMirrorNeverFollowsARedirect() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     commit(Side.JAVA, MAIN, "first");
-    sync.reconcile();
+    reconcile();
 
     try (Repository mirror =
         new FileRepositoryBuilder()
-            .setGitDir(root.resolve("mirror").resolve(REPO + ".git").toFile())
+            .setGitDir(root.resolve("mirror").resolve(REPO.id() + ".git").toFile())
             .setBare()
             .build()) {
       assertEquals("false", mirror.getConfig().getString("http", null, "followRedirects"));
@@ -162,7 +227,7 @@ class GithostSyncTest {
     copyRef(Side.JAVA, Side.GO, MAIN);
     RevCommit ahead = commit(Side.GO, MAIN, "ahead");
 
-    sync.reconcile();
+    reconcile();
 
     assertEquals(ahead, ref(Side.JAVA, MAIN));
   }
@@ -170,13 +235,14 @@ class GithostSyncTest {
   @Test
   void aDivergedBranchIsAConflictReportedOnceAndNeverOverwritten() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     commit(Side.JAVA, MAIN, "first");
-    sync.reconcile();
+    reconcile();
     RevCommit java = commit(Side.JAVA, MAIN, "java");
     RevCommit go = commit(Side.GO, MAIN, "go");
 
     assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN));
-    sync.reconcile();
+    reconcile();
 
     assertEquals(1, reported.size(), reported.toString());
     assertTrue(reported.get(0).startsWith(MAIN), reported.toString());
@@ -187,9 +253,10 @@ class GithostSyncTest {
   @Test
   void aRewriteOnOneHostIsNeverForcedOntoTheOther() throws Exception {
     createHost(Side.JAVA);
+    createHost(Side.GO);
     RevCommit first = commit(Side.JAVA, MAIN, "first");
     commit(Side.JAVA, MAIN, "second");
-    sync.reconcile();
+    reconcile();
     ObjectId before = ref(Side.JAVA, MAIN);
     // A force-push on the Go host: main goes back to first and on in another direction.
     try (Repository repo = open(Side.GO)) {
@@ -211,7 +278,7 @@ class GithostSyncTest {
     tag(Side.JAVA, "refs/tags/v1", commit(Side.JAVA, MAIN, "java"));
     tag(Side.GO, "refs/tags/v1", commit(Side.GO, MAIN, "go"));
 
-    sync.reconcile();
+    reconcile();
 
     assertTrue(reported.stream().anyMatch(line -> line.startsWith("refs/tags/v1")), reported.toString());
     assertFalse(ref(Side.JAVA, "refs/tags/v1").equals(ref(Side.GO, "refs/tags/v1")));
@@ -219,16 +286,22 @@ class GithostSyncTest {
 
   // --- the two hosts ----------------------------------------------------------------------------
 
-  private Path host(Side side, String repoId) {
-    return root.resolve(side.wire()).resolve(repoId);
+  private Map<Outcome, Integer> reconcile() {
+    return sync.reconcile(List.of(REPO));
+  }
+
+  private Path host(Side side) {
+    return root.resolve(side.wire()).resolve(REPO.name());
   }
 
   private void createHost(Side side) throws IOException {
-    admin.create(side, REPO, "main");
+    try (Repository repo = open(side)) {
+      repo.create(true);
+    }
   }
 
   private Repository open(Side side) throws IOException {
-    return new FileRepositoryBuilder().setGitDir(host(side, REPO).toFile()).setBare().build();
+    return new FileRepositoryBuilder().setGitDir(host(side).toFile()).setBare().build();
   }
 
   private RevCommit commit(Side side, String ref, String message) throws Exception {
@@ -265,7 +338,7 @@ class GithostSyncTest {
     try (Repository target = open(to);
         Git git = new Git(target)) {
       git.fetch()
-          .setRemote(host(from, REPO).toUri().toString())
+          .setRemote(host(from).toUri().toString())
           .setRefSpecs("+" + ref + ":" + ref)
           .call();
     }
@@ -290,41 +363,6 @@ class GithostSyncTest {
     update.setNewObjectId(id);
     update.setForceUpdate(true);
     update.update();
-  }
-
-  private final class FakeAdmin implements HostAdmin {
-
-    @Override
-    public List<String> list(Side side) throws IOException {
-      Path dir = root.resolve(side.wire());
-      if (!Files.isDirectory(dir)) {
-        return List.of();
-      }
-      try (Stream<Path> repos = Files.list(dir)) {
-        return repos.map(path -> path.getFileName().toString()).toList();
-      }
-    }
-
-    @Override
-    public Optional<String> defaultBranch(Side side, String repoId) {
-      return Files.exists(host(side, repoId)) ? Optional.of("main") : Optional.empty();
-    }
-
-    @Override
-    public void create(Side side, String repoId, String defaultBranch) throws IOException {
-      try (Repository repo =
-          new FileRepositoryBuilder().setGitDir(host(side, repoId).toFile()).setBare().build()) {
-        repo.create(true);
-      }
-    }
-
-    @Override
-    public Optional<Names> names(Side side, String repoId) {
-      return Optional.of(new Names("project-1", "{\"projectId\":\"project-1\"}"));
-    }
-
-    @Override
-    public void putNames(Side side, String repoId, Names names) {}
   }
 
   private static final class MemoryState implements SyncState {

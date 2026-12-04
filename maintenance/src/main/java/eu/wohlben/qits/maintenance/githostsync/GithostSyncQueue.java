@@ -4,7 +4,11 @@ import io.quarkus.runtime.ShutdownEvent;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
+import eu.wohlben.qits.maintenance.catalog.CatalogEntry;
+import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -28,9 +32,9 @@ public class GithostSyncQueue {
 
   @Inject GithostSyncSettings settings;
 
-  @Inject SyncCredential credential;
+  @Inject ServiceBearer credential;
 
-  @Inject HttpHostAdmin admin;
+  @Inject CatalogReader catalog;
 
   @Inject GithostSyncStore store;
 
@@ -57,7 +61,12 @@ public class GithostSyncQueue {
             () -> {
               pending.remove(key);
               try {
-                sync().syncRef(repoId, ref);
+                Optional<Repo> repo = repo(repoId);
+                if (repo.isEmpty()) {
+                  LOG.infof("githost sync: %s is not in the catalog; %s waits", repoId, ref);
+                  return;
+                }
+                sync().syncRef(repo.get(), ref);
               } catch (IOException | RuntimeException e) {
                 LOG.warnf("githost sync of %s %s failed: %s", repoId, ref, e.toString());
               }
@@ -74,8 +83,13 @@ public class GithostSyncQueue {
             () -> {
               pending.remove("reconcile");
               try {
-                sync().reconcile();
-              } catch (IOException | RuntimeException e) {
+                CatalogReader.Result read = catalog.read();
+                if (!read.ok()) {
+                  LOG.warnf("githost sync reconcile skipped: %s", read.error());
+                  return;
+                }
+                sync().reconcile(repos(read.entries()));
+              } catch (RuntimeException e) {
                 LOG.warnf("githost sync reconcile failed: %s", e.toString());
               }
             });
@@ -96,26 +110,31 @@ public class GithostSyncQueue {
 
   private GithostSync sync() {
     if (sync == null) {
-      GitMirror.Credential bearer =
-          new GitMirror.Credential() {
-            @Override
-            public String token() throws IOException {
-              return credential.token();
-            }
-
-            @Override
-            public void refused() {
-              credential.refused();
-            }
-          };
       sync =
           new GithostSync(
-              new GitMirror(settings.workDir(), settings::repositoryUrl, bearer),
-              admin,
+              new GitMirror(settings.workDir(), settings::repositoryUrl, credential),
               store,
               conflicts);
     }
     return sync;
+  }
+
+  /** One repository by the storage id an event carries, from qits-projects' catalog. */
+  private Optional<Repo> repo(String repoId) {
+    CatalogReader.Result read = catalog.read();
+    if (!read.ok()) {
+      LOG.warnf("githost sync: %s", read.error());
+      return Optional.empty();
+    }
+    return repos(read.entries()).stream().filter(r -> r.id().equals(repoId)).findFirst();
+  }
+
+  /** The catalog's repositories that carry a row id: the key the sync state is stored under. */
+  static List<Repo> repos(List<CatalogEntry> entries) {
+    return entries.stream()
+        .filter(e -> e.catalogId() != null)
+        .map(e -> new Repo(e.catalogId(), e.project(), e.name()))
+        .toList();
   }
 
   void onStop(@Observes ShutdownEvent event) {

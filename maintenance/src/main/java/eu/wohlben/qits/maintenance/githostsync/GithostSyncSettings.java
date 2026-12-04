@@ -53,9 +53,9 @@ public class GithostSyncSettings {
     return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
   }
 
-  /** A repository's id-addressed url on one host: {@code <base>/git/<repoId>}. */
-  public String repositoryUrl(Side side, String repoId) {
-    return baseUrl(side) + "/git/" + repoId;
+  /** A repository's public clone url on one host: {@code <base>/git/<project>/<name>}. */
+  public String repositoryUrl(Side side, Repo repo) {
+    return baseUrl(side) + "/git/" + repo.project() + "/" + repo.name();
   }
 
   /**
