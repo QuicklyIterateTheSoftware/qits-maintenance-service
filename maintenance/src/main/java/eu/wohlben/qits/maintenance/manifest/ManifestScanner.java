@@ -542,7 +542,9 @@ public class ManifestScanner {
     }
 
     /**
-     * Every {@code go.mod} BELOW the root (qits-3115), from ONE recursive listing.
+     * Every {@code go.mod} BELOW the root (qits-3115), from ONE recursive listing. A root {@code
+     * go.mod} is already among the root listing's blobs, so this leaves it out rather than name it
+     * twice; the library reads it like any other.
      *
      * <p>Go is the one ecosystem found at any depth: a Go module lives wherever its go.mod is ({@code
      * access-client/}, {@code docker/edge-init/}) and no root file names it. The library decides
