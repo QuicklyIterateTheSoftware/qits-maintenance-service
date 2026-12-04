@@ -1144,19 +1144,42 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
     // measured (2026-09-02). See the class doctrine.
     return DbRetry.inNewTx(
         "resolve a repository spelling",
-        () -> {
-          List<MtRepository> rows = list("name = ?1 or catalogId = ?1", spelling);
-          return rows.stream()
-              .min(
-                  Comparator.comparing((MtRepository row) -> !spelling.equals(row.name))
-                      .thenComparing(row -> RepositoryStatus.retired(row.status))
-                      .thenComparing(
-                          (MtRepository row) -> row.lastScanAt,
-                          Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
-                      .thenComparing(row -> row.name))
-              .map(row -> row.name)
-              .orElse(spelling);
-        });
+        () -> preferredRepository(spelling).map(row -> row.name).orElse(spelling));
+  }
+
+  /**
+   * <b>The catalog project of a repository, by the same spelling {@link #repositoryName} takes</b>
+   * (qits-3080) — {@code mt_repository.project}, which every scan copies from qits-projects' {@code
+   * projectId}, the project's UUID.
+   *
+   * <p>It is how a {@code SoftwareRelease} that names its project by slug is filed under the UUID
+   * every stored {@code mt_artifact.project_id} and {@code mt_sbom_ticket.project_id} already holds:
+   * the release's repository belongs to exactly one project, so its row answers which, with no
+   * HTTP call inside the listener's claim. The row is chosen by {@link #repositoryName}'s order.
+   *
+   * @return the project's UUID, or null when no scanned row matches or it records no project
+   */
+  @ActivateRequestContext
+  public String repositoryProject(String spelling) {
+    if (spelling == null || spelling.isBlank()) {
+      return null;
+    }
+    return DbRetry.inNewTx(
+        "resolve a repository's project",
+        () -> preferredRepository(spelling).map(row -> row.project).orElse(null));
+  }
+
+  /** The row a spelling names, in {@link #repositoryName}'s order. Inside the caller's tx. */
+  private Optional<MtRepository> preferredRepository(String spelling) {
+    List<MtRepository> rows = list("name = ?1 or catalogId = ?1", spelling);
+    return rows.stream()
+        .min(
+            Comparator.comparing((MtRepository row) -> !spelling.equals(row.name))
+                .thenComparing(row -> RepositoryStatus.retired(row.status))
+                .thenComparing(
+                    (MtRepository row) -> row.lastScanAt,
+                    Comparator.nullsLast(Comparator.<Instant>reverseOrder()))
+                .thenComparing(row -> row.name));
   }
 
   @ActivateRequestContext

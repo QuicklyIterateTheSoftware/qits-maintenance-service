@@ -160,6 +160,25 @@ class MaintenanceStoreTest {
   }
 
   /**
+   * <b>A repository's project, by name or by catalog id</b> (qits-3080): what a {@code
+   * SoftwareRelease} naming its project by slug is filed under, so it keys the same as one naming
+   * the UUID. An unknown spelling answers no project.
+   */
+  @Test
+  void aRepositorySpellingAnswersItsCatalogProject() {
+    String repository = "project-of-" + UUID.randomUUID();
+    String catalogId = UUID.randomUUID().toString();
+    String project = UUID.randomUUID().toString();
+    store.markRepository(
+        repository, project, catalogId, null, RepositoryStatus.OK, null, Instant.now());
+
+    assertEquals(project, store.repositoryProject(catalogId), "an id answers its project");
+    assertEquals(project, store.repositoryProject(repository), "a name answers its project");
+    assertNull(store.repositoryProject(UUID.randomUUID().toString()), "an unknown spelling: none");
+    assertNull(store.repositoryProject(null));
+  }
+
+  /**
    * <b>A rename keeps the catalog id, so two rows answer one spelling</b> (qits-1735). The old name
    * is ABSENT, the new one is live, and an unordered {@code firstResult} filed releases under the
    * old name at random. The ABSENT row is named to sort FIRST, so a name order alone would pick it.

@@ -58,6 +58,17 @@ class SoftwareReleaseListenerTest {
 
     RuntimeException failWith;
 
+    /** {@code mt_repository.project} per repository spelling: the catalog's project UUID. */
+    final Map<String, String> projectByRepository = new LinkedHashMap<>();
+
+    @Override
+    public String repositoryProject(String spelling) {
+      if (failWith != null) {
+        throw failWith;
+      }
+      return spelling == null ? null : projectByRepository.get(spelling);
+    }
+
     @Override
     public String repositoryName(String spelling) {
       if (failWith != null) {
@@ -205,7 +216,11 @@ class SoftwareReleaseListenerTest {
     // FINALIZED-before-SoftwareRelease order. The block at the end is about the gate itself, and
     // uses a repository that has finalized nothing.
     store.finalized.put(REPOSITORY, List.of("9999.1.1"));
+    store.projectByRepository.put(REPOSITORY, PROJECT);
   }
+
+  /** The project's UUID, as qits-ci names it today and every stored row holds it. */
+  private static final String PROJECT = "8273c743-e0bb-4d93-90d4-391aa10d9151";
 
   /** The repository {@link ForeignEventContractTest#softwareReleasePayload} names by default. */
   private static final String REPOSITORY = "qits-eventstream-javalib";
@@ -500,8 +515,8 @@ class SoftwareReleaseListenerTest {
                 "daemon", "qits-platform-access-cli", "2026.901.1", "qits", "artifacts", run)));
 
     assertEquals(2, sboms.announced.size());
-    assertEquals(new ReleaseOrigin("qits", "contracts", run), sboms.announced.get(0).origin());
-    assertEquals(new ReleaseOrigin("qits", "artifacts", run), sboms.announced.get(1).origin());
+    assertEquals(new ReleaseOrigin(PROJECT, "contracts", run), sboms.announced.get(0).origin());
+    assertEquals(new ReleaseOrigin(PROJECT, "artifacts", run), sboms.announced.get(1).origin());
   }
 
   /** A frame from a qits-ci without the fields carries no origin, and is recorded all the same. */
@@ -522,7 +537,82 @@ class SoftwareReleaseListenerTest {
     listener.onFrame(frame("SoftwareRelease", payload));
 
     assertEquals(1, sboms.announced.size());
-    assertEquals(new ReleaseOrigin("qits", null, null), sboms.announced.get(0).origin());
+    assertEquals(new ReleaseOrigin(PROJECT, null, null), sboms.announced.get(0).origin());
+  }
+
+  // --- the project, by UUID or by slug: one stored form (qits-3080) ------------------------------
+
+  /**
+   * qits-ci moves {@code projectId} from the UUID to the slug (epic qits-2909). Every stored row and
+   * SBOM ticket key holds the UUID, so a slug is resolved to it, and the two forms of one package's
+   * release land under ONE {@code (project, ecosystem, name)} key — the key the SBOM check groups
+   * and dedupes its tickets by.
+   */
+  @Test
+  void aUuidReleaseAndASlugReleaseOfOnePackageKeyOneSbomTicket() {
+    listener.onFrame(
+        frame(
+            "SoftwareRelease",
+            softwareReleasePayload(
+                "maven", "eu.wohlben.qits:qits-eventstream", "2026.901.1", PROJECT, null, null)));
+    listener.onFrame(
+        frame(
+            "SoftwareRelease",
+            softwareReleasePayload(
+                "maven", "eu.wohlben.qits:qits-eventstream", "2026.901.2", "qits", null, null)));
+
+    assertEquals(2, sboms.announced.size());
+    assertEquals(PROJECT, sboms.announced.get(0).origin().projectId(), "a UUID is kept as it came");
+    assertEquals(PROJECT, sboms.announced.get(1).origin().projectId(), "a slug becomes the UUID");
+    assertEquals(
+        Set.of(PROJECT + " maven eu.wohlben.qits:qits-eventstream"),
+        sboms.announced.stream()
+            .map(a -> a.origin().projectId() + " " + a.ecosystem().wireName() + " " + a.name())
+            .collect(java.util.stream.Collectors.toSet()),
+        "one SBOM ticket key, whichever form the event used");
+  }
+
+  /** The daemon arm resolves the slug the same way. */
+  @Test
+  void aDaemonReleaseNamingItsProjectBySlugIsStoredUnderTheUuid() {
+    listener.onFrame(
+        frame(
+            "SoftwareRelease",
+            softwareReleasePayload(
+                "daemon", "qits-platform-access-cli", "2026.901.1", "qits", "artifacts", null)));
+
+    assertEquals(new ReleaseOrigin(PROJECT, "artifacts", null), sboms.announced.get(0).origin());
+  }
+
+  /**
+   * A slug whose repository no scan has recorded is stored as NO project, never verbatim: the SBOM
+   * check resolves a project-less row from its repository through the catalog, while a slug would
+   * split the key.
+   */
+  @Test
+  void aSlugThatDoesNotResolveIsStoredWithNoProjectRatherThanVerbatim() {
+    store.projectByRepository.clear();
+    listener.onFrame(
+        frame(
+            "SoftwareRelease",
+            softwareReleasePayload(
+                "maven", "eu.wohlben.qits:qits-eventstream", "2026.901.1", "qits", "artifacts", null)));
+
+    assertEquals(new ReleaseOrigin(null, "artifacts", null), sboms.announced.get(0).origin());
+  }
+
+  /** A UUID is never looked up, so a project the inventory has not scanned keeps its UUID. */
+  @Test
+  void aUuidIsKeptEvenWhenTheRepositoryIsUnknown() {
+    store.projectByRepository.clear();
+    String other = UUID.randomUUID().toString();
+    listener.onFrame(
+        frame(
+            "SoftwareRelease",
+            softwareReleasePayload(
+                "maven", "eu.wohlben.qits:qits-eventstream", "2026.901.1", other, null, null)));
+
+    assertEquals(other, sboms.announced.get(0).origin().projectId());
   }
 
   // --- the daemon arm: a row, and no column --------------------------------------------------------
