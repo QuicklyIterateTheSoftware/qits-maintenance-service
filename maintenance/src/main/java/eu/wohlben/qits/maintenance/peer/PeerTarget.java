@@ -62,6 +62,12 @@ public enum PeerTarget {
   OCI_REGISTRY("qits.maintenance.registries.oci-url"),
 
   /**
+   * qits-artifacts' hosted Go modules, spoken as a GOPROXY: {@code /<module>/@v/list} for internal
+   * modules (qits-3115). There is no external Go target: a third-party module is never looked up.
+   */
+  GO_REGISTRY("qits.maintenance.registries.go-url"),
+
+  /**
    * qits-artifacts' SBOM store: {@code /artifacts/sboms/<type>/<name>/-/<version>}.
    *
    * <p><b>A fourth address on the same service, and it carries no path prefix.</b> The three

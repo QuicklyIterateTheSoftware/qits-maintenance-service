@@ -14,8 +14,8 @@ import java.util.Optional;
  * eu.wohlben.qits:qits-eventstream}, because that is what a pom parser records and what {@code
  * mt_latest} is keyed by. A purl kept in its own spelling would be a column that joins to nothing.
  *
- * <p><b>An unknown type is EMPTY rather than a guess.</b> {@code pkg:golang/…} and {@code
- * pkg:generic/…} are real entries in real documents; the component row is still written, with a
+ * <p><b>An unknown type is EMPTY rather than a guess.</b> {@code pkg:generic/…} and {@code
+ * pkg:pypi/…} are real entries in real documents; the component row is still written, with a
  * null ecosystem, and it is shown and never matched. Inventing a mapping would put a name into a
  * join key that means something else.
  *
@@ -100,6 +100,9 @@ public record Purl(Ecosystem ecosystem, String name, String version) {
       // `oci` is what a container build usually emits and `docker` is what the spec's own examples
       // use; both name the same thing on this platform.
       case "docker", "oci" -> docker(coordinate, version);
+      // `pkg:golang/<module path>@<version>`: the namespace and the name together are the module
+      // path a go.mod requires, which is the name mt_pin records.
+      case "golang" -> Optional.of(new Purl(Ecosystem.GO, coordinate, version));
       default -> Optional.empty();
     };
   }

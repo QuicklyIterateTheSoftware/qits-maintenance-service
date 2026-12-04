@@ -110,9 +110,25 @@ class PurlTest {
    */
   @Test
   void anUnknownTypeIsEmptyRatherThanAGuess() {
-    assertTrue(Purl.parse("pkg:golang/github.com/spf13/cobra@1.8.0").isEmpty());
+    assertTrue(Purl.parse("pkg:pypi/requests@2.31.0").isEmpty());
     assertTrue(Purl.parse("pkg:generic/openssl@3.0.8").isEmpty());
     assertTrue(Purl.parse("pkg:cargo/serde@1.0.0").isEmpty());
+  }
+
+  /**
+   * {@code pkg:golang/<module path>@<version>} reads as the GO pin a go.mod records: the namespace
+   * and the name together are the module path (qits-3115).
+   */
+  @Test
+  void aGolangPurlIsTheModulePathAGoModRequires() {
+    Purl internal = parsed("pkg:golang/qits.example.org/access-client@v0.20261204.81632");
+    assertEquals(Ecosystem.GO, internal.ecosystem());
+    assertEquals("qits.example.org/access-client", internal.name());
+    assertEquals("v0.20261204.81632", internal.version());
+
+    Purl external = parsed("pkg:golang/github.com/spf13/cobra@v1.8.0?type=module#cmd");
+    assertEquals("github.com/spf13/cobra", external.name());
+    assertEquals("v1.8.0", external.version());
   }
 
   @Test

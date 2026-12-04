@@ -70,6 +70,14 @@ public class MaintenanceConfig {
   List<String> internalImagePrefixes;
 
   /**
+   * The Go module path prefixes this platform publishes (qits-3115). The shipped default is
+   * {@code qits.${QITS_DOMAIN}}: the module prefix holds the platform's domain, so it is derived
+   * from the domain the platform was set up with and never written down.
+   */
+  @ConfigProperty(name = "qits.maintenance.internal.go-prefixes")
+  List<String> internalGoPrefixes;
+
+  /**
    * The git host project of the repository that holds qits-ci's packaged release recipes, which
    * {@code automation.QaChecks} reads (qits-1178).
    */
@@ -275,6 +283,7 @@ public class MaintenanceConfig {
           case NPM -> startsWithAny(value, internalNpmScopes, true);
           case DOCKER -> startsWithAny(value, internalImagePrefixes, false);
           case GITLINK -> true;
+          case GO -> matchesModule(value);
         };
     return internal ? PinKind.INTERNAL : PinKind.EXTERNAL;
   }
@@ -293,6 +302,31 @@ public class MaintenanceConfig {
         continue;
       }
       if (groupId.equals(prefix) || groupId.startsWith(prefix + ".")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * A Go module path is internal when it IS a configured prefix or sits below one as a path: {@code
+   * qits.example.org} claims {@code qits.example.org/access-client} and does not claim {@code
+   * qits.example.org.evil/x}. Everything else is third party, and a third-party module is never
+   * looked up or bumped.
+   */
+  private boolean matchesModule(String module) {
+    if (internalGoPrefixes == null) {
+      return false;
+    }
+    for (String configured : internalGoPrefixes) {
+      String prefix = configured.trim();
+      while (prefix.endsWith("/")) {
+        prefix = prefix.substring(0, prefix.length() - 1);
+      }
+      if (prefix.isEmpty()) {
+        continue;
+      }
+      if (module.equals(prefix) || module.startsWith(prefix + "/")) {
         return true;
       }
     }

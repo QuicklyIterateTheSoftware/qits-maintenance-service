@@ -22,7 +22,35 @@ class MaintenanceConfigTest {
     config.internalMavenGroups = List.of("eu.wohlben.qits");
     config.internalNpmScopes = List.of("@qits");
     config.internalImagePrefixes = List.of("qits/");
+    config.internalGoPrefixes = List.of("qits.example.org");
     return config;
+  }
+
+  /**
+   * A Go module is internal when its path IS the prefix or sits below it as a path (qits-3115).
+   * The prefix holds the platform's domain, so a look-alike domain is not ours.
+   */
+  @Test
+  void aGoModuleBelowTheConfiguredPrefixIsInternal() {
+    MaintenanceConfig config = config();
+
+    assertEquals(PinKind.INTERNAL, config.kindOf(Ecosystem.GO, "qits.example.org/access-client"));
+    assertEquals(PinKind.INTERNAL, config.kindOf(Ecosystem.GO, "qits.example.org/a/b/v2"));
+    assertEquals(PinKind.INTERNAL, config.kindOf(Ecosystem.GO, "qits.example.org"));
+    assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, "qits.example.org.evil/x"));
+    assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, "golang.org/x/sys"));
+    assertEquals(PinKind.EXTERNAL, config.kindOf(Ecosystem.GO, "github.com/qits/thing"));
+  }
+
+  /** The shipped default is derived from the platform domain and never names one. */
+  @Test
+  void theShippedGoPrefixIsTheDomainTheyWereBootstrappedWith() throws Exception {
+    java.util.Properties shipped = new java.util.Properties();
+    try (var in =
+        MaintenanceConfig.class.getResourceAsStream("/META-INF/microprofile-config.properties")) {
+      shipped.load(in);
+    }
+    assertEquals("qits.${QITS_DOMAIN}", shipped.getProperty("qits.maintenance.internal.go-prefixes"));
   }
 
   @Test

@@ -62,6 +62,9 @@ vendored file in every repository on the platform for a handful of pins, and it 
 `service/src/main/webui` — a gitlink to an SPA's own repository, which the catalog lists in its own
 right. The module walk refuses any path containing `src/main/webui` outright. The gitlink ITSELF is
 a pin — see GITLINK under "Parsers" — and that is a different fact from what it contains.
+The one exception is `go.mod` (qits-3115): a Go module lives wherever its go.mod is, so ONE
+recursive tree listing finds them at any depth. It reads only the go.mod files, never the rest, and
+a repository that ignores `go` is not listed at all.
 
 **Nothing over the wire throws.** A scan reads every repository in the catalog; one unreachable git
 host must cost one row's status, not the run. Every failure comes back as a `PeerAnswer` carrying

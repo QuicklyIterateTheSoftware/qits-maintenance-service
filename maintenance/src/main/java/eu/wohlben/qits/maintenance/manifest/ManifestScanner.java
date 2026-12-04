@@ -81,6 +81,9 @@ public class ManifestScanner {
   /** The one directory below the root that a Dockerfile is looked for in. */
   private static final String DOCKER_DIRECTORY = "docker";
 
+  /** A Go module's manifest, found at any depth. */
+  private static final String GO_MOD = "go.mod";
+
   /** A cap on the submodule walk. A wrapper repository declares dozens and nothing declares this
    * many; the bound is what keeps one malformed file from being an unbounded read. */
   private static final int MAX_GITLINKS = 128;
@@ -441,9 +444,10 @@ public class ManifestScanner {
    *
    * <ul>
    *   <li>{@link #paths()} is the root listing's blobs plus, when the root lists a {@code docker/}
-   *       directory and docker is not ignored, the blobs of that one listing. Nothing else is
-   *       listed: a repository without the directory is not asked for one, and one that ignores
-   *       docker costs no listing for it.
+   *       directory and docker is not ignored, the blobs of that one listing — and, when go is not
+   *       ignored, every {@code go.mod} below the root from one recursive listing (qits-3115).
+   *       Nothing else is listed: a repository without the directory is not asked for one, and one
+   *       that ignores docker costs no listing for it.
    *   <li>{@link #read} of a path a listing named and the host did not serve — ABSENT included, a
    *       contradiction between two answers at the same sha — is {@link UnservedManifest}. A path no
    *       listing named (a reactor module's pom) answered ABSENT is genuinely absent; any other
@@ -502,6 +506,9 @@ public class ManifestScanner {
             }
           }
         }
+        if (!ignored.contains(Ecosystem.GO)) {
+          all.addAll(deepGoMods());
+        }
         paths = List.copyOf(all);
         listed = Set.copyOf(all);
       }
@@ -529,6 +536,39 @@ public class ManifestScanner {
       }
       contents.put(path, answer);
       return answer;
+    }
+
+    /**
+     * Every {@code go.mod} BELOW the root (qits-3115), from ONE recursive listing.
+     *
+     * <p>Go is the one ecosystem found at any depth: a Go module lives wherever its go.mod is ({@code
+     * access-client/}, {@code docker/edge-init/}) and no root file names it. The library decides
+     * which of these it reads (not under {@code vendor/} or {@code testdata/}). A root without
+     * directories is not asked. A host that predates {@code ?recursive=true} answers the root alone
+     * and so finds nothing deeper; one that answers 404 is treated the same. One that cannot be
+     * reached makes the scan UNREACHABLE, like every other listing here.
+     */
+    private List<String> deepGoMods() {
+      if (root.entries().stream().noneMatch(TreeLookup.TreeEntry::isTree)) {
+        return List.of();
+      }
+      TreeLookup whole = gitHost.recursiveTree(project, name, sha);
+      if (whole.status() == FileLookup.Status.UNREACHABLE) {
+        throw new UnservedManifest(
+            name + ": the git host could not list the tree to find go.mod files ("
+                + whole.message() + "); the pins it holds are unknown, so none are written");
+      }
+      if (!whole.found() || !whole.recursive()) {
+        return List.of();
+      }
+      List<String> goMods = new ArrayList<>();
+      for (TreeLookup.TreeEntry entry : whole.entries()) {
+        String path = entry.relativePath();
+        if (entry.isBlob() && path.endsWith("/" + GO_MOD)) {
+          goMods.add(path);
+        }
+      }
+      return goMods;
     }
 
     /** Every pom this tree served while the library read it, in read order (qits-1952). */

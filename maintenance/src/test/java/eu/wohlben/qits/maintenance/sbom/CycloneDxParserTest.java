@@ -189,16 +189,16 @@ class CycloneDxParserTest {
             """
             {"bomFormat":"CycloneDX","specVersion":"1.5",
              "metadata":{"component":{"bom-ref":"self","name":"thing","version":"1.0.0"}},
-             "components":[{"bom-ref":"c-go","name":"cobra","version":"1.8.0",
-                            "purl":"pkg:golang/github.com/spf13/cobra@1.8.0"}],
-             "dependencies":[{"ref":"self","dependsOn":["c-go"]}]}
+             "components":[{"bom-ref":"c-rs","name":"serde","version":"1.0.0",
+                            "purl":"pkg:cargo/serde@1.0.0"}],
+             "dependencies":[{"ref":"self","dependsOn":["c-rs"]}]}
             """);
 
     ParsedSbom.Component only = parsed.components().get(0);
     assertNull(only.ecosystem());
-    assertEquals("cobra", only.name(), "the component's own name, since the purl gave none we use");
+    assertEquals("serde", only.name(), "the component's own name, since the purl gave none we use");
     assertEquals(
-        "pkg:golang/github.com/spf13/cobra@1.8.0",
+        "pkg:cargo/serde@1.0.0",
         only.purl(),
         "the string is kept so a wrong parse is reproducible");
   }

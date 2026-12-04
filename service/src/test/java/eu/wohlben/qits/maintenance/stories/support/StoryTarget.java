@@ -105,6 +105,9 @@ public final class StoryTarget {
   /** …and its OCI registry, which is mounted at the Distribution spec's own root. */
   public static final String OCI_REGISTRY_PREFIX = "/v2";
 
+  /** qits-artifacts' hosted GOPROXY, as {@code registries.go-url} mounts it (qits-3115). */
+  public static final String GO_REGISTRY_PREFIX = "/artifacts/go/go";
+
   /** qits-mirror's Maven Central pull-through. */
   public static final String MAVEN_MIRROR_PREFIX = "/artifacts/maven/central";
 

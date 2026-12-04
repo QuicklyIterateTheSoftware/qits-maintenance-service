@@ -23,7 +23,7 @@ import java.util.function.Predicate;
 import org.w3c.dom.Element;
 
 /**
- * "What is the newest version of this dependency" — one question, five addresses.
+ * "What is the newest version of this dependency" — one question, six addresses.
  *
  * <p><b>Which address is decided by the pin's KIND, not by the ecosystem alone.</b> An internal
  * maven artifact lives in qits-artifacts' hosted repository and an external one is read through
@@ -91,6 +91,7 @@ public class LatestResolver {
         case MAVEN -> maven(kind, name);
         case NPM -> npm(kind, name);
         case DOCKER -> docker(kind, name);
+        case GO -> go(kind, name);
         // Unreachable through a scan, which asks `resolvable` first. It is an answer rather than a
         // throw because this method's whole contract is that nothing escapes it: a caller that
         // forgets the gate gets one row's error column, not a dead scan.
@@ -125,7 +126,11 @@ public class LatestResolver {
     if (ecosystem == Ecosystem.GITLINK) {
       return false;
     }
-    return ecosystem != Ecosystem.DOCKER || kind == PinKind.INTERNAL;
+    // Go and docker are looked up for internal pins only: a third-party Go module is never bumped.
+    if (ecosystem == Ecosystem.GO || ecosystem == Ecosystem.DOCKER) {
+      return kind == PinKind.INTERNAL;
+    }
+    return true;
   }
 
   /**
@@ -257,6 +262,53 @@ public class LatestResolver {
       return LatestLookup.failed(url, "the packument lists no versions");
     }
     return pick(Ecosystem.NPM, kind, name, published, url);
+  }
+
+  /**
+   * The GOPROXY version list, {@code <module>/@v/list}: one version per line (qits-3115).
+   *
+   * <p><b>Internal modules only</b>, asked of qits-artifacts. A third-party module is recorded in
+   * the inventory and never looked up, so it is never bumped.
+   */
+  private LatestLookup go(PinKind kind, String name) {
+    if (kind != PinKind.INTERNAL) {
+      return LatestLookup.failed(
+          null, "third-party Go modules are not looked up; only internal ones are bumped");
+    }
+    PeerExchange exchange = peers.get(PeerTarget.GO_REGISTRY, "/" + escapeModule(name) + "/@v/list");
+    String url = exchange.call().url();
+    PeerAnswer answer = exchange.answer();
+    if (!answer.ok()) {
+      return LatestLookup.failed(url, answer.failure());
+    }
+    Set<String> published = new LinkedHashSet<>();
+    String body = answer.body() == null ? "" : answer.body();
+    for (String line : body.split("\\R")) {
+      String version = line.trim();
+      if (!version.isEmpty()) {
+        published.add(version);
+      }
+    }
+    if (published.isEmpty()) {
+      return LatestLookup.failed(url, "the module lists no versions");
+    }
+    return pick(Ecosystem.GO, kind, name, published, url);
+  }
+
+  /**
+   * A module path as the GOPROXY protocol spells it: every upper-case letter becomes {@code !} and
+   * its lower-case form, since a proxy may sit on a case-insensitive file system.
+   */
+  static String escapeModule(String module) {
+    StringBuilder escaped = new StringBuilder(module.length());
+    for (char c : module.toCharArray()) {
+      if (c >= 'A' && c <= 'Z') {
+        escaped.append('!').append((char) (c + ('a' - 'A')));
+      } else {
+        escaped.append(c);
+      }
+    }
+    return escaped.toString();
   }
 
   /** The OCI tag listing, paged. */

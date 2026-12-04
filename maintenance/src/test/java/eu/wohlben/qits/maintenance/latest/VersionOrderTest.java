@@ -82,4 +82,41 @@ class VersionOrderTest {
   void nothingRankableIsNoAnswerRatherThanAGuess() {
     assertTrue(VersionOrder.highest(Ecosystem.DOCKER, List.of("latest", "main")).isEmpty());
   }
+
+  /**
+   * Go orders as semver, and the time part is a number: 06:18:54 (unpadded 61854) is older than
+   * 17:16:56 (171656), and a later day wins whatever the time.
+   */
+  @Test
+  void goOrdersTheV0SpellingNumerically() {
+    assertTrue(VersionOrder.newer(Ecosystem.GO, "v0.20261007.61854", "v0.20261007.171656"));
+    assertTrue(VersionOrder.newer(Ecosystem.GO, "v0.20260919.235959", "v0.20261006.1"));
+    assertTrue(VersionOrder.newer(Ecosystem.GO, "v1.8.0", "v1.10.0"));
+    assertEquals(
+        "v0.20261204.81632",
+        VersionOrder.highest(
+                Ecosystem.GO, List.of("v0.20261128.112701", "v0.20261204.81632", "v0.20260919.40352"))
+            .orElseThrow());
+  }
+
+  /**
+   * A finalized release names a calver and the registry lists the Go spelling: the two compare as
+   * one version, which is what the adoption gate needs.
+   */
+  @Test
+  void goReadsACalverAsItsV0Spelling() {
+    assertEquals(
+        0,
+        VersionOrder.comparator(Ecosystem.GO).compare("2026.1204.81632", "v0.20261204.81632"));
+    assertTrue(VersionOrder.newer(Ecosystem.GO, "2026.919.40352", "v0.20261204.81632"));
+    assertFalse(VersionOrder.newer(Ecosystem.GO, "2026.1204.81632", "v0.20261128.112701"));
+  }
+
+  @Test
+  void aGoPseudoVersionIsAPrereleaseAndALeadingZeroIsNoVersion() {
+    assertTrue(VersionOrder.prerelease(Ecosystem.GO, "v0.0.0-20260101120000-abcdef123456"));
+    assertFalse(VersionOrder.prerelease(Ecosystem.GO, "v0.20261204.81632"));
+    assertFalse(VersionOrder.readable(Ecosystem.GO, "v0.20261204.081632"));
+    assertTrue(VersionOrder.readable(Ecosystem.GO, "v2.0.0+incompatible"));
+  }
 }

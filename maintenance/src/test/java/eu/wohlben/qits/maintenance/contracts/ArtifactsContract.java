@@ -50,6 +50,15 @@ final class ArtifactsContract {
   static final String AN_IMAGE_PUSHED = "an image pushed under a tag";
   static final String NO_IMAGE = "no image with the given name";
 
+  /**
+   * qits-artifacts' hosted GOPROXY (qits-3108, not recorded yet): the rows wait for the provider to
+   * record these states, and until then only the call guard runs them. The {@code @v/list} body is
+   * plain text, one version per line, so nothing in it is bound.
+   */
+  static final String A_GO_MODULE_PUBLISHED = "a go module published at a version";
+
+  static final String NO_GO_MODULE = "no go module with the given path";
+
   private static final Trigger SCAN = Trigger.schedule("ScanService.run");
   private static final Trigger PROBE = Trigger.schedule("SbomCheckService.probe");
   private static final Trigger PACT_READ = Trigger.operation("listDeployedPactInteractions");
@@ -64,6 +73,7 @@ final class ArtifactsContract {
 
   static final String GET_NPM_PACKUMENT = "getNpmPackument";
   static final String LIST_IMAGE_TAGS = "listImageTags";
+  static final String LIST_GO_MODULE_VERSIONS = "listGoModuleVersions";
 
   /** What the maven reader makes of a 200 that carries no document (the body is not bound). */
   static final String METADATA_WITHOUT_A_DOCUMENT = "the metadata document did not parse";
@@ -267,7 +277,19 @@ final class ArtifactsContract {
                   assertFalse(peers.latest().resolve(Ecosystem.DOCKER, PinKind.INTERNAL, p.get("name")).ok())),
           new PeerRow(
               GoldenInteraction.of(PROBE, NO_IMAGE, LIST_IMAGE_TAGS).consumes("tags"),
-              (peers, p) -> assertTrue(peers.presence().versions("docker", p.get("name")).isEmpty())));
+              (peers, p) -> assertTrue(peers.presence().versions("docker", p.get("name")).isEmpty())),
+          new PeerRow(
+              GoldenInteraction.of(SCAN, A_GO_MODULE_PUBLISHED, LIST_GO_MODULE_VERSIONS),
+              (peers, p) -> {
+                LatestLookup latest =
+                    peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module"));
+                assertTrue(latest.ok(), latest.error());
+                assertEquals(p.get("version"), latest.latest());
+              }),
+          new PeerRow(
+              GoldenInteraction.of(SCAN, NO_GO_MODULE, LIST_GO_MODULE_VERSIONS),
+              (peers, p) ->
+                  assertFalse(peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module")).ok())));
 
   static final PeerRow.Contract CONTRACT = new PeerRow.Contract(ARTIFACTS, ROWS);
 

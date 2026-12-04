@@ -306,4 +306,91 @@ class LatestResolverTest {
     row.checkedAt = java.time.Instant.now();
     return row;
   }
+
+  /** A GOPROXY serving one {@code @v/list} per path, at no port. */
+  private static final class GoProxy extends PeerClient {
+
+    final java.util.Map<String, String> lists;
+    final List<String> asked = new java.util.ArrayList<>();
+
+    GoProxy(java.util.Map<String, String> lists) {
+      this.lists = lists;
+    }
+
+    @Override
+    public String url(PeerTarget target, String path) {
+      return "http://" + target.name() + path;
+    }
+
+    @Override
+    public PeerExchange get(PeerTarget target, String path) {
+      asked.add(target + " " + path);
+      String body = target == PeerTarget.GO_REGISTRY ? lists.get(path) : null;
+      return new PeerExchange(
+          new PeerCall("GET", url(target, path), null),
+          new eu.wohlben.qits.maintenance.peer.PeerAnswer(
+              body == null ? 404 : 200, body == null ? "" : body, null, java.util.Map.of(), null));
+    }
+  }
+
+  /**
+   * An internal Go module's latest is the highest line of qits-artifacts' {@code @v/list}
+   * (qits-3115). A pseudo-version there is not chosen over a release.
+   */
+  @Test
+  void anInternalGoModuleIsLookedUpInTheHostedGoProxy() {
+    GoProxy proxy =
+        new GoProxy(
+            java.util.Map.of(
+                "/qits.example.org/access-client/@v/list",
+                "v0.20261128.112701\nv0.20261204.81632\n"
+                    + "v0.0.0-20261205120000-abcdef123456\nv0.20260919.40352\n"));
+
+    LatestLookup found =
+        resolver(proxy).resolve(Ecosystem.GO, PinKind.INTERNAL, "qits.example.org/access-client");
+
+    assertTrue(found.ok(), found.toString());
+    assertEquals("v0.20261204.81632", found.latest());
+    assertEquals(List.of("GO_REGISTRY /qits.example.org/access-client/@v/list"), proxy.asked);
+  }
+
+  /** Finalized releases name calvers; the gate still admits the matching Go versions. */
+  @Test
+  void theAdoptionGateComparesAFinalizedCalverWithTheGoSpelling() {
+    GoProxy proxy =
+        new GoProxy(
+            java.util.Map.of(
+                "/qits.example.org/lib/@v/list", "v0.20261128.112701\nv0.20261204.81632\n"));
+    AdoptionGate gate =
+        gate(
+            java.util.Map.of(
+                "qits.example.org/lib",
+                new MaintenanceStore.AdoptionFacts(
+                    Set.of("qits-lib"), List.of("2026.1128.112701"), null)));
+
+    LatestLookup found =
+        resolver(proxy, gate).resolve(Ecosystem.GO, PinKind.INTERNAL, "qits.example.org/lib");
+
+    assertEquals("v0.20261128.112701", found.latest(), "the newer one is not finalized yet");
+  }
+
+  /** Upper case is escaped as the GOPROXY protocol says: {@code !} and the lower-case letter. */
+  @Test
+  void anUpperCaseModulePathIsEscaped() {
+    assertEquals(
+        "github.com/!burnt!sushi/toml", LatestResolver.escapeModule("github.com/BurntSushi/toml"));
+  }
+
+  /** A third-party Go module is never looked up, so it is never bumped. */
+  @Test
+  void aThirdPartyGoModuleIsNeverLookedUp() {
+    GoProxy proxy = new GoProxy(java.util.Map.of());
+    LatestResolver resolver = resolver(proxy);
+
+    assertFalse(resolver.resolvable(Ecosystem.GO, PinKind.EXTERNAL));
+    assertTrue(resolver.resolvable(Ecosystem.GO, PinKind.INTERNAL));
+    LatestLookup refused = resolver.resolve(Ecosystem.GO, PinKind.EXTERNAL, "golang.org/x/sys");
+    assertFalse(refused.ok());
+    assertTrue(proxy.asked.isEmpty(), "nothing was asked: " + proxy.asked);
+  }
 }
