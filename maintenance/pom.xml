@@ -5,7 +5,7 @@
     <parent>
         <groupId>eu.wohlben.qits</groupId>
         <artifactId>qits-platform-maintenance</artifactId>
-        <version>2026.1204.155816</version>
+        <version>2026.1204.170758</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
@@ -33,6 +33,13 @@
     <name>qits-platform-maintenance :: domain</name>
 
     <dependencies>
+        <dependency>
+            <!-- TEMPORARY (qits-3140, removed in qits-3158): the githost sync (githostsync/)
+                 fetches from one git host and pushes to the other. The one place this service
+                 moves a ref it did not decide on; see AGENTS.md, "The githost sync". -->
+            <groupId>org.eclipse.jgit</groupId>
+            <artifactId>org.eclipse.jgit</artifactId>
+        </dependency>
         <dependency>
             <!-- The manifest parsers and discovery ManifestScanner reads a repository with, and the
                  project graph BumpOrder walks (qits-3). Plain Java: no beans, nothing to index. -->
