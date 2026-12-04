@@ -465,6 +465,12 @@ public class ScanCycleIT {
         READ_SLUG,
         StoryTarget.GITHOST,
         blob(StoryCatalog.REPOSITORY, ".config/qits/release.yml", "200"));
+    // One recursive listing finds every go.mod below the root (qits-3115). It is asked only of a
+    // root that lists directories: qits-ci has service/, qits-eventstream has none.
+    out(
+        READ_SLUG,
+        StoryTarget.GITHOST,
+        tree(StoryCatalog.REPOSITORY, StoryTarget.DIGEST + "?recursive=true", "200"));
     out(READ_SLUG, StoryTarget.GITHOST, tree(StoryCatalog.SECOND_REPOSITORY, "main", "200"));
     out(READ_SLUG, StoryTarget.GITHOST, blob(StoryCatalog.SECOND_REPOSITORY, "pom.xml", "200"));
     out(
@@ -529,12 +535,12 @@ public class ScanCycleIT {
         StoryTarget.STORE,
         "one repository's whole inventory is replaced in one transaction");
 
-    // FOUR REQUESTS IN, TWENTY-FOUR OUT, AND ONE WRITE THIS TAP CANNOT SEE. The count is what makes
+    // FOUR REQUESTS IN, TWENTY-FIVE OUT, AND ONE WRITE THIS TAP CANNOT SEE. The count is what makes
     // the list above a closure rather than a sample: a lookup this service should not have made —
     // an UNRESOLVED expression turned into a URL, a REACTOR sibling offered as an upgrade, an
-    // external image ranked against a vendor's tags — would be a thirtieth edge, and no presence
+    // external image ranked against a vendor's tags — would be a thirty-first edge, and no presence
     // check could see it.
-    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, READ_SLUG, 29);
+    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, READ_SLUG, 30);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG, READ_SLUG, List.of(StoryIdentities.OPERATOR, StoryTarget.SERVICE));
     // A person's identity arrives in a header the edge asserted, so nothing here re-asks the idp
@@ -580,6 +586,10 @@ public class ScanCycleIT {
         OUTAGE_SLUG,
         StoryTarget.GITHOST,
         blob(StoryCatalog.REPOSITORY, ".config/qits/release.yml", "200"));
+    out(
+        OUTAGE_SLUG,
+        StoryTarget.GITHOST,
+        tree(StoryCatalog.REPOSITORY, StoryTarget.DIGEST + "?recursive=true", "200"));
 
     out(OUTAGE_SLUG, StoryTarget.ARTIFACTS, internalMetadata("qits-parent"));
     out(OUTAGE_SLUG, StoryTarget.ARTIFACTS, internalMetadata("qits-eventstream"));
@@ -609,7 +619,7 @@ public class ScanCycleIT {
     // presence check could see its absence.
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.MIRROR);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.CI);
-    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, OUTAGE_SLUG, 20);
+    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, OUTAGE_SLUG, 21);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG, OUTAGE_SLUG, List.of(StoryIdentities.OPERATOR, StoryTarget.SERVICE));
   }
