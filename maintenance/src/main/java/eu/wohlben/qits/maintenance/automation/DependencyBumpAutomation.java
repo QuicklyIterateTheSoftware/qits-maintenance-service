@@ -98,7 +98,7 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
    * The manifests the four parsers edit: every pom, the npm manifest with either lock it may keep
    * ({@code package-lock.json} for npm/yarn-shaped roots, {@code pnpm-lock.yaml} for a pnpm one —
    * only one is ever present, and naming both costs nothing on the one that is not), both Dockerfile
-   * spellings.
+   * spellings, and a Go module's {@code go.mod} with its {@code go.sum} (qits-3115).
    */
   public static final List<String> MANIFESTS =
       List.of(
@@ -108,7 +108,9 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
           ":(glob)**/" + ManifestScanner.PNPM_LOCK,
           ":(glob)**/Dockerfile",
           ":(glob)**/Dockerfile.*",
-          ":(glob)**/*.Dockerfile");
+          ":(glob)**/*.Dockerfile",
+          ":(glob)**/" + ManifestScanner.GO_MOD,
+          ":(glob)**/" + ManifestScanner.GO_SUM);
 
   @Inject MaintenanceStore store;
 
@@ -351,7 +353,8 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
    * spellings it might keep — {@code package-lock.json} or {@code pnpm-lock.yaml}, whichever the
    * step actually rewrites. Naming the one a repository does not have is harmless: the qits-ci
    * postlude stages a commit path only if a file sits there, and skips any that match nothing. A
-   * gitlink's "manifest" is its path, which is what is staged.
+   * gitlink's "manifest" is its path, which is what is staged. Beside a {@code go.mod} its {@code
+   * go.sum}: the step rewrites both, and qits-ci refuses a Go bump whose paths lack the go.sum.
    */
   static List<String> commitPaths(List<Change> changes) {
     return commitPaths(changes, List.of());
@@ -375,6 +378,11 @@ public class DependencyBumpAutomation implements ReleaseRequestAutomation {
         String directory = slash < 0 ? "" : change.manifestPath().substring(0, slash + 1);
         paths.add(directory + ManifestScanner.PACKAGE_LOCK);
         paths.add(directory + ManifestScanner.PNPM_LOCK);
+      }
+      if (Ecosystem.GO.wireName().equals(change.ecosystem())) {
+        int slash = change.manifestPath().lastIndexOf('/');
+        String directory = slash < 0 ? "" : change.manifestPath().substring(0, slash + 1);
+        paths.add(directory + ManifestScanner.GO_SUM);
       }
     }
     return List.copyOf(paths);

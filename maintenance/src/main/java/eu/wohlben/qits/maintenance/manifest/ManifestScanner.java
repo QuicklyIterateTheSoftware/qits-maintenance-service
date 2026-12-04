@@ -82,7 +82,10 @@ public class ManifestScanner {
   private static final String DOCKER_DIRECTORY = "docker";
 
   /** A Go module's manifest, found at any depth. */
-  private static final String GO_MOD = "go.mod";
+  public static final String GO_MOD = "go.mod";
+
+  /** A Go module's checksums, beside its go.mod. A bump rewrites it with the go.mod. */
+  public static final String GO_SUM = "go.sum";
 
   /** A cap on the submodule walk. A wrapper repository declares dozens and nothing declares this
    * many; the bound is what keeps one malformed file from being an unbounded read. */
