@@ -1,0 +1,330 @@
+package eu.wohlben.qits.maintenance.githostsync;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import eu.wohlben.qits.maintenance.githostsync.GithostSync.Outcome;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.PersonIdent;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * TEMPORARY (qits-3140, removed in qits-3158): the githost sync against two local "hosts" — bare
+ * repositories on disk, reached over JGit's file transport, so the git half is real.
+ */
+class GithostSyncTest {
+
+  private static final String REPO = "0f6c1a52-3c1e-4c1b-9d0a-6d1e7f8a9b0c";
+
+  private static final String MAIN = "refs/heads/main";
+
+  @TempDir Path root;
+
+  private FakeAdmin admin;
+
+  private MemoryState state;
+
+  private final List<String> reported = new ArrayList<>();
+
+  private GithostSync sync;
+
+  @BeforeEach
+  void setUp() {
+    admin = new FakeAdmin();
+    state = new MemoryState();
+    GitMirror mirror =
+        new GitMirror(root.resolve("mirror"), (side, id) -> host(side, id).toUri().toString(), null);
+    sync =
+        new GithostSync(
+            mirror,
+            admin,
+            state,
+            (project, repo, ref, java, go, reason) -> {
+              reported.add(ref + ": " + reason);
+              return "qits-1";
+            });
+  }
+
+  @Test
+  void theFirstRunCopiesEveryRepository() throws Exception {
+    createHost(Side.JAVA);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    tag(Side.JAVA, "refs/tags/v1", first);
+
+    sync.reconcile();
+
+    assertTrue(Files.exists(host(Side.GO, REPO)));
+    assertEquals(first, ref(Side.GO, MAIN));
+    assertEquals(first, ref(Side.GO, "refs/tags/v1"));
+  }
+
+  @Test
+  void aPushReachesTheOtherHostBothWaysAndItsEchoIsANoOp() throws Exception {
+    createHost(Side.JAVA);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    sync.reconcile();
+
+    RevCommit second = commit(Side.JAVA, MAIN, "second");
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN, first.name()));
+    assertEquals(second, ref(Side.GO, MAIN));
+    // The Go host's own event for that push: both equal, nothing pushed.
+    assertEquals(Outcome.AGREED, sync.syncRef(REPO, MAIN, first.name()));
+
+    RevCommit third = commit(Side.GO, MAIN, "third");
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, MAIN, second.name()));
+    assertEquals(third, ref(Side.JAVA, MAIN));
+  }
+
+  @Test
+  void aDeleteReachesTheOtherHost() throws Exception {
+    createHost(Side.JAVA);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, "refs/heads/feature", "feature");
+    sync.reconcile();
+    ObjectId feature = ref(Side.JAVA, "refs/heads/feature");
+
+    delete(Side.JAVA, "refs/heads/feature");
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, "refs/heads/feature", feature.name()));
+
+    assertNull(ref(Side.GO, "refs/heads/feature"));
+    assertEquals(first, ref(Side.GO, MAIN));
+  }
+
+  @Test
+  void aDeleteWithNoBaseIsNotUndoneWhenTheEventNamesTheOldValue() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    RevCommit java = commit(Side.JAVA, "refs/heads/feature", "feature");
+    copyRef(Side.JAVA, Side.GO, "refs/heads/feature");
+
+    delete(Side.JAVA, "refs/heads/feature");
+    sync.syncRef(REPO, "refs/heads/feature", java.name());
+
+    assertNull(ref(Side.GO, "refs/heads/feature"));
+    assertNull(ref(Side.JAVA, "refs/heads/feature"));
+  }
+
+  @Test
+  void aBranchAheadOnOneHostIsFastForwardedWithNoBase() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    commit(Side.JAVA, MAIN, "first");
+    copyRef(Side.JAVA, Side.GO, MAIN);
+    RevCommit ahead = commit(Side.GO, MAIN, "ahead");
+
+    sync.reconcile();
+
+    assertEquals(ahead, ref(Side.JAVA, MAIN));
+  }
+
+  @Test
+  void aDivergedBranchIsAConflictReportedOnceAndNeverOverwritten() throws Exception {
+    createHost(Side.JAVA);
+    commit(Side.JAVA, MAIN, "first");
+    sync.reconcile();
+    RevCommit java = commit(Side.JAVA, MAIN, "java");
+    RevCommit go = commit(Side.GO, MAIN, "go");
+
+    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN, null));
+    sync.reconcile();
+
+    assertEquals(1, reported.size(), reported.toString());
+    assertTrue(reported.get(0).startsWith(MAIN), reported.toString());
+    assertEquals(java, ref(Side.JAVA, MAIN));
+    assertEquals(go, ref(Side.GO, MAIN));
+  }
+
+  @Test
+  void aRewriteOnOneHostIsNeverForcedOntoTheOther() throws Exception {
+    createHost(Side.JAVA);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, MAIN, "second");
+    sync.reconcile();
+    ObjectId before = ref(Side.JAVA, MAIN);
+    // A force-push on the Go host: main goes back to first and on in another direction.
+    try (Repository repo = open(Side.GO)) {
+      setRef(repo, MAIN, first);
+    }
+    commit(Side.GO, MAIN, "rewritten");
+
+    assertEquals(Outcome.CONFLICT, sync.syncRef(REPO, MAIN, null));
+    assertEquals(Outcome.KNOWN_CONFLICT, sync.syncRef(REPO, MAIN, null));
+
+    assertEquals(before, ref(Side.JAVA, MAIN));
+    assertEquals(1, reported.size(), reported.toString());
+  }
+
+  @Test
+  void aTagWithTwoValuesIsAConflict() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    tag(Side.JAVA, "refs/tags/v1", commit(Side.JAVA, MAIN, "java"));
+    tag(Side.GO, "refs/tags/v1", commit(Side.GO, MAIN, "go"));
+
+    sync.reconcile();
+
+    assertTrue(reported.stream().anyMatch(line -> line.startsWith("refs/tags/v1")), reported.toString());
+    assertFalse(ref(Side.JAVA, "refs/tags/v1").equals(ref(Side.GO, "refs/tags/v1")));
+  }
+
+  // --- the two hosts ----------------------------------------------------------------------------
+
+  private Path host(Side side, String repoId) {
+    return root.resolve(side.wire()).resolve(repoId);
+  }
+
+  private void createHost(Side side) throws IOException {
+    admin.create(side, REPO, "main");
+  }
+
+  private Repository open(Side side) throws IOException {
+    return new FileRepositoryBuilder().setGitDir(host(side, REPO).toFile()).setBare().build();
+  }
+
+  private RevCommit commit(Side side, String ref, String message) throws Exception {
+    try (Repository repo = open(side);
+        Git git = new Git(repo)) {
+      ObjectId parent = repo.resolve(ref);
+      var inserter = repo.newObjectInserter();
+      ObjectId tree = inserter.insert(new org.eclipse.jgit.lib.TreeFormatter());
+      var builder = new org.eclipse.jgit.lib.CommitBuilder();
+      builder.setTreeId(tree);
+      if (parent != null) {
+        builder.setParentId(parent);
+      }
+      PersonIdent who = new PersonIdent("test", "test@example.invalid");
+      builder.setAuthor(who);
+      builder.setCommitter(who);
+      builder.setMessage(message);
+      ObjectId id = inserter.insert(builder);
+      inserter.flush();
+      setRef(repo, ref, id);
+      try (var walk = new org.eclipse.jgit.revwalk.RevWalk(repo)) {
+        return walk.parseCommit(id);
+      }
+    }
+  }
+
+  private void tag(Side side, String ref, ObjectId target) throws IOException {
+    try (Repository repo = open(side)) {
+      setRef(repo, ref, target);
+    }
+  }
+
+  private void copyRef(Side from, Side to, String ref) throws Exception {
+    try (Repository target = open(to);
+        Git git = new Git(target)) {
+      git.fetch()
+          .setRemote(host(from, REPO).toUri().toString())
+          .setRefSpecs("+" + ref + ":" + ref)
+          .call();
+    }
+  }
+
+  private void delete(Side side, String ref) throws IOException {
+    try (Repository repo = open(side)) {
+      RefUpdate update = repo.updateRef(ref);
+      update.setForceUpdate(true);
+      update.delete();
+    }
+  }
+
+  private ObjectId ref(Side side, String ref) throws IOException {
+    try (Repository repo = open(side)) {
+      return repo.resolve(ref);
+    }
+  }
+
+  private static void setRef(Repository repo, String ref, ObjectId id) throws IOException {
+    RefUpdate update = repo.updateRef(ref);
+    update.setNewObjectId(id);
+    update.setForceUpdate(true);
+    update.update();
+  }
+
+  private final class FakeAdmin implements HostAdmin {
+
+    @Override
+    public List<String> list(Side side) throws IOException {
+      Path dir = root.resolve(side.wire());
+      if (!Files.isDirectory(dir)) {
+        return List.of();
+      }
+      try (Stream<Path> repos = Files.list(dir)) {
+        return repos.map(path -> path.getFileName().toString()).toList();
+      }
+    }
+
+    @Override
+    public Optional<String> defaultBranch(Side side, String repoId) {
+      return Files.exists(host(side, repoId)) ? Optional.of("main") : Optional.empty();
+    }
+
+    @Override
+    public void create(Side side, String repoId, String defaultBranch) throws IOException {
+      try (Repository repo =
+          new FileRepositoryBuilder().setGitDir(host(side, repoId).toFile()).setBare().build()) {
+        repo.create(true);
+      }
+    }
+
+    @Override
+    public Optional<Names> names(Side side, String repoId) {
+      return Optional.of(new Names("project-1", "{\"projectId\":\"project-1\"}"));
+    }
+
+    @Override
+    public void putNames(Side side, String repoId, Names names) {}
+  }
+
+  private static final class MemoryState implements SyncState {
+
+    private final Map<String, String> bases = new HashMap<>();
+
+    private final Map<String, Conflict> conflicts = new HashMap<>();
+
+    @Override
+    public Optional<String> base(String repoId, String ref) {
+      return Optional.ofNullable(bases.get(repoId + " " + ref));
+    }
+
+    @Override
+    public void agreed(String repoId, String ref, String sha) {
+      conflicts.remove(repoId + " " + ref);
+      if (sha == null) {
+        bases.remove(repoId + " " + ref);
+      } else {
+        bases.put(repoId + " " + ref, sha);
+      }
+    }
+
+    @Override
+    public Optional<Conflict> conflict(String repoId, String ref) {
+      return Optional.ofNullable(conflicts.get(repoId + " " + ref));
+    }
+
+    @Override
+    public void conflicted(
+        String repoId, String ref, String javaSha, String goSha, String reason, String ticket) {
+      conflicts.put(repoId + " " + ref, new Conflict(javaSha, goSha));
+    }
+  }
+}

@@ -337,6 +337,9 @@ class ForeignEventContractTest {
     assertEquals("maintenance-branch-tracking", ScmEventListener.CONSUMER_ID);
     assertEquals("maintenance-release-finalized", ReleaseFinalizedListener.CONSUMER_ID);
     assertEquals("maintenance-release-released", ReleaseReleasedListener.CONSUMER_ID);
+    // TEMPORARY (qits-3140): the githost sync's ear, retired with it in qits-3158. Retired, the id
+    // joins the abandoned ones below.
+    assertEquals("maintenance-githost-sync", GithostSyncListener.CONSUMER_ID);
   }
 
   /**
@@ -361,6 +364,7 @@ class ForeignEventContractTest {
     assertNotEquals(abandoned, ScmEventListener.CONSUMER_ID);
     assertNotEquals(abandoned, ReleaseFinalizedListener.CONSUMER_ID);
     assertNotEquals(abandoned, ReleaseReleasedListener.CONSUMER_ID);
+    assertNotEquals(abandoned, GithostSyncListener.CONSUMER_ID);
   }
 
   // --- the field lists ----------------------------------------------------------------------------

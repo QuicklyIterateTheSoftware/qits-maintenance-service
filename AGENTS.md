@@ -41,6 +41,31 @@ event bus binds through an `ObjectMapper` the library builds by hand, so every f
 is invisible to the same analysis. A new listener's payload record joins that list in the commit that
 adds it. See "The event bus".
 
+## The githost sync (TEMPORARY, qits-3140; removed in qits-3158)
+
+**The one exception to "pushes no ref", and it goes with the cutover.** While the Java and the Go
+githost run side by side (epic qits-3133), `githostsync/` keeps them equal, both ways. It is off
+until `qits.maintenance.githost-sync.go-url` is set. `bus/GithostSyncListener`
+(`maintenance-githost-sync`) queues one ref per `SCMPublishCommit`, `SCMPublishTag`,
+`SCMDeleteBranch` and `SCMDeleteTag` of either host; the frame's `publisher` says which host
+(the Java githost's is `eu.wohlben.qits:qits-githost-service`, any other is the Go one).
+`schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
+creating it on the missing host through the storage scheme.
+
+- **One thread of its own** (`GithostSyncQueue`), never the `WorkQueue`, and never inside a claim.
+  Local bare mirrors under `work-dir` hold both hosts' tips: a cache.
+- **A three-way compare per ref** against `mt_githost_sync_ref`, the value both hosts last held
+  (V35). The host still at that base did not move, so the other's value is copied; with no base, a
+  ref on one host only is copied, and a branch ahead on one host is fast-forwarded. An event's old
+  value stands in for a missing base, so a delete is copied as a delete.
+- **Never forced.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
+  recorded in `mt_githost_sync_conflict`, and left alone until either value changes. The hosts
+  also refuse the sync's credential a non-fast-forward, a moved tag and a delete of a protected ref.
+- **An echo is a no-op**: the second host's event finds both equal and pushes nothing.
+- **Its own credential**: a qits-idp token of context kind `githost-sync`, commissioned with this
+  service's client pair (`SyncCredential`). qits-idp gives the kind no role; only the git hosts
+  admit it.
+
 ## Reading another repository
 
 **Resolve the head sha once, read every file at it.** `GitHostReader.head` reads the root tree at
