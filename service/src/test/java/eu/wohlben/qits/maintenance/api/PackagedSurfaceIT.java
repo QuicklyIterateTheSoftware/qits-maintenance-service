@@ -131,6 +131,8 @@ public class PackagedSurfaceIT {
           Map.entry("QITS_DOMAIN", "example.test"),
           Map.entry("qits.maintenance.targets.projects-url", dead),
           Map.entry("qits.maintenance.targets.githost-url", dead),
+          Map.entry("qits.maintenance.targets.githost-go-url", dead),
+          Map.entry("qits.maintenance.targets.toggles-url", dead),
           Map.entry("qits.maintenance.targets.ci-url", dead),
           Map.entry("qits.maintenance.targets.deployments-url", dead),
           Map.entry("qits.maintenance.targets.system-url", dead),
