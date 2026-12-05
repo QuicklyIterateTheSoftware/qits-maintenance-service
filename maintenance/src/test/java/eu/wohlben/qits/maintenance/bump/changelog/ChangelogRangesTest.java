@@ -115,7 +115,9 @@ class ChangelogRangesTest {
         new ChangelogRanges.Sources() {
           @Override
           public boolean internal(Ecosystem ecosystem, String name) {
-            return ecosystem == Ecosystem.GITLINK || name.startsWith("eu.wohlben.qits");
+            return ecosystem == Ecosystem.GITLINK
+                || name.startsWith("eu.wohlben.qits")
+                || name.startsWith(GO_PREFIX);
           }
 
           @Override
@@ -310,6 +312,69 @@ class ChangelogRangesTest {
                 + " cannot be found"),
         result.problems());
     assertTrue(result.ranges().isEmpty());
+  }
+
+  /** The platform's Go module prefix, as {@code qits.${QITS_DOMAIN}} resolves on this estate. */
+  private static final String GO_PREFIX = "qits.wohlben.eu/";
+
+  private static final String GO_REPO = "qits-eventstream-golib";
+
+  private static final String GO_MODULE = GO_PREFIX + GO_REPO;
+
+  /**
+   * qits-3180: a go change moves Go versions, and its range is read from the releases they spell.
+   * qits-githost-goservice-rr-2 was rejected because the module had no producer; with the producer
+   * recorded (the listener's half), the range must also find the calver changelogs.
+   */
+  @Test
+  void aGoChangeIsRangedByTheReleasesItsGoVersionsSpell() {
+    producers.put(
+        eu.wohlben.qits.maintenance.control.ArtifactGraph.producerKey("go", GO_MODULE), GO_REPO);
+    published(GO_REPO, "2026.1204.175030", "2026.1204.201138");
+
+    Change change =
+        Change.of(
+            Ecosystem.GO,
+            "go.mod",
+            GO_MODULE,
+            "v0.20261204.112057",
+            "v0.20261204.201138",
+            "require:" + GO_MODULE);
+    ChangelogRanges.Result result = resolve(change);
+
+    assertEquals(List.of(), result.problems());
+    assertEquals(
+        new ChangelogRange(GO_REPO, List.of("2026.1204.175030", "2026.1204.201138")),
+        result.ranges().get(change));
+  }
+
+  /** A module nothing announced keeps the problem sentence: the bump fails rather than lies. */
+  @Test
+  void aGoModuleNobodyIsKnownToPublishIsStillAProblem() {
+    Change change =
+        Change.of(
+            Ecosystem.GO,
+            "go.mod",
+            GO_MODULE,
+            "v0.20261204.112057",
+            "v0.20261204.201138",
+            "require:" + GO_MODULE);
+    ChangelogRanges.Result result = resolve(change);
+
+    assertEquals(
+        List.of(
+            "no source repository is known for go "
+                + GO_MODULE
+                + ", so its changelogs cannot be found"),
+        result.problems());
+  }
+
+  @Test
+  void aGoVersionIsReadAsTheReleaseItSpells() {
+    assertEquals("2026.1204.201138", ChangelogRanges.releaseOfGo("v0.20261204.201138"));
+    assertEquals("2026.919.40352", ChangelogRanges.releaseOfGo("v0.20260919.40352"));
+    assertEquals("v1.2.3", ChangelogRanges.releaseOfGo("v1.2.3"), "a third-party version stays");
+    assertEquals(null, ChangelogRanges.releaseOfGo(null));
   }
 
   /** An unreadable store says nothing about the changelogs: retry, never fail. */

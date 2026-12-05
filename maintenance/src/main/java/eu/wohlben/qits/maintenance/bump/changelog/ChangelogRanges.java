@@ -46,7 +46,9 @@ import org.jboss.logging.Logger;
  *       publish is a PROBLEM</b>: it has no changelog to find, and the owner's rule is that a missing
  *       changelog is an error rather than something to work around (refinement decision 7 — the
  *       first thing to relax if it proves noisy).
- *   <li><b>The old version</b> is the change's {@code from} — except for a gitlink, whose {@code
+ *   <li><b>The old version</b> is the change's {@code from} — read as its calver for a {@code go}
+ *       change, whose {@code from} and {@code to} are Go versions ({@link #releaseOfGo}, qits-3180)
+ *       — except for a gitlink, whose {@code
  *       from} is a commit sha. That is mapped through the repository's release ledger ({@link
  *       MaintenanceStore#releasesOf}) with {@link GitlinkSha#same}; a sha no release was cut from
  *       leaves the old version UNKNOWN, and the range is then the new version alone. A {@code from}
@@ -388,7 +390,8 @@ public class ChangelogRanges {
         continue;
       }
 
-      String to = change.to();
+      boolean go = ecosystem.get() == Ecosystem.GO;
+      String to = go ? releaseOfGo(change.to()) : change.to();
       if (!Calver.isCalver(to)) {
         // Not a version this platform cut, so no release of it published anything.
         continue;
@@ -396,7 +399,10 @@ public class ChangelogRanges {
 
       // 3. The old version.
       List<Release> ledger = ledgers.computeIfAbsent(repository, sources::releasesOf);
-      String old = gitlink ? releasedFrom(ledger, change.from()) : change.from();
+      String old =
+          gitlink
+              ? releasedFrom(ledger, change.from())
+              : go ? releaseOfGo(change.from()) : change.from();
       if (old != null && !Calver.isCalver(old)) {
         old = null;
       }
@@ -496,6 +502,16 @@ public class ChangelogRanges {
       }
     }
     return new Result(ranges, List.copyOf(problems), transientFailure, List.copyOf(pending));
+  }
+
+  /**
+   * The release a Go version names (qits-3180): a {@code go} change moves {@code v0.20261204.201138},
+   * the Go spelling the CLI publishes a release at, while ledgers and changelogs name the calver
+   * {@code 2026.1204.201138}. Anything that is not such a Go version comes back as it was, so a
+   * third-party one reads as no calver and has no range — the same as a non-calver {@code from}.
+   */
+  static String releaseOfGo(String version) {
+    return Calver.fromGo(version).orElse(version);
   }
 
   /**
