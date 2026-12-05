@@ -37,6 +37,16 @@ import java.util.TreeSet;
  * (a commit sha from before the deployer's V7, or a release older than the first pact) names no
  * pact and is skipped.
  *
+ * <h2>Only while the deployed release still declares it</h2>
+ *
+ * <p>A release that DROPS a pact publishes no jar either, so the floor alone would keep naming the
+ * last jar for every later release, for good (qits-3183: qits-githost-service against
+ * qits-projects-service, dropped in October, still listed in December). Each deployed version is
+ * therefore also checked against its own tag's {@code release.yml} through {@link
+ * ReleasedPactProviders}, and skipped when that release no longer declares the provider. A release
+ * that cannot be read keeps the pact: verifying too much costs a run, verifying too little ships a
+ * break.
+ *
  * <p><b>No pact row, no question.</b> A provider nobody publishes a pact against answers an empty
  * list without asking qits-deployments: that answer is complete whatever the deployer says.
  *
@@ -58,6 +68,8 @@ public class DeployedPacts {
   @Inject DeployedVersions deployed;
 
   @Inject ArtifactGraph graph;
+
+  @Inject ReleasedPactProviders released;
 
   /**
    * The answer for one provider repository.
@@ -81,12 +93,19 @@ public class DeployedPacts {
     Map<String, Map<String, Set<String>>> picked = new TreeMap<>();
     pactVersions.forEach(
         (consumer, versions) -> {
+          Map<String, List<String>> declared = null;
           for (String version : deployedByRepository.getOrDefault(consumer, Set.of())) {
             if (!Calver.isCalver(version)) {
               continue;
             }
             String pact = versions.floor(version);
             if (pact == null) {
+              continue;
+            }
+            if (declared == null) {
+              declared = released.stored(consumer);
+            }
+            if (!stillDeclared(consumer, version, name, declared)) {
               continue;
             }
             picked
@@ -109,6 +128,19 @@ public class DeployedPacts {
                             pact,
                             List.copyOf(versions)))));
     return new DeployedPactsDto(name, List.copyOf(pacts));
+  }
+
+  /**
+   * Whether the consumer's release {@code version} still declares its pact against the provider
+   * (qits-3183): a release that dropped it publishes no jar, so the floor above still found the
+   * last one. A release that could not be read keeps the pact — see {@link ReleasedPactProviders}.
+   */
+  private boolean stillDeclared(
+      String consumer, String version, String provider, Map<String, List<String>> declared) {
+    return released
+        .of(consumer, version, declared)
+        .map(providers -> providers.contains(provider))
+        .orElse(true);
   }
 
   /** Every published calver of every consumer's pact against the provider, by consumer. */

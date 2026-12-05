@@ -24,6 +24,7 @@ import eu.wohlben.qits.maintenance.entity.MtPactEdge;
 import eu.wohlben.qits.maintenance.entity.MtPin;
 import eu.wohlben.qits.maintenance.entity.MtPublishedArtifact;
 import eu.wohlben.qits.maintenance.entity.MtRelease;
+import eu.wohlben.qits.maintenance.entity.MtReleasePactProviders;
 import eu.wohlben.qits.maintenance.entity.MtReleasePin;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
@@ -1290,6 +1291,52 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                 .stream()
                 .map(edge -> edge.consumerRepository)
                 .toList());
+  }
+
+  /**
+   * The providers each recorded release of one repository declared a pact against (qits-3183), by
+   * version. A version with no entry has not been read: see {@code control/ReleasedPactProviders}.
+   */
+  @ActivateRequestContext
+  public Map<String, List<String>> releasePactProviders(String repository) {
+    return DbRetry.inNewTx(
+        "read the released pact providers of " + repository,
+        () -> {
+          Map<String, List<String>> byVersion = new LinkedHashMap<>();
+          for (MtReleasePactProviders row :
+              MtReleasePactProviders.<MtReleasePactProviders>find("repository = ?1", repository)
+                  .list()) {
+            byVersion.put(
+                row.version,
+                row.providers.isEmpty() ? List.of() : List.of(row.providers.split("\n")));
+          }
+          return byVersion;
+        });
+  }
+
+  /**
+   * Records the providers one release declared a pact against (qits-3183). A tag never moves, so a
+   * second write for the same (repository, version) changes nothing: {@code on conflict do nothing}.
+   *
+   * @param providers sorted, distinct, none blank — {@code ReleaseConfig.Parsed#providers}
+   */
+  @ActivateRequestContext
+  public void recordReleasePactProviders(
+      String repository, String version, List<String> providers, Instant readAt) {
+    DbRetry.inNewTx(
+        "record the pact providers of " + repository + " " + version,
+        () ->
+            getEntityManager()
+                .createNativeQuery(
+                    "insert into mt_release_pact_providers (id, repository, version, providers,"
+                        + " read_at) values (?1, ?2, ?3, ?4, ?5)"
+                        + " on conflict (repository, version) do nothing")
+                .setParameter(1, Ids.newId())
+                .setParameter(2, repository)
+                .setParameter(3, version)
+                .setParameter(4, String.join("\n", providers))
+                .setParameter(5, readAt)
+                .executeUpdate());
   }
 
   /**

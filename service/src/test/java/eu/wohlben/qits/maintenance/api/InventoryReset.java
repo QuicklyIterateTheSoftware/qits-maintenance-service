@@ -16,6 +16,7 @@ import eu.wohlben.qits.maintenance.entity.MtLatest;
 import eu.wohlben.qits.maintenance.entity.MtPublishedArtifact;
 import eu.wohlben.qits.maintenance.entity.MtMainPin;
 import eu.wohlben.qits.maintenance.entity.MtPactEdge;
+import eu.wohlben.qits.maintenance.entity.MtReleasePactProviders;
 import eu.wohlben.qits.maintenance.entity.MtPin;
 import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtReleasePin;
@@ -92,6 +93,7 @@ public class InventoryReset {
     // The declared pact edges (V31, qits-1952): a leftover edge would pend an adoption in the next
     // test's provider.
     MtPactEdge.deleteAll();
+    MtReleasePactProviders.deleteAll();
     MtLatest.deleteAll();
     // The finalization join (V27, qits-1472). A leftover finalized row would adopt the next
     // test's announcement on the spot.

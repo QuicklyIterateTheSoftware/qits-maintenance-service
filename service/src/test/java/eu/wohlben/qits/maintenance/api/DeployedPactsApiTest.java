@@ -11,10 +11,12 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.peer.FakePeers;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.work.WorkQueue;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.time.Duration;
@@ -169,6 +171,100 @@ class DeployedPactsApiTest {
         .body("pacts", empty());
   }
 
+  /**
+   * qits-3183: a pact jar is published only when it changes, so a release that DROPS the pact
+   * publishes nothing and the floor still finds the last jar. The deployed version whose own tag no
+   * longer declares the provider leaves the list; the rollback version that still declares it stays.
+   */
+  @Test
+  void aReleaseThatDropsThePactLeavesTheListOnceDeployed() {
+    repository(CONSUMER);
+    pact(CONSUMER, "2026.1030.312");
+    deployed(APPLICATION, "2026.1030.900", "2026.1030.1300");
+    releaseYml(CONSUMER, "2026.1030.900", PROVIDER, "qits-events-service");
+    releaseYml(CONSUMER, "2026.1030.1300", "qits-events-service");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", hasSize(1))
+        .body("pacts[0].pactVersion", equalTo("2026.1030.312"))
+        .body("pacts[0].deployedVersions", contains("2026.1030.900"));
+
+    // Once the dropping release is all that serves, the consumer is gone from the list — and the
+    // answer per tag is remembered, so the git host is not asked again.
+    org.junit.jupiter.api.Assertions.assertEquals(
+        java.util.Map.of(
+            "2026.1030.900", java.util.List.of("qits-events-service", PROVIDER),
+            "2026.1030.1300", java.util.List.of("qits-events-service")),
+        store.releasePactProviders(CONSUMER));
+    deployed(APPLICATION, "2026.1030.1300");
+    long readsBefore = readsOf(blob(CONSUMER, "2026.1030.1300"));
+    org.junit.jupiter.api.Assertions.assertEquals(1, readsBefore);
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+    org.junit.jupiter.api.Assertions.assertEquals(
+        readsBefore, readsOf(blob(CONSUMER, "2026.1030.1300")));
+  }
+
+  /** A tag without a release.yml declares no pact, which is an answer and drops the row. */
+  @Test
+  void aReleaseWithoutAReleaseYmlDeclaresNoPact() {
+    repository(CONSUMER);
+    pact(CONSUMER, "2026.1030.312");
+    deployed(APPLICATION, "2026.1030.900");
+    peers.answer(
+        PeerTarget.GITHOST,
+        "/git/qits/" + CONSUMER + "/tree/refs%2Ftags%2F2026.1030.900",
+        FakePeers.Scripted.ok("{\"entries\":[]}"));
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+  }
+
+  /**
+   * A release.yml the git host cannot serve says nothing about the pact: the version keeps it, and
+   * nothing is remembered, so the next ask reads the tag again.
+   */
+  @Test
+  void aReleaseThatCannotBeReadKeepsItsPact() {
+    repository(CONSUMER);
+    pact(CONSUMER, "2026.1030.312");
+    deployed(APPLICATION, "2026.1030.900");
+    peers.answer(
+        PeerTarget.GITHOST,
+        blob(CONSUMER, "2026.1030.900"),
+        FakePeers.Scripted.unreachable("connection refused"));
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", hasSize(1))
+        .body("pacts[0].deployedVersions", contains("2026.1030.900"));
+    org.junit.jupiter.api.Assertions.assertTrue(
+        store.releasePactProviders(CONSUMER).isEmpty());
+  }
+
   @Test
   void aMissingOrBlankProviderIsABadRequest() {
     given().header("Authorization", SuiteBearers.ciRun()).when().get(URL).then().statusCode(400);
@@ -216,6 +312,35 @@ class DeployedPactsApiTest {
         .get(URL)
         .then()
         .statusCode(403);
+  }
+
+  private void repository(String name) {
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              MtRepository row = new MtRepository();
+              row.name = name;
+              row.project = "qits";
+              row.status = "OK";
+              row.persist();
+            });
+  }
+
+  /** How many times the git host was asked for this path. */
+  private long readsOf(String path) {
+    return peers.urls().stream().filter(url -> url.endsWith(path)).count();
+  }
+
+  private static String blob(String repository, String version) {
+    return "/git/qits/" + repository + "/blob/refs%2Ftags%2F" + version + "/.config/qits/release.yml";
+  }
+
+  private void releaseYml(String repository, String version, String... providers) {
+    StringBuilder yml = new StringBuilder("contracts:\n  application: x\n  pacts:\n");
+    for (String provider : providers) {
+      yml.append("    ").append(provider).append(": { packages: [maven] }\n");
+    }
+    peers.answer(PeerTarget.GITHOST, blob(repository, version), FakePeers.Scripted.ok(yml.toString()));
   }
 
   private void pact(String consumer, String version) {

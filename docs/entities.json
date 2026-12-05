@@ -1447,6 +1447,16 @@
       ]
     },
     {
+      "entity" : "eu.wohlben.qits.maintenance.entity.MtReleasePactProviders",
+      "table" : "mt_release_pact_providers",
+      "marking" : "technical",
+      "reason" : "A cache of the contracts.pacts keys each released tag's release.yml declares, written once per (repository, version) and read only by DeployedPacts; the tag is the record.",
+      "projectionOf" : null,
+      "knownGap" : null,
+      "dtos" : [ ],
+      "operations" : [ ]
+    },
+    {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtReleasePin",
       "table" : "mt_release_pin",
       "marking" : "domain",
