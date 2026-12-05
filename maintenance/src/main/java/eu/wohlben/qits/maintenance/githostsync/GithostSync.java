@@ -69,6 +69,13 @@ public class GithostSync {
    */
   static final String SYNC_OPTION = "qits.sync";
 
+  /**
+   * The release requests' backing branches. qits-projects rebuilds each on every fold, by force, from
+   * its sources, so the sync copies them by force too (owner ruling, qits-3140): with a lease on the
+   * value the target held, and never as a conflict ticket. Every other ref is never forced.
+   */
+  static final String DERIVED_PREFIX = Constants.R_HEADS + "release/";
+
   /** What one ref (or repository) came to. */
   public enum Outcome {
     AGREED,
@@ -237,7 +244,9 @@ public class GithostSync {
       state.agreed(repoId, ref, name(java));
       return Outcome.AGREED;
     }
-    Optional<SyncState.Conflict> known = state.conflict(repoId, ref);
+    boolean derived = ref.startsWith(DERIVED_PREFIX);
+    Optional<SyncState.Conflict> known =
+        derived ? Optional.empty() : state.conflict(repoId, ref);
     if (known.isPresent()
         && Objects.equals(known.get().javaSha(), name(java))
         && Objects.equals(known.get().goSha(), name(go))) {
@@ -258,7 +267,8 @@ public class GithostSync {
       target = Side.GO;
     } else if (java == null || go == null) {
       if (base != null) {
-        return conflict(repoId, ref, java, go, "deleted on one host and moved on the other");
+        return conflict(
+            derived, repoId, ref, java, go, "deleted on one host and moved on the other");
       }
       target = java == null ? Side.JAVA : Side.GO;
     } else if (ref.startsWith(Constants.R_TAGS)) {
@@ -268,7 +278,8 @@ public class GithostSync {
     } else if (git.isAncestor(repoId, go, java)) {
       target = Side.GO;
     } else {
-      return conflict(repoId, ref, java, go, "the branch has diverged between the two hosts");
+      return conflict(
+          derived, repoId, ref, java, go, "the branch has diverged between the two hosts");
     }
 
     ObjectId value = refs.of(target.other()).get(ref);
@@ -279,7 +290,8 @@ public class GithostSync {
             ? List.of(SYNC_OPTION, RELEASE_OPTION)
             : List.of(SYNC_OPTION);
     Map<String, RemoteRefUpdate> result =
-        git.push(target, repoId, List.of(new GitMirror.Update(ref, value, current)), options);
+        git.push(
+            target, repoId, List.of(new GitMirror.Update(ref, value, current, derived)), options);
     RemoteRefUpdate update = result.get(ref);
     RemoteRefUpdate.Status status =
         update == null ? RemoteRefUpdate.Status.NOT_ATTEMPTED : update.getStatus();
@@ -304,6 +316,7 @@ public class GithostSync {
         String message =
             update == null || update.getMessage() == null ? "" : ": " + update.getMessage();
         return conflict(
+            derived,
             repoId,
             ref,
             java,
@@ -311,6 +324,20 @@ public class GithostSync {
             "the " + target.wire() + " githost refused the copy (" + status + message + ")");
       }
     }
+  }
+
+  /**
+   * A conflict, or for a release backing branch ({@link #DERIVED_PREFIX}) a wait: no ticket and no
+   * record, because its next fold rebuilds it and the next event or reconcile copies that.
+   */
+  private Outcome conflict(
+      boolean derived, String repoId, String ref, ObjectId java, ObjectId go, String reason) {
+    if (derived) {
+      LOG.infof(
+          "githost sync: %s %s waits, no ticket for a release branch: %s", repoId, ref, reason);
+      return Outcome.RETRY_LATER;
+    }
+    return conflict(repoId, ref, java, go, reason);
   }
 
   private Outcome conflict(String repoId, String ref, ObjectId java, ObjectId go, String reason) {

@@ -55,8 +55,16 @@ public class GitMirror {
     }
   }
 
-  /** One ref to set on a host: {@code newId} null deletes it. Never forced. */
-  public record Update(String ref, ObjectId newId, ObjectId expectedOld) {}
+  /**
+   * One ref to set on a host: {@code newId} null deletes it. Never forced, except with {@code force}
+   * — and then still with a lease: the host must hold {@code expectedOld}.
+   */
+  public record Update(String ref, ObjectId newId, ObjectId expectedOld, boolean force) {
+
+    public Update(String ref, ObjectId newId, ObjectId expectedOld) {
+      this(ref, newId, expectedOld, false);
+    }
+  }
 
   private final Path workDir;
 
@@ -170,9 +178,10 @@ public class GitMirror {
         ObjectId expected = update.expectedOld() == null ? ObjectId.zeroId() : update.expectedOld();
         commands.add(
             update.newId() == null
-                ? new RemoteRefUpdate(local, (String) null, update.ref(), false, null, expected)
+                ? new RemoteRefUpdate(
+                    local, (String) null, update.ref(), update.force(), null, expected)
                 : new RemoteRefUpdate(
-                    local, null, update.newId(), update.ref(), false, null, expected));
+                    local, null, update.newId(), update.ref(), update.force(), null, expected));
       }
       return withTransport(
           local,

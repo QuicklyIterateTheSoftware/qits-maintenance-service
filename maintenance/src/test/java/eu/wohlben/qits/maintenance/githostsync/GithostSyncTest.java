@@ -278,6 +278,67 @@ class GithostSyncTest {
     assertEquals(1, reported.size(), reported.toString());
   }
 
+  private static final String RELEASE = "refs/heads/release/qits-x-rr-1";
+
+  /** Owner ruling: a release backing branch is rebuilt by force on each fold, and copied so. */
+  @Test
+  void aRefoldedReleaseBranchIsCopiedByForce() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, RELEASE, "fold 1");
+    reconcile();
+    // qits-projects refolds: the backing branch starts again from main.
+    try (Repository repo = open(Side.JAVA)) {
+      setRef(repo, RELEASE, first);
+    }
+    RevCommit refold = commit(Side.JAVA, RELEASE, "fold 2");
+
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, RELEASE));
+
+    assertEquals(refold, ref(Side.GO, RELEASE));
+    assertEquals(List.of(), reported);
+  }
+
+  /** The force carries a lease, and a release branch that moved on both hosts waits: no ticket. */
+  @Test
+  void aReleaseBranchMovedOnBothHostsWaitsWithNoTicket() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, RELEASE, "fold 1");
+    reconcile();
+    try (Repository repo = open(Side.JAVA)) {
+      setRef(repo, RELEASE, first);
+    }
+    commit(Side.JAVA, RELEASE, "fold 2 on java");
+    RevCommit go = commit(Side.GO, RELEASE, "moved on go");
+
+    assertEquals(Outcome.RETRY_LATER, sync.syncRef(REPO, RELEASE));
+
+    assertEquals(go, ref(Side.GO, RELEASE));
+    assertEquals(List.of(), reported);
+  }
+
+  /** A release branch's conflict recorded before the ruling does not hold it back. */
+  @Test
+  void aReleaseBranchConflictRecordedEarlierHeals() throws Exception {
+    createHost(Side.JAVA);
+    createHost(Side.GO);
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
+    commit(Side.JAVA, RELEASE, "fold 1");
+    reconcile();
+    try (Repository repo = open(Side.JAVA)) {
+      setRef(repo, RELEASE, first);
+    }
+    RevCommit refold = commit(Side.JAVA, RELEASE, "fold 2");
+    state.conflicted(
+        REPO.toString(), RELEASE, refold.name(), ref(Side.GO, RELEASE).name(), "old", "qits-9");
+
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, RELEASE));
+    assertEquals(refold, ref(Side.GO, RELEASE));
+  }
+
   @Test
   void aTagWithTwoValuesIsAConflict() throws Exception {
     createHost(Side.JAVA);

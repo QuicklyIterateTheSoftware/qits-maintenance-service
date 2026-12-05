@@ -70,7 +70,11 @@ gets its repositories.
   and refuse a `qits:system` client there; the sync takes no exemption.
 - **Its transport follows no redirect** (`http.followRedirects=false` in each mirror), so the
   bearer never leaves the two configured hosts.
-- **Never forced.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
+- **`refs/heads/release/*` is copied by force** (owner ruling): qits-projects rebuilds each
+  backing branch by force on every fold. The push still carries a lease on the value the target
+  held, and such a branch never becomes a conflict ticket; if both hosts moved it, it waits for the
+  next fold.
+- **Never forced otherwise.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
   recorded in `mt_githost_sync_conflict`, and left alone until either value changes. A push the
   host refuses is a conflict too. A push to the default branch carries `-o qits.release`, which
   the default branch's protection accepts for a fast-forward only.
