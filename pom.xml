@@ -75,7 +75,6 @@
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1204.131933</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1202.61016</qits.system-golden-masters.version>
-        <qits.toggles-golden-masters.version>2026.1204.164512</qits.toggles-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
@@ -154,9 +153,6 @@
              BumpOrder walks (qits-3), released out of components/qits-bootstrap/qits-bootstrap-javalib.
              Plain Java over jackson-databind and snakeyaml, both aligned by the same quarkus-bom. -->
         <qits.bootstrap-graph.version>2026.1204.94440</qits.bootstrap-graph.version>
-        <!-- TEMPORARY (qits-3140, removed in qits-3158): JGit for the githost sync, at the version
-             qits-githost-service pins. Core only: the sync fetches and pushes over smart HTTP. -->
-        <jgit.version>7.3.0.202506031305-r</jgit.version>
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -209,11 +205,6 @@
 
     <dependencyManagement>
         <dependencies>
-            <dependency>
-                <groupId>org.eclipse.jgit</groupId>
-                <artifactId>org.eclipse.jgit</artifactId>
-                <version>${jgit.version}</version>
-            </dependency>
             <dependency>
                 <groupId>${quarkus.platform.group-id}</groupId>
                 <artifactId>${quarkus.platform.artifact-id}</artifactId>
@@ -284,12 +275,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-system-golden-masters</artifactId>
                 <version>${qits.system-golden-masters.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: recordings a test reads, never code. -->
-                <groupId>${project.groupId}</groupId>
-                <artifactId>qits-toggles-golden-masters</artifactId>
-                <version>${qits.toggles-golden-masters.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site. -->

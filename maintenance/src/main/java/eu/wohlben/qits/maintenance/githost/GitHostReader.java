@@ -2,7 +2,6 @@ package eu.wohlben.qits.maintenance.githost;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
-import eu.wohlben.qits.maintenance.peer.PeerCall;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -41,22 +40,6 @@ public class GitHostReader {
   public static final int MAX_FILE_BYTES = 8 * 1024 * 1024;
 
   @Inject PeerClient peers;
-
-  /** Null outside CDI (a hand-built reader in a test): then today's githost. */
-  @Inject GithostGoSwitch goSwitch;
-
-  /**
-   * A GET on the git host the {@code githost-go-api-reads} toggle picks (epic qits-3133; removed by
-   * qits-3168). Off, or the toggle unreadable: today's {@link PeerTarget#GITHOST}, unchanged.
-   */
-  private PeerAnswer read(String route) {
-    Optional<String> go =
-        goSwitch == null ? Optional.empty() : goSwitch.goBase(GithostGoSwitch.API_READS);
-    if (go.isPresent()) {
-      return peers.send(new PeerCall("GET", go.get() + route, null));
-    }
-    return peers.get(PeerTarget.GITHOST, route).answer();
-  }
 
   /**
    * The commit a revision resolves to, proved by reading the repository's root tree.
@@ -102,7 +85,7 @@ public class GitHostReader {
 
   private TreeLookup listing(
       String project, String repository, String revision, String path, String route) {
-    PeerAnswer answer = read(route);
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, route).answer();
     if (answer.ok()) {
       Optional<String> sha = answer.header(COMMIT_SHA_HEADER);
       if (sha.isEmpty() || sha.get().isBlank()) {
@@ -178,7 +161,7 @@ public class GitHostReader {
             + encode(commit)
             + "&in="
             + encode(in);
-    PeerAnswer answer = read(path);
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, path).answer();
     if (!answer.ok()) {
       return new Containment(
           null,
@@ -198,7 +181,7 @@ public class GitHostReader {
 
   /** One file, as text. */
   public FileLookup blob(String project, String repository, String revision, String path) {
-    PeerAnswer answer = read(blobPath(project, repository, revision, path));
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, blobPath(project, repository, revision, path)).answer();
     if (answer.ok()) {
       String content = answer.body();
       if (content == null) {
@@ -228,7 +211,7 @@ public class GitHostReader {
    * commit.
    */
   private FileLookup.Status rootStatus(String project, String repository, String revision) {
-    PeerAnswer answer = read(treePath(project, repository, revision, ""));
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, treePath(project, repository, revision, "")).answer();
     if (answer.ok()) {
       return FileLookup.Status.FOUND;
     }

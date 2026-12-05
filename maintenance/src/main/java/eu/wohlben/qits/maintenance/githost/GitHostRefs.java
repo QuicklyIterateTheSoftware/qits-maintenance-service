@@ -2,7 +2,6 @@ package eu.wohlben.qits.maintenance.githost;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
-import eu.wohlben.qits.maintenance.peer.PeerCall;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -11,7 +10,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 /**
  * qits-githost's ref API, id-addressed: list a repository's branches and delete one.
@@ -34,17 +32,6 @@ public class GitHostRefs {
   static final String REPOSITORIES = "/githost/api/repositories/";
 
   @Inject PeerClient peers;
-
-  /** Null outside CDI (a hand-built client in a test): then today's githost. */
-  @Inject GithostGoSwitch goSwitch;
-
-  /**
-   * The Go githost base when {@code slug} is on (epic qits-3133; removed by qits-3168). Empty: today's
-   * {@link PeerTarget#GITHOST}, unchanged.
-   */
-  private Optional<String> go(String slug) {
-    return goSwitch == null ? Optional.empty() : goSwitch.goBase(slug);
-  }
 
   /**
    * A repository's branches, or why not.
@@ -73,12 +60,7 @@ public class GitHostRefs {
 
   /** {@code GET /githost/api/repositories/{repoId}} — the describe answer's {@code branches}. */
   public Branches branches(String repoId) {
-    // A read: follows githost-go-api-reads.
-    Optional<String> go = go(GithostGoSwitch.API_READS);
-    PeerAnswer answer =
-        go.isPresent()
-            ? peers.send(new PeerCall("GET", go.get() + describePath(repoId), null))
-            : peers.get(PeerTarget.GITHOST, describePath(repoId)).answer();
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, describePath(repoId)).answer();
     if (!answer.ok()) {
       return new Branches(
           List.of(), "the git host could not list the branches of " + repoId + ": " + answer.failure());
@@ -101,13 +83,8 @@ public class GitHostRefs {
    * the deletion under.
    */
   public Deletion delete(String repoId, String project, String repoName, String branch) {
-    // A repository-changing call: follows githost-go-writes.
-    String path = deletePath(repoId, project, repoName, branch);
-    Optional<String> go = go(GithostGoSwitch.WRITES);
     PeerAnswer answer =
-        go.isPresent()
-            ? peers.send(new PeerCall("DELETE", go.get() + path, null))
-            : peers.delete(PeerTarget.GITHOST, path).answer();
+        peers.delete(PeerTarget.GITHOST, deletePath(repoId, project, repoName, branch)).answer();
     if (answer.ok()) {
       return new Deletion(Deleted.DELETED, null);
     }

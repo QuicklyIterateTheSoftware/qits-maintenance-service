@@ -1,7 +1,6 @@
 package eu.wohlben.qits.maintenance.contracts.eventstream;
 
 import eu.wohlben.qits.eventstream.contracts.EventstreamPact;
-import eu.wohlben.qits.maintenance.bus.GithostSyncListener;
 import eu.wohlben.qits.maintenance.bus.ReleaseFinalizedListener;
 import eu.wohlben.qits.maintenance.bus.ReleaseReleasedListener;
 import eu.wohlben.qits.maintenance.bus.ScmEventListener;
@@ -27,8 +26,7 @@ class EventstreamPactTest {
               new SoftwareReleaseListener(),
               new ScmEventListener(),
               new ReleaseFinalizedListener(),
-              new ReleaseReleasedListener(),
-              new GithostSyncListener())
+              new ReleaseReleasedListener())
           .publishes(false)
           .guard(Path.of("target/classes"));
 
