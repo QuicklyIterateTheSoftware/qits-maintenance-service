@@ -304,8 +304,10 @@ on. `automation/ReleaseRequestAutomation` is the interface (kind, label, applica
 pipeline, committable paths, target), every implementation is a CDI bean, and
 `automation/AutomationService` is the one engine: qits-projects posts every fold to `POST
 /release-requests/{id}/automations`, each kind is settled (applicability → carry-over → plan → a row
-or FRESH), runs go out at most one per (request, kind, branch) and `MAX_RUNNING` = 2 estate-wide, and
-one ending reads the target — an own branch is head-compared and joined, a source branch is the
+or FRESH), runs go out at most one per (request, kind, branch) and only while a CI lease is free
+(qits-3233: `bump/CiRoom`, the read the bump dispatcher uses — qits-system's free CI leases minus
+qits-ci's `queued`; a sweep reads it once and counts down per accepted run; unreadable starts nothing
+and WARNs; no cap, no knob), and one ending reads the target — an own branch is head-compared and joined, a source branch is the
 run's verdict. Rows are `mode = AUTOMATION` with `automation_kind`, `fold_sha`, `previous_fold_sha`,
 `automation_only` and `automation_extras`; `BumpMode.TARGETED`/`BASELINES` are read-only words for
 rows V18 has not reached. **Carry-over is the loop's terminator**: a fold whose changed paths all lie
@@ -466,7 +468,8 @@ is on its way, shipped, or was withdrawn by its own pre-run. A person's withdraw
 unreadable answer holds. Gates in order: `bump.enabled`, `bump.internal.auto`, the dependency-bump
 switch; nothing owed; `bump.dispatch.quiet-hours`; the CI room (qits-1769: qits-system's connected,
 unquarantined targets' free CI slots by its `SlotAllocator` rule, minus qits-ci's `queued` runs and
-our REQUESTED rows; a target's `maximums.ci` caps its share, qits-2094; either read unreadable is
+our REQUESTED rows, so a lease a waiting automation needs never goes to a bump; one `bump/CiRoom`
+read for both; a target's `maximums.ci` caps its share, qits-2094; either read unreadable is
 busy, no target able to host CI is NO_SLOTS); then `BumpOrder.nextUpTo`, bottom of the chain first
 and LONGEST OWED first (qits-2094: `mt_repository.owed_since`, V32, stamped by `tick()` only — blocked
 and refused repositories included, held ones not, a request already carries their debt — and cleared when the walk finds nothing pending or the

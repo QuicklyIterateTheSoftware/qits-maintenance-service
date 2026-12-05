@@ -108,6 +108,8 @@ class EstatePinsUpstreamReplanTest {
     queue.awaitIdle(Duration.ofSeconds(30));
     inventory.clear();
     peers.reset();
+    // Free CI leases for every run these tests send (qits-3233).
+    Fixture.scriptCiQueueEmpty(peers);
     repository(WRAPPER, PROJECT, "PROJECT");
     repository(MEMBER, PROJECT, "SERVICE");
     repository("other-qits", "other", "PROJECT");

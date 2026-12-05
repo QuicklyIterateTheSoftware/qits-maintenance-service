@@ -14,6 +14,7 @@ import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.bump.CiClient;
+import eu.wohlben.qits.maintenance.bump.SystemClient;
 import eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto;
 import eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto.AutomationDto;
 import eu.wohlben.qits.maintenance.entity.MtBump;
@@ -25,6 +26,7 @@ import eu.wohlben.qits.maintenance.model.BumpTrigger;
 import eu.wohlben.qits.maintenance.model.ScanScope;
 import eu.wohlben.qits.maintenance.model.ScanStatus;
 import eu.wohlben.qits.maintenance.peer.FakePeers;
+import eu.wohlben.qits.maintenance.peer.PeerTarget;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.scan.ScanService;
 import eu.wohlben.qits.maintenance.scan.ScanTrigger;
@@ -37,7 +39,9 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.BeforeEach;
@@ -283,19 +287,190 @@ class AutomationTriggerTest {
     assertEquals(1, waiting);
   }
 
-  /**
-   * <b>At most two automation runs estate-wide.</b> A third request waits REQUESTED, and goes the
-   * moment one of the two ends.
-   */
-  @Test
-  void aThirdRunWaitsForTheCapAndGoesWhenOneEnds() {
-    String second = "6e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
-    String third = "7e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
-    for (String request : List.of(second, third)) {
+  /** Requests whose screenshot pre-runs need a run each, beside {@link AutomationFixture#REQUEST}. */
+  private static final List<String> OTHERS =
+      List.of(
+          "6e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b",
+          "7e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b",
+          "8e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b",
+          "9e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b");
+
+  private void scriptOthers() {
+    for (String request : OTHERS) {
       AutomationFixture.scriptRequest(peers, request, "PENDING", FOLD_A);
       Fixture.scriptForeignBranchAt(
           peers, AutomationFixture.branch(request), AutomationFixture.BEFORE);
     }
+  }
+
+  /**
+   * qits-ci and qits-system as they behave: {@code free} CI leases now, and each run qits-ci accepts
+   * takes one, so the next read sees one fewer.
+   */
+  private AtomicInteger leases(int free) {
+    AtomicInteger room = new AtomicInteger(free);
+    Fixture.scriptCiRoom(peers, free);
+    peers.onCall(
+        PeerTarget.CI,
+        CiClient.TRIGGER_PATH,
+        () -> Fixture.scriptCiRoom(peers, Math.max(0, room.decrementAndGet())));
+    return room;
+  }
+
+  /**
+   * <b>Free CI leases decide, not a constant</b> (qits-3233): with four leases free, four requests'
+   * runs all start — more than the two the old cap allowed.
+   */
+  @Test
+  void everyFreeLeaseStartsARunMoreThanTwo() {
+    scriptOthers();
+    leases(4);
+
+    List<MtBump> rows = new java.util.ArrayList<>();
+    rows.add(row(screenshots(trigger(REQUEST, FOLD_A, null, null))));
+    for (String request : OTHERS.subList(0, 3)) {
+      rows.add(row(screenshots(trigger(request, FOLD_A, null, null))));
+    }
+
+    for (MtBump row : rows) {
+      assertEquals(BumpStatus.RUNNING.name(), store.bump(row.id).orElseThrow().status, row.message);
+    }
+    assertEquals(4, store.runningAutomationCount());
+    assertEquals(4, triggers());
+
+    MtBump fifth = row(screenshots(trigger(OTHERS.get(3), FOLD_A, null, null)));
+    assertEquals(BumpStatus.REQUESTED.name(), fifth.status, "the four leases are taken");
+    assertEquals(4, triggers());
+  }
+
+  /** <b>No free lease starts nothing</b>, and the row says why it waits. */
+  @Test
+  void noFreeLeaseStartsNone() {
+    Fixture.scriptCiRoom(peers, 0);
+
+    MtBump row = row(screenshots(trigger(REQUEST, FOLD_A, null, null)));
+
+    assertEquals(BumpStatus.REQUESTED.name(), row.status);
+    assertEquals(0, triggers());
+    assertEquals(
+        AutomationService.WAITS_FOR_A_SLOT
+            + "0 free of " + Fixture.POOL_SLOTS + ", 0 queued in qits-ci; 0 automation run(s) running",
+        row.message);
+
+    // Runs qits-ci holds QUEUED claim free leases first.
+    Fixture.scriptCiQueue(peers, 0, 1);
+    Fixture.scriptTargets(
+        peers,
+        Fixture.target(
+            "workstation", 1, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), true, false));
+    automations.dispatchWaiting();
+    queue.awaitIdle(Duration.ofSeconds(30));
+    assertEquals(BumpStatus.REQUESTED.name(), store.bump(row.id).orElseThrow().status);
+    assertEquals(0, triggers(), "the one free lease belongs to the queued run");
+
+    Fixture.scriptCiQueueEmpty(peers);
+    automations.dispatchWaiting();
+    queue.awaitIdle(Duration.ofSeconds(30));
+    assertEquals(BumpStatus.RUNNING.name(), store.bump(row.id).orElseThrow().status);
+  }
+
+  /**
+   * <b>A room that cannot be read starts nothing</b> — no constant to fall back to — and says so at
+   * WARN. The next sweep that can read it sends the row.
+   */
+  @Test
+  void anUnreadableRoomStartsNoneAndWarns() {
+    peers.answer(
+        PeerTarget.SYSTEM, SystemClient.TARGETS_PATH, FakePeers.Scripted.status(503, "down"));
+
+    List<String> warned = new CopyOnWriteArrayList<>();
+    Handler counter =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            if (record.getLevel().intValue() >= Level.WARNING.intValue()
+                && record.getMessage() != null
+                && record.getMessage().contains("CI room could not be read")) {
+              warned.add(record.getMessage());
+            }
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+    Logger log = Logger.getLogger(AutomationService.class.getName());
+    log.addHandler(counter);
+    MtBump row;
+    try {
+      row = row(screenshots(trigger(REQUEST, FOLD_A, null, null)));
+    } finally {
+      log.removeHandler(counter);
+    }
+
+    assertEquals(BumpStatus.REQUESTED.name(), row.status);
+    assertEquals(0, triggers());
+    assertTrue(
+        row.message.startsWith(AutomationService.WAITS_FOR_A_SLOT + "the CI room could not be read"),
+        row.message);
+    assertTrue(!warned.isEmpty(), "the failed read is a WARN");
+
+    Fixture.scriptCiQueueEmpty(peers);
+    automations.dispatchWaiting();
+    queue.awaitIdle(Duration.ofSeconds(30));
+    assertEquals(BumpStatus.RUNNING.name(), store.bump(row.id).orElseThrow().status);
+  }
+
+  /**
+   * <b>A sweep reads the room once and counts down</b>: three waiting rows and two free leases send
+   * two, even while the room it read still says two.
+   */
+  @Test
+  void aSweepSendsNoMoreThanTheLeasesItRead() {
+    scriptOthers();
+    Fixture.scriptCiRoom(peers, 0);
+    List<MtBump> rows = new java.util.ArrayList<>();
+    for (String request : OTHERS.subList(0, 3)) {
+      rows.add(row(screenshots(trigger(request, FOLD_A, null, null))));
+    }
+    assertEquals(0, triggers());
+
+    Fixture.scriptCiRoom(peers, 2);
+    automations.dispatchWaiting();
+    queue.awaitIdle(Duration.ofSeconds(30));
+
+    assertEquals(2, triggers());
+    assertEquals(2, store.runningAutomationCount());
+  }
+
+  /**
+   * <b>One run per (request, kind) still holds</b> with leases to spare: a newer fold of the same
+   * request waits for the running one.
+   */
+  @Test
+  void freeLeasesNeverStartASecondRunOfOneRequestAndKind() {
+    leases(4);
+    MtBump first = row(screenshots(trigger(REQUEST, FOLD_A, null, null)));
+    MtBump second =
+        row(screenshots(trigger(REQUEST, FOLD_B, FOLD_A, List.of("src/app/x.ts"))));
+
+    assertEquals(BumpStatus.RUNNING.name(), store.bump(first.id).orElseThrow().status);
+    assertEquals(BumpStatus.REQUESTED.name(), second.status);
+    assertEquals(1, triggers());
+  }
+
+  /**
+   * <b>A run waits for a free CI lease</b>, and goes the moment one of the running ones ends and
+   * frees its lease.
+   */
+  @Test
+  void aRunWaitsForAFreeLeaseAndGoesWhenOneEnds() {
+    scriptOthers();
+    String second = OTHERS.get(0);
+    String third = OTHERS.get(1);
+    leases(2);
 
     MtBump one = row(screenshots(trigger(REQUEST, FOLD_A, null, null)));
     MtBump two = row(screenshots(trigger(second, FOLD_A, null, null)));
@@ -303,34 +478,31 @@ class AutomationTriggerTest {
 
     assertEquals(BumpStatus.RUNNING.name(), one.status);
     assertEquals(BumpStatus.RUNNING.name(), two.status);
-    assertEquals(BumpStatus.REQUESTED.name(), three.status, "the cap is two");
-    assertEquals(AutomationService.MAX_RUNNING, store.runningAutomationCount());
+    assertEquals(BumpStatus.REQUESTED.name(), three.status, "both leases are taken");
 
     Fixture.scriptRun(peers, RUN, "SUCCESS");
+    Fixture.scriptCiRoom(peers, 1);
     bumps.poll(one.id);
     queue.awaitIdle(Duration.ofSeconds(30));
 
     assertEquals(
         BumpStatus.RUNNING.name(),
         store.bump(three.id).orElseThrow().status,
-        "an ending frees a slot and the waiting one goes");
+        "an ending frees a lease and the waiting one goes");
   }
 
   /**
-   * <b>A row behind the cap says why it waits</b> (qits-2226): which rows hold the two slots, by
-   * repository, kind and run, in the automations answer's {@code detail}. The sweep's later offers
-   * write nothing while the holders are the same, and once one ends and the row is sent, the
-   * sentence is gone.
+   * <b>A row waiting for a lease says why</b> (qits-2226): what the room read and which automation
+   * runs hold leases, by repository, kind and run, in the automations answer's {@code detail}. The
+   * sweep's later offers write nothing while that stays the same, and once one ends and the row is
+   * sent, the sentence is gone.
    */
   @Test
-  void aRowBehindTheCapNamesTheSlotHoldersOnceAndDropsThemWhenSent() {
-    String second = "6e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
-    String third = "7e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
-    for (String request : List.of(second, third)) {
-      AutomationFixture.scriptRequest(peers, request, "PENDING", FOLD_A);
-      Fixture.scriptForeignBranchAt(
-          peers, AutomationFixture.branch(request), AutomationFixture.BEFORE);
-    }
+  void aWaitingRowNamesTheRoomAndTheHoldersOnceAndDropsThemWhenSent() {
+    scriptOthers();
+    String second = OTHERS.get(0);
+    String third = OTHERS.get(1);
+    leases(2);
     MtBump one = row(screenshots(trigger(REQUEST, FOLD_A, null, null)));
     MtBump two = row(screenshots(trigger(second, FOLD_A, null, null)));
     assertEquals(BumpStatus.RUNNING.name(), two.status);
@@ -373,9 +545,12 @@ class AutomationTriggerTest {
 
     String held =
         Fixture.REPOSITORY + " " + ScreenshotBaselinesAutomation.KIND + " (run " + RUN + ")";
-    String waits = AutomationService.WAITS_FOR_A_SLOT + "2 of 2 held by " + held + ", " + held;
+    String waits =
+        AutomationService.WAITS_FOR_A_SLOT
+            + "0 free of " + Fixture.POOL_SLOTS + ", 0 queued in qits-ci; 2 automation run(s) running: "
+            + held + ", " + held;
     MtBump waiting = store.bump(three.id).orElseThrow();
-    assertEquals(BumpStatus.REQUESTED.name(), waiting.status, "the cap is two");
+    assertEquals(BumpStatus.REQUESTED.name(), waiting.status, "both leases are taken");
     assertEquals(waits, waiting.message);
     assertEquals(1, written.size(), "written once, not on every sweep: " + written);
     AutomationDto answered = screenshots(automations.automations(third, FOLD_A));
@@ -383,12 +558,13 @@ class AutomationTriggerTest {
     assertEquals(waits, answered.detail(), "the automations answer says why it waits");
 
     Fixture.scriptRun(peers, RUN, "SUCCESS");
+    Fixture.scriptCiRoom(peers, 1);
     bumps.poll(one.id);
     queue.awaitIdle(Duration.ofSeconds(30));
 
     MtBump sent = store.bump(three.id).orElseThrow();
     assertEquals(BumpStatus.RUNNING.name(), sent.status, sent.message);
-    assertNull(sent.message, "a row that was sent no longer waits for a slot");
+    assertNull(sent.message, "a row that was sent no longer waits for a lease");
   }
 
   private AutomationDto entityDiagram(ReleaseRequestAutomationsDto answer) {

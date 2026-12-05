@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.bump.CiClient;
@@ -143,6 +144,8 @@ class EstatePinsAutomationTest {
     queue.awaitIdle(Duration.ofSeconds(30));
     inventory.clear();
     peers.reset();
+    // Free CI leases for every run these tests send (qits-3233).
+    Fixture.scriptCiQueueEmpty(peers);
     repository(WRAPPER, PROJECT, "PROJECT");
     repository("member-a", PROJECT, "SERVICE");
     repository("member-b", PROJECT, "SERVICE");

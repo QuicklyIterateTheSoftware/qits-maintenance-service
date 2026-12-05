@@ -62,6 +62,8 @@ class AutomationDispatchRetryTest {
     queue.awaitIdle(Duration.ofSeconds(30));
     inventory.clear();
     peers.reset();
+    // Free CI leases for every run these tests send (qits-3233).
+    Fixture.scriptCiQueueEmpty(peers);
     Fixture.scriptScan(peers);
     Fixture.scriptBranchAbsent(peers);
     AutomationFixture.scriptFold(peers, FOLD_A, true);

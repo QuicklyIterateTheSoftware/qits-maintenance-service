@@ -385,6 +385,9 @@ public final class Fixture {
 
   /** qits-ci accepts the trigger and names one run. */
   public static void scriptCiAccepts(FakePeers peers, String runId) {
+    // An automation starts only while a CI lease is free (qits-3233); a test that means "qits-ci
+    // takes the run" means room for it too. A test about the room scripts its own after this.
+    scriptCiQueueEmpty(peers);
     peers.answer(
         PeerTarget.CI,
         "/ci/api/events/trigger",

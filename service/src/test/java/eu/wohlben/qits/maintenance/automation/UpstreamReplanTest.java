@@ -710,7 +710,8 @@ class UpstreamReplanTest {
               false,
               Instant.now()));
     }
-    assertEquals(AutomationService.MAX_RUNNING, store.runningAutomationCount(), "the slots are full");
+    // Both hold CI leases, and the room has none left (qits-3233).
+    Fixture.scriptCiRoom(peers, 0);
 
     // 2. The upstream is at 2026.821.3: its consumers are re-planned, and the row waits.
     upstream.replanConsumers(Ecosystem.MAVEN, EVENTSTREAM);
@@ -720,13 +721,14 @@ class UpstreamReplanTest {
     assertEquals(1, rows.size(), rows.toString());
     UUID id = rows.getFirst().id;
     assertEquals(BumpStatus.REQUESTED.name(), rows.getFirst().status, rows.getFirst().message);
-    assertTrue(peers.bodiesFor(CiClient.TRIGGER_PATH).isEmpty(), "waiting behind the cap");
+    assertTrue(peers.bodiesFor(CiClient.TRIGGER_PATH).isEmpty(), "waiting for a free CI lease");
 
     // 3. The request releases; then a slot frees and the waiting rows are dispatched.
     AutomationFixture.scriptRequest(peers, REQUEST, "RELEASED", FOLD_A);
     for (UUID running : busy) {
       store.bumpFinished(running, BumpStatus.NOTHING_TO_DO, "SUCCESS", "unchanged", Instant.now());
     }
+    Fixture.scriptCiQueueEmpty(peers);
     automations.dispatchWaiting();
     queue.awaitIdle(Duration.ofSeconds(30));
 

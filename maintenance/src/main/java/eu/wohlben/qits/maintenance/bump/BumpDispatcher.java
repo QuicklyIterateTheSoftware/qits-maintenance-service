@@ -73,7 +73,10 @@ import org.jboss.logging.Logger;
  * with {@code maximums.ci = 2} and both in use, read as 1 free of 7 while qits-system would grant it
  * nothing). Then {@code free = max(0, Σ free_t − ciQueued − requested)}: the runs qits-ci already
  * holds QUEUED claim that room first, and so does each of this service's own automation rows it has
- * not accepted yet (a {@code REQUESTED} row is in no listing either peer answers). A RUNNING run is
+ * not accepted yet (a {@code REQUESTED} row is in no listing either peer answers). Those rows are
+ * also what the automation dispatch starts by the same read ({@link CiRoom}, qits-3233), which
+ * subtracts only qits-ci's queue: so the automations come first, and a free lease is never counted
+ * by both. A RUNNING run is
  * not subtracted — its lease is in a target's {@code used} already. Either read unreadable is {@code
  * CI_UNREADABLE}; no eligible target able to host CI at all is {@code NO_SLOTS}; no room is {@code
  * CI_BUSY}. There is no setting left to tune.
@@ -165,10 +168,11 @@ public class BumpDispatcher {
 
   @Inject MaintenanceConfig config;
 
-  @Inject CiClient ci;
-
-  /** Where the CI room is read: qits-system grants the leases (qits-1769). */
-  @Inject SystemClient system;
+  /**
+   * Where the CI room is read: qits-system grants the leases (qits-1769). The automation dispatch
+   * reads the same (qits-3233).
+   */
+  @Inject CiRoom ciRoom;
 
   @Inject ReleaseRequestClient releases;
 
@@ -348,7 +352,9 @@ public class BumpDispatcher {
     List<MtBump> active = store.activeBumps();
     int inFlight = active.size();
     // A REQUESTED row is a build this service asked qits-ci for and qits-ci has not accepted yet, so
-    // it is in nobody's queue listing — it would be counted free twice.
+    // it is in nobody's queue listing — it would be counted free twice. It is also the queue of the
+    // automation dispatch, which starts its runs by the same room (qits-3233): subtracted here, a
+    // free lease an automation waits for is never also handed to a bump.
     int requested =
         (int)
             active.stream().filter(bump -> BumpStatus.REQUESTED.name().equals(bump.status)).count();
@@ -383,17 +389,10 @@ public class BumpDispatcher {
     }
 
     // The room is qits-system's to report (qits-1769); qits-ci's queue says what already waits for it.
-    CiClient.QueueState queue = ci.queue();
-    SystemClient.Targets targets = system.targets();
-    if (!queue.readable() || !targets.readable()) {
-      List<String> unread = new ArrayList<>();
-      if (!targets.readable()) {
-        unread.add(targets.error());
-      }
-      if (!queue.readable()) {
-        unread.add("qits-ci's queue could not be read (" + queue.error() + ")");
-      }
-      String why = String.join("; ", unread);
+    // CiRoom is the read the automation dispatch starts its runs by too (qits-3233).
+    CiRoom.Reading room = ciRoom.read();
+    if (!room.readable()) {
+      String why = room.error();
       LOG.debugf("The CI room could not be read (%s); nothing is dispatched.", why);
       return new Decision(
           "CI_UNREADABLE",
@@ -401,13 +400,14 @@ public class BumpDispatcher {
           inFlight,
           null,
           null,
-          queue.queued(),
+          room.ciQueued(),
           candidates.size(),
           held,
           List.of());
     }
-    int ciQueued = queue.queued();
-    int capacity = targets.ciCapacity();
+    int ciQueued = room.ciQueued();
+    int capacity = room.capacity();
+    SystemClient.Targets targets = room.targets();
     if (capacity == 0) {
       return new Decision(
           "NO_SLOTS",
@@ -424,8 +424,8 @@ public class BumpDispatcher {
           held,
           List.of());
     }
-    int poolFree = targets.freeCi();
-    int free = Math.max(0, poolFree - ciQueued - requested);
+    int poolFree = room.poolFree();
+    int free = room.free(requested);
     if (free == 0) {
       return new Decision(
           "CI_BUSY",

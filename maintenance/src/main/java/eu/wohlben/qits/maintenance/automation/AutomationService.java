@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.maintenance.bump.BumpPayload;
 import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.bump.CiClient;
+import eu.wohlben.qits.maintenance.bump.CiRoom;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogRanges;
@@ -121,10 +122,15 @@ import org.jboss.logging.Logger;
  * <p><b>At most one RUNNING run per (request, kind)</b> — per branch, which for a kind's own branch
  * is the same thing. A newer fold arriving while one runs waits REQUESTED, and only the newest
  * waiting fold is kept: the older become SUPERSEDED. Nothing is cancelled (qits-ci's cancel door is a
- * person's); a stale run is simply discarded when it ends, and its push, if any, re-folds. <b>At most
- * {@value #MAX_RUNNING} automation runs RUNNING estate-wide</b>, a code constant rather than a knob;
- * the rest wait and the ordinary bump sweep dispatches them. Both obey {@code
- * qits.maintenance.bump.enabled}.
+ * person's); a stale run is simply discarded when it ends, and its push, if any, re-folds. <b>A run
+ * starts only while a CI lease is free</b> (qits-3233): the room is read where the leases are
+ * granted, by {@link CiRoom} — the read the bump dispatcher uses (qits-1769) — as qits-system's free
+ * CI leases on the connected, unquarantined targets minus the runs qits-ci holds QUEUED. There is no
+ * cap and no knob. The rest wait REQUESTED and the ordinary bump sweep dispatches them; a sweep reads
+ * the room once and counts down each run qits-ci accepts. <b>A room that cannot be read starts
+ * nothing</b> and logs a WARN: there is no constant to fall back to. The bump dispatcher subtracts
+ * these waiting rows from the same room, so a free lease goes to an automation before a bump, and is
+ * never counted by both. Both obey {@code qits.maintenance.bump.enabled}.
  *
  * <h2>The ending</h2>
  *
@@ -184,13 +190,6 @@ public class AutomationService {
   /** The branch qits-projects folds a release request into, before the request id. */
   public static final String FOLD_BRANCH_PREFIX = "release/";
 
-  /**
-   * How many automation runs may be RUNNING at once across the estate. A code constant on purpose:
-   * qits-ci's slots are few and shared with every release request's QA, and this is the one number
-   * that keeps a burst of folds from taking all of them.
-   */
-  public static final int MAX_RUNNING = 2;
-
   /** The breaker trips on the commit after this many. */
   public static final int BREAKER_COMMITS = 3;
 
@@ -217,10 +216,10 @@ public class AutomationService {
   public static final String PLAN_UNREADABLE = "planning waits for the git host: ";
 
   /**
-   * How a row waiting behind {@link #MAX_RUNNING} starts its sentence (qits-2226); the rest names
-   * the rows holding the slots. Cleared when the row is sent.
+   * How a row waiting for a free CI lease starts its sentence (qits-2226, qits-3233); the rest says
+   * what the room read and names the automation runs that hold leases. Cleared when the row is sent.
    */
-  public static final String WAITS_FOR_A_SLOT = "waits for an automation slot: ";
+  public static final String WAITS_FOR_A_SLOT = "waits for a free CI lease: ";
 
   /** A release request id as qits-projects mints it. */
   private static final Pattern REQUEST_ID =
@@ -255,6 +254,21 @@ public class AutomationService {
   @Inject MaintenanceConfig config;
 
   @Inject CiClient ci;
+
+  /** How many CI leases are free: the read the bump dispatcher uses too (qits-3233). */
+  @Inject CiRoom ciRoom;
+
+  /**
+   * The room one {@link #dispatchWaiting} sweep reads once and counts down, per thread: null outside
+   * a sweep, and holding null until the sweep's first row asks.
+   */
+  private final ThreadLocal<SweepRoom> sweepRoom = new ThreadLocal<>();
+
+  /** A sweep's room: what was read, and how many leases are still free after the runs it sent. */
+  private static final class SweepRoom {
+    CiRoom.Reading reading;
+    int free;
+  }
 
   @Inject GitHostReader gitHost;
 
@@ -1003,7 +1017,7 @@ public class AutomationService {
     if (!honourPlan) {
       // THE RE-RUN DOOR STOPS HERE (qits-1687): one row, REQUESTED and unplanned, and its plan read
       // on the worker by its dispatch. Opened exclusively against a row with a CI run — a RUNNING
-      // one meets the 409 — but on a press a row never sent to qits-ci, waiting behind the cap or
+      // one meets the 409 — but on a press a row never sent to qits-ci, waiting for a CI lease or
       // not yet planned, is SUPERSEDED by this one rather than refusing it (qits-2226): a
       // regenerate must not be blocked by a row that holds nothing. A second quick press therefore
       // replaces the first press's row; each press still leaves exactly one live row. A superseded
@@ -1407,7 +1421,7 @@ public class AutomationService {
 
     // A RE-RUN IS PLANNED HERE, before anything else is asked (qits-1687): the door opened it with
     // no plan so as to answer inside qits-projects' budget, and a FRESH plan of a kind whose plan is
-    // its change list must end it rather than wait behind the cap. Every dispatch runs on the one
+    // its change list must end it rather than wait for a CI lease. Every dispatch runs on the one
     // worker, so the sweep and this row's own queued dispatch never plan it twice at once.
     if (kind != null && planPending(row)) {
       Optional<MtBump> planned = planned(row, kind);
@@ -1438,16 +1452,18 @@ public class AutomationService {
     if (store.runningAutomation(row.repository, row.automationKind, row.branch).isPresent()) {
       return;
     }
-    if (store.runningAutomationCount() >= MAX_RUNNING) {
-      // SAY WHY IT WAITS (qits-2226): a row behind the cap is otherwise REQUESTED with no run and
-      // no sentence, for as long as the slots stay held. Written only when the holders changed, as
-      // the HELD recut's sentence is, so the sweep's offer every poll-interval writes nothing.
-      String waits = waitsForASlot();
+    // A FREE CI LEASE, READ (qits-3233) — not a constant. Unreadable is no room.
+    CiRoom.Reading room = room();
+    if (freeLeases(room) <= 0) {
+      // SAY WHY IT WAITS (qits-2226): a row with no lease is otherwise REQUESTED with no run and
+      // no sentence, for as long as the room stays full. Written only when the sentence changed, as
+      // the HELD recut's sentence is, so the sweep's offer every poll-interval writes nothing new.
+      String waits = waitsForASlot(room);
       if (!waits.equals(row.message) && store.bumpWaits(row.id, waits)) {
         LOG.infof("The %s automation %s of %s %s", row.automationKind, row.id, row.repository,
             waits);
       } else {
-        LOG.debugf("The automation %s waits: %d already run", row.id, MAX_RUNNING);
+        LOG.debugf("The automation %s waits: no free CI lease", row.id);
       }
       return;
     }
@@ -1459,8 +1475,8 @@ public class AutomationService {
     }
     // THE REQUEST, ASKED AGAIN BEFORE THE RUN (qits-1578) — unless this dispatch is justOpened.
     // start()/trigger() just asked whether it was open, so asking again here would cost that same
-    // read twice for nothing; only a row left REQUESTED past that moment — behind the cap, behind a
-    // run of its branch — can go stale, and a request that released meanwhile has no fold branch any
+    // read twice for nothing; only a row left REQUESTED past that moment — waiting for a lease,
+    // behind a run of its branch — can go stale, and a request that released meanwhile has no fold branch any
     // more, so a run sent onto it fails on exactly that. Every later offer re-asks, and costs no CI
     // run for it. An answer that cannot be read sends the row as before.
     if (!justOpened) {
@@ -1806,18 +1822,61 @@ public class AutomationService {
   }
 
   /**
-   * The sentence of a row waiting behind {@link #MAX_RUNNING}: the rows that hold the slots, by
-   * repository, kind and run — "not yet sent" for one RUNNING with no run recorded.
+   * The CI room for this dispatch (qits-3233). Inside a {@link #dispatchWaiting} sweep it is read
+   * once, by the first row that gets this far; outside one it is read fresh. A read that fails logs
+   * a WARN — once per read, so once per sweep — and counts as no room.
    */
-  private String waitsForASlot() {
+  private CiRoom.Reading room() {
+    SweepRoom sweep = sweepRoom.get();
+    if (sweep != null && sweep.reading != null) {
+      return sweep.reading;
+    }
+    CiRoom.Reading reading = ciRoom.read();
+    if (!reading.readable()) {
+      LOG.warnf("The CI room could not be read (%s); no automation run is started until it can be",
+          reading.error());
+    }
+    if (sweep != null) {
+      sweep.reading = reading;
+      sweep.free = reading.free(0);
+    }
+    return reading;
+  }
+
+  /**
+   * The leases free for an automation run: qits-system's free CI leases minus qits-ci's queue, and
+   * within a sweep less the runs it already sent. Our own waiting rows are not subtracted: they are
+   * the very queue this hands the room to. The bump dispatcher subtracts them instead.
+   */
+  private int freeLeases(CiRoom.Reading room) {
+    SweepRoom sweep = sweepRoom.get();
+    return sweep != null && sweep.reading == room ? sweep.free : room.free(0);
+  }
+
+  /**
+   * The sentence of a row waiting for a free CI lease: what the room read, then the automation runs
+   * that hold leases, by repository, kind and run — "not yet sent" for one RUNNING with no run
+   * recorded.
+   */
+  private String waitsForASlot(CiRoom.Reading room) {
+    String why =
+        !room.readable()
+            ? "the CI room could not be read (" + room.error() + ")"
+            : room.capacity() == 0
+                ? "no connected, unquarantined target can host a CI run"
+                : room.poolFree() + " free of " + room.capacity() + ", " + room.ciQueued()
+                    + " queued in qits-ci";
     List<MtBump> holders = store.runningAutomations();
-    return WAITS_FOR_A_SLOT + holders.size() + " of " + MAX_RUNNING + " held by "
-        + String.join(
-            ", ",
-            holders.stream()
-                .map(held -> held.repository + " " + held.automationKind + " (run "
-                    + (held.ciRunId == null ? "not yet sent" : held.ciRunId) + ")")
-                .toList());
+    return WAITS_FOR_A_SLOT + why + "; " + holders.size() + " automation run(s) running"
+        + (holders.isEmpty()
+            ? ""
+            : ": "
+                + String.join(
+                    ", ",
+                    holders.stream()
+                        .map(held -> held.repository + " " + held.automationKind + " (run "
+                            + (held.ciRunId == null ? "not yet sent" : held.ciRunId) + ")")
+                        .toList()));
   }
 
   /**
@@ -1850,6 +1909,11 @@ public class AutomationService {
         LOG.infof(
             "qits-ci accepted the %s automation %s of %s as run(s) %s",
             row.automationKind, row.id, row.repository, result.runIds());
+        // The sweep's room no longer has this lease free; the next read sees it queued in qits-ci.
+        SweepRoom sweep = sweepRoom.get();
+        if (sweep != null && sweep.reading != null) {
+          sweep.free -= Math.max(1, result.runIds().size());
+        }
       }
       case RETRY ->
           // Still REQUESTED, same event id next time. The sweep sends it again.
@@ -1890,8 +1954,20 @@ public class AutomationService {
 
   /** Every waiting row, offered a dispatch — what an ending does, so the newest fold goes next. */
   public void dispatchWaiting() {
-    for (MtBump row : store.waitingAutomations()) {
-      dispatch(row);
+    // One room read for the whole sweep, counted down per accepted run (qits-3233). A nested sweep
+    // keeps the outer one's room.
+    boolean outer = sweepRoom.get() == null;
+    if (outer) {
+      sweepRoom.set(new SweepRoom());
+    }
+    try {
+      for (MtBump row : store.waitingAutomations()) {
+        dispatch(row);
+      }
+    } finally {
+      if (outer) {
+        sweepRoom.remove();
+      }
     }
   }
 
@@ -1946,9 +2022,9 @@ public class AutomationService {
     } else {
       finishSourceBranch(row, repository, ciRunStatus, now);
     }
-    // An ending frees a slot, and the newest waiting fold of this request may be behind it. A green
-    // own-branch run whose head could not be read did not end (qits-206) and frees nothing — it is
-    // still RUNNING, so it still holds its branch and its share of MAX_RUNNING — and the dispatch
+    // An ending frees a CI lease, and the newest waiting fold of this request may be behind it. A
+    // green own-branch run whose head could not be read did not end (qits-206) and frees nothing —
+    // it is still RUNNING, so it still holds its branch — and the dispatch
     // this asks for then declines exactly as it would have before the run went green.
     queue.submit("dispatch the waiting automations", this::dispatchWaiting);
   }
