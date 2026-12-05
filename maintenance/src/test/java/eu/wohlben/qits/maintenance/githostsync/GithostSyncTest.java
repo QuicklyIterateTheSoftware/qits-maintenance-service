@@ -95,21 +95,29 @@ class GithostSyncTest {
     assertTrue(pushes.stream().allMatch(p -> p.contains("qits.sync")), pushes.toString());
   }
 
-  /** The hosts reserve maintenance/* to the bump runs; the sync takes no exemption there. */
+  /** Bump branches are copied too, and a rewritten one by force (qits-3140). */
   @Test
-  void maintenanceBranchesAreNeverSynced() throws Exception {
+  void maintenanceBranchesAreCopiedAndARewrittenBumpByForce() throws Exception {
     createHost(Side.JAVA);
     createHost(Side.GO);
-    commit(Side.JAVA, MAIN, "first");
+    RevCommit first = commit(Side.JAVA, MAIN, "first");
     String bump = "refs/heads/maintenance/automations/dependency-bump/r-1";
+    String group = "refs/heads/maintenance/dependencies";
     commit(Side.JAVA, bump, "bump");
-
+    commit(Side.JAVA, group, "group");
     reconcile();
-    commit(Side.JAVA, bump, "bump again");
+    assertEquals(ref(Side.JAVA, bump), ref(Side.GO, bump));
+    assertEquals(ref(Side.JAVA, group), ref(Side.GO, group));
 
-    assertEquals(Outcome.SKIPPED, sync.syncRef(REPO, bump));
-    assertEquals(Map.of(Outcome.AGREED, 1, Outcome.SKIPPED, 1), reconcile());
-    assertNull(ref(Side.GO, bump));
+    // The bump run rebuilds its branch from main.
+    try (Repository repo = open(Side.JAVA)) {
+      setRef(repo, bump, first);
+    }
+    RevCommit rebuilt = commit(Side.JAVA, bump, "bump rebuilt");
+
+    assertEquals(Outcome.COPIED, sync.syncRef(REPO, bump));
+    assertEquals(rebuilt, ref(Side.GO, bump));
+    assertEquals(List.of(), reported);
   }
 
   /** qits-projects knows one githost only: the sync creates the repository the other lacks. */

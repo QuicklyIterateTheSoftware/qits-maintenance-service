@@ -66,12 +66,14 @@ gets its repositories.
 - **A first copy is one push**: when one host holds no ref of a repository, all the other's refs go
   in a single push, which the hosts' commit message check adopts unchecked as history written
   elsewhere. Ref by ref, history from before qits-706 would be refused.
-- **`refs/heads/maintenance/*` is never synced.** The hosts reserve it to this service's bump runs
-  and refuse a `qits:system` client there; the sync takes no exemption.
+- **Every branch and tag is synced**, `refs/heads/maintenance/*` included: bump runs and folds read
+  those branches on whichever host serves reads. The hosts let a `-o qits.sync` push past their
+  maintenance-prefix rule.
 - **Its transport follows no redirect** (`http.followRedirects=false` in each mirror), so the
   bearer never leaves the two configured hosts.
-- **`refs/heads/release/*` is copied by force** (owner ruling): qits-projects rebuilds each
-  backing branch by force on every fold. The push still carries a lease on the value the target
+- **`refs/heads/release/*` and `refs/heads/maintenance/automations/*` are copied by force** (owner
+  ruling): qits-projects rebuilds each backing branch on every fold, and a bump run rewrites its own
+  branch. The push still carries a lease on the value the target
   held, and such a branch never becomes a conflict ticket; if both hosts moved it, it waits for the
   next fold.
 - **Never forced otherwise.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,

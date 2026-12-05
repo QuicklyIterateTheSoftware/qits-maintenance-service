@@ -51,10 +51,9 @@ import org.jboss.logging.Logger;
  * history written elsewhere. Ref by ref, every push after the first would meet that check, and
  * history from before it (qits-706) would be refused.
  *
- * <p><b>{@code refs/heads/maintenance/*} is never synced</b> ({@link Outcome#SKIPPED}). The hosts
- * refuse every pusher there but qits-maintenance's own bump runs, a {@code qits:system} client
- * included, and the sync takes no exemption. The branches are short-lived: a bump run makes them
- * again on whichever host is current.
+ * <p><b>Every branch and tag is synced</b>, {@code refs/heads/maintenance/*} included: bump runs
+ * and qits-projects' folds read those branches on whichever host serves reads. A push with {@code
+ * -o qits.sync} passes the hosts' maintenance-prefix rule.
  */
 public class GithostSync {
 
@@ -70,11 +69,13 @@ public class GithostSync {
   static final String SYNC_OPTION = "qits.sync";
 
   /**
-   * The release requests' backing branches. qits-projects rebuilds each on every fold, by force, from
-   * its sources, so the sync copies them by force too (owner ruling, qits-3140): with a lease on the
-   * value the target held, and never as a conflict ticket. Every other ref is never forced.
+   * The branches that are rebuilt by force, so the sync copies them by force too (owner ruling,
+   * qits-3140): with a lease on the value the target held, and never as a conflict ticket. The
+   * release requests' backing branches (qits-projects rebuilds each on every fold) and the bump
+   * branches (an automation run rewrites its own). Every other ref is never forced.
    */
-  static final String DERIVED_PREFIX = Constants.R_HEADS + "release/";
+  static final List<String> DERIVED_PREFIXES =
+      List.of(Constants.R_HEADS + "release/", Constants.R_HEADS + "maintenance/automations/");
 
   /** What one ref (or repository) came to. */
   public enum Outcome {
@@ -82,12 +83,8 @@ public class GithostSync {
     COPIED,
     CONFLICT,
     KNOWN_CONFLICT,
-    RETRY_LATER,
-    SKIPPED
+    RETRY_LATER
   }
-
-  /** The prefix the hosts reserve to qits-maintenance's bump runs; see the class comment. */
-  static final String MAINTENANCE_PREFIX = Constants.R_HEADS + "maintenance/";
 
   private final GitMirror git;
 
@@ -106,9 +103,6 @@ public class GithostSync {
 
   /** One ref, after an event. */
   public Outcome syncRef(String repoId, String ref) throws IOException {
-    if (ref.startsWith(MAINTENANCE_PREFIX)) {
-      return Outcome.SKIPPED;
-    }
     Optional<Pair> refs = bothHosts(repoId);
     if (refs.isEmpty()) {
       return Outcome.AGREED;
@@ -136,9 +130,7 @@ public class GithostSync {
     Set<String> names = new TreeSet<>(refs.get().java().refs().keySet());
     names.addAll(refs.get().go().refs().keySet());
     for (String ref : names) {
-      Outcome outcome =
-          ref.startsWith(MAINTENANCE_PREFIX) ? Outcome.SKIPPED : syncOne(repoId, ref, refs.get());
-      counts.merge(outcome, 1, Integer::sum);
+      counts.merge(syncOne(repoId, ref, refs.get()), 1, Integer::sum);
     }
     return counts;
   }
@@ -206,9 +198,7 @@ public class GithostSync {
   }
 
   private static Map<String, ObjectId> syncable(GitMirror.Refs refs) {
-    Map<String, ObjectId> out = new TreeMap<>(refs.refs());
-    out.keySet().removeIf(ref -> ref.startsWith(MAINTENANCE_PREFIX));
-    return out;
+    return new TreeMap<>(refs.refs());
   }
 
   /** Every ref of the other host to an empty one, in one push. */
@@ -244,7 +234,7 @@ public class GithostSync {
       state.agreed(repoId, ref, name(java));
       return Outcome.AGREED;
     }
-    boolean derived = ref.startsWith(DERIVED_PREFIX);
+    boolean derived = DERIVED_PREFIXES.stream().anyMatch(ref::startsWith);
     Optional<SyncState.Conflict> known =
         derived ? Optional.empty() : state.conflict(repoId, ref);
     if (known.isPresent()
@@ -327,7 +317,7 @@ public class GithostSync {
   }
 
   /**
-   * A conflict, or for a release backing branch ({@link #DERIVED_PREFIX}) a wait: no ticket and no
+   * A conflict, or for a branch rebuilt by force ({@link #DERIVED_PREFIXES}) a wait: no ticket and no
    * record, because its next fold rebuilds it and the next event or reconcile copies that.
    */
   private Outcome conflict(
