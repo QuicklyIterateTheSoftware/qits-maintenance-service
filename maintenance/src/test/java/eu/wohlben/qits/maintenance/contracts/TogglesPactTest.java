@@ -24,8 +24,9 @@ import org.junit.jupiter.api.TestFactory;
  * toggle read takes no retry window), so {@code CallCoverageTest} does not scan it. This test holds
  * the row for every slug the switch declares instead.
  *
- * <p>Rows bind the request and the status only: the answer is a bare JSON boolean, which
- * qits-pact-consumer cannot express as a matcher yet. The recorded answer is false either way.
+ * <p>Rows bind the request and the whole body ({@code .consumes("$")}, qits-3173): the answer is a
+ * bare JSON boolean, bound by a {@code type} matcher at {@code $} with the recorded JSON {@code
+ * Content-Type}. The recorded answer is false either way.
  */
 class TogglesPactTest {
 
@@ -52,7 +53,8 @@ class TogglesPactTest {
 
   private static GoldenInteraction row(Trigger trigger, String slug) {
     return GoldenInteraction.of(trigger, "toggle " + slug + " is declared", "getToggleBoolean")
-        .header("Authorization", "{authorization}");
+        .header("Authorization", "{authorization}")
+        .consumes("$");
   }
 
   @TestFactory
