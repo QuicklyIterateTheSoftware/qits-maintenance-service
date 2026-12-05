@@ -178,6 +178,16 @@ class EntityExposureApplicabilityTest {
     assertEquals(List.of("docs/entities.json"), automation.committablePaths());
   }
 
+  /** A Go service's map comes from its migrations, sqlc config and code (qits-3182). */
+  @Test
+  void aGoServicesSchemaAndCodeAreInputs() {
+    for (String path :
+        List.of("migrations/V0002__more.sql", "sqlc.yaml", "main.go", "internal/store/models.go")) {
+      assertTrue(Pathspecs.matchesAny(automation.inputPaths(), path), path);
+    }
+    assertFalse(Pathspecs.matchesAny(automation.inputPaths(), "README.md"));
+  }
+
   /** Its output is never its input: the re-fold of its own commit carries over. */
   @Test
   void theMapIsNoInputAndTheKindRunsBeforeQa() {
