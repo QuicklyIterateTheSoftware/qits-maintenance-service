@@ -2440,16 +2440,19 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           } else if (opening.trigger() == BumpTrigger.FOLD
               && opening.requestId() != null
               && opening.foldSha() != null) {
+            // A SUPERSEDED row is not this fold's answer (qits-3237): a request back on a fold it
+            // left has only those there, and the trigger that decides the kind again must open one.
             MtBump existing =
                 MtBump.find(
                         "mode = ?1 and releaseRequestId = ?2 and automationKind = ?3 and foldSha = ?4"
-                            + " and branch = ?5 and trigger = ?6",
+                            + " and branch = ?5 and trigger = ?6 and status <> ?7",
                         BumpMode.AUTOMATION.name(),
                         opening.requestId(),
                         opening.kind(),
                         opening.foldSha(),
                         opening.branch(),
-                        opening.trigger().name())
+                        opening.trigger().name(),
+                        BumpStatus.SUPERSEDED.name())
                     .firstResult();
             if (existing != null) {
               return existing.id;

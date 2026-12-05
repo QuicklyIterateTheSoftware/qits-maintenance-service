@@ -287,6 +287,75 @@ class AutomationTriggerTest {
     assertEquals(1, waiting);
   }
 
+  /**
+   * <b>A fold the request returns to is decided again</b> (qits-3237): B waited, C superseded it,
+   * and a source moved out of the request refolded it back onto B. The trigger of B no longer
+   * answers from B's superseded row — it opens a new one, which supersedes C's.
+   */
+  @Test
+  void aFoldTheRequestIsBackOnOpensANewRow() {
+    AutomationDto second = leaveFoldBForC();
+    AutomationFixture.scriptRequest(peers, REQUEST, "PENDING", FOLD_B);
+
+    AutomationDto back = screenshots(trigger(REQUEST, FOLD_B, FOLD_C, List.of("src/app/x.ts")));
+
+    assertEquals(AutomationState.REQUESTED.name(), back.state(), back.detail());
+    assertTrue(!second.bumpId().equals(back.bumpId()), "a new row, not the superseded one");
+    assertEquals(BumpStatus.REQUESTED.name(), row(back).status, row(back).message);
+    assertEquals(BumpStatus.SUPERSEDED.name(), row(second).status);
+    MtBump atC = screenshotRows(FOLD_C).getFirst();
+    assertEquals(BumpStatus.SUPERSEDED.name(), atC.status);
+    assertTrue(atC.message.contains("moved on to fold " + FOLD_B.substring(0, 12)), atC.message);
+    assertEquals(
+        AutomationState.REQUESTED.name(),
+        screenshots(automations.automations(REQUEST, FOLD_B)).state(),
+        "and the read door answers the new row");
+  }
+
+  /** A late post about a fold the request has left keeps answering from its superseded row. */
+  @Test
+  void aLatePostAboutALeftFoldOpensNothing() {
+    AutomationDto second = leaveFoldBForC();
+    AutomationFixture.scriptRequest(peers, REQUEST, "PENDING", FOLD_C);
+
+    AutomationDto late = screenshots(trigger(REQUEST, FOLD_B, FOLD_A, List.of("src/app/x.ts")));
+
+    assertEquals(AutomationState.SUPERSEDED.name(), late.state(), late.detail());
+    assertEquals(second.bumpId(), late.bumpId());
+    assertEquals(1, screenshotRows(FOLD_B).size(), "nothing opened at B");
+    assertEquals(BumpStatus.REQUESTED.name(), screenshotRows(FOLD_C).getFirst().status);
+  }
+
+  /**
+   * The read door of a fold the request is back on answers UNKNOWN for a kind with only superseded
+   * rows there (qits-3237), which is what makes qits-projects' sweep post the fold again; about a
+   * fold the request has left it still answers SUPERSEDED.
+   */
+  @Test
+  void theReadDoorOfAFoldTheRequestIsBackOnIsUnknown() {
+    leaveFoldBForC();
+
+    assertEquals(
+        AutomationState.SUPERSEDED.name(),
+        screenshots(automations.automations(REQUEST, FOLD_B)).state());
+
+    AutomationFixture.scriptRequest(peers, REQUEST, "PENDING", FOLD_B);
+    AutomationDto read = screenshots(automations.automations(REQUEST, FOLD_B));
+    assertEquals(AutomationState.UNKNOWN.name(), read.state(), read.detail());
+    assertEquals(1, screenshotRows(FOLD_B).size(), "a read opens nothing");
+  }
+
+  /** A runs, B waits, C supersedes B: answers B's entry. */
+  private AutomationDto leaveFoldBForC() {
+    AutomationDto first = screenshots(trigger(REQUEST, FOLD_A, null, null));
+    assertEquals(BumpStatus.RUNNING.name(), row(first).status);
+    List<String> changed = List.of("src/app/x.ts");
+    AutomationDto second = screenshots(trigger(REQUEST, FOLD_B, FOLD_A, changed));
+    screenshots(trigger(REQUEST, FOLD_C, FOLD_B, changed));
+    assertEquals(BumpStatus.SUPERSEDED.name(), row(second).status, row(second).message);
+    return second;
+  }
+
   /** Requests whose screenshot pre-runs need a run each, beside {@link AutomationFixture#REQUEST}. */
   private static final List<String> OTHERS =
       List.of(

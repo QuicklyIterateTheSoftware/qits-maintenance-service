@@ -288,6 +288,17 @@ it with `qits maintenance automations --request <rr> --fold <old fold>`. A row t
 `MaintenanceStore.supersedeWaitingRows` supersedes, a waiting row overtaken by a fold row of its
 kind, is not a door re-run and keeps its own sentence.
 
+**A FOLD THE REQUEST IS BACK ON IS DECIDED AGAIN (qits-3237).** A request can return to a fold it
+left: a source moved out refolds it onto an earlier fold, such as the commit of the one source left.
+That fold's waiting rows were superseded by the fold that followed, and answering from them told
+qits-projects SUPERSEDED for ever (qits-githost-goservice-rr-6, stalled an hour). Now, when every row
+of a kind at the fold is SUPERSEDED and qits-projects says the request stands on exactly that fold,
+`trigger` decides the kind again, and the FOLD dedupe in `openAutomation` skips SUPERSEDED rows. The
+read door answers such a kind UNKNOWN, so qits-projects' sweep posts the fold again. A late post
+about a fold the request has left, or an unreadable request, still gets the rows' answer.
+`withoutSupersededHistory` keeps a SUPERSEDED row that ended before the kind's newest live row was
+opened out of the fold's state. `AutomationTriggerTest` pins all three.
+
 **SINCE qits-1258 ESTATE PINS ARE AN OWN-BRANCH KIND, PLANNED AT THE FOLD.** It used to be the one
 SOURCE_BRANCHES kind: per source branch (never main) it read the root, `.gitmodules` and one listing
 per component directory, and wrote one `bump(targeted)` commit onto each lagging branch. A

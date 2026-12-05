@@ -471,9 +471,31 @@ public class AutomationService {
 
     // A kind this fold already has rows for is answered from them — and it applied, or it would
     // have none, so its paths join the union without asking the git host again.
+    //
+    // A KIND WHOSE ROWS HERE WERE ALL SUPERSEDED IS NOT ANSWERED BY THEM when the request is back on
+    // this fold (qits-3237): a fold the request held, left and returned to — a source moved out of
+    // it refolds it onto an earlier fold — has only the rows a later fold superseded, so answering
+    // from them told qits-projects SUPERSEDED for ever and nothing opened a row. Such a kind is
+    // decided again here. Only on the request's own word that it stands on this fold: a late post
+    // about a fold it has left keeps the rows' answer, and so does an unreadable request.
     Set<String> stored = new LinkedHashSet<>();
+    Set<String> resettled = new LinkedHashSet<>();
+    Set<String> supersededOnly = supersededOnly(requestId, foldSha);
     for (MtBump existing : store.automations(requestId, foldSha)) {
-      stored.add(existing.automationKind);
+      if (!supersededOnly.contains(existing.automationKind)) {
+        stored.add(existing.automationKind);
+      }
+    }
+    if (!supersededOnly.isEmpty()) {
+      if (backOn(row, requestId, foldSha)) {
+        resettled.addAll(supersededOnly);
+        LOG.infof(
+            "Release request %s is back on fold %s, where %s held only superseded rows; deciding"
+                + " them again",
+            requestId, abbreviate(foldSha), String.join(", ", supersededOnly));
+      } else {
+        stored.addAll(supersededOnly);
+      }
     }
     List<ReleaseRequestAutomation> kinds = kinds();
     Map<String, Applicability> decided = new LinkedHashMap<>();
@@ -554,7 +576,7 @@ public class AutomationService {
     reofferHeldReruns(requestId, active, foldSha, hold);
     return answer(
         requestId, foldSha, unknown, waiting, notApplicable,
-        deferred == null ? Map.of() : deferred, Map.of(), accepts);
+        deferred == null ? Map.of() : deferred, Map.of(), accepts, resettled);
   }
 
   /**
@@ -591,7 +613,8 @@ public class AutomationService {
     for (ReleaseRequestAutomation kind : kinds()) {
       unknown.put(kind.kind(), detail);
     }
-    return answer(requestId, foldSha, unknown, Map.of(), Map.of(), Map.of(), Map.of(), Set.of());
+    return answer(
+        requestId, foldSha, unknown, Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), Set.of());
   }
 
   /**
@@ -896,7 +919,30 @@ public class AutomationService {
       deferred.putIfAbsent(row.automationKind, row.detail);
       deferredAt.putIfAbsent(row.automationKind, row.createdAt);
     }
-    return answer(requestId, fold, Map.of(), Map.of(), Map.of(), deferred, deferredAt, Set.of());
+    // A FOLD THE REQUEST IS BACK ON (qits-3237), where a kind holds only superseded rows, is read
+    // UNKNOWN for that kind rather than SUPERSEDED: qits-projects' sweep re-reads a PENDING note
+    // with this door and posts the fold again on an UNKNOWN, and that post decides the kind anew.
+    Map<String, String> unknown = new LinkedHashMap<>();
+    Set<String> supersededOnly = supersededOnly(requestId, fold);
+    if (!supersededOnly.isEmpty()) {
+      Optional<MtRepository> repository =
+          store.automations(requestId, fold).stream()
+              .map(row -> row.repository)
+              .filter(name -> name != null && !name.isBlank())
+              .findFirst()
+              .flatMap(store::repository);
+      if (repository.isPresent() && backOn(repository.get(), requestId, fold)) {
+        for (String kind : supersededOnly) {
+          unknown.put(
+              kind,
+              "superseded at fold " + abbreviate(fold) + ", which the release request is back on;"
+                  + " the next trigger of this fold decides it again");
+        }
+      }
+    }
+    return answer(
+        requestId, fold, unknown, Map.of(), Map.of(), deferred, deferredAt, Set.of(),
+        unknown.keySet());
   }
 
   // --- the re-run door --------------------------------------------------------------------------
@@ -2488,10 +2534,19 @@ public class AutomationService {
       Map<String, String> notApplicable,
       Map<String, String> deferred,
       Map<String, Instant> deferredAt,
-      Set<AutomationState> accepts) {
+      Set<AutomationState> accepts,
+      Set<String> resettled) {
     Map<String, List<MtBump>> byKind = new TreeMap<>();
     for (MtBump row : store.automations(requestId, foldSha)) {
       byKind.computeIfAbsent(row.automationKind, ignored -> new ArrayList<>()).add(row);
+    }
+    // A kind decided again on a fold the request is back on (qits-3237) is not answered by the
+    // superseded rows it had there: what this ask decided — a new row, or a sentence — is its word.
+    for (String kind : resettled) {
+      List<MtBump> rows = byKind.get(kind);
+      if (rows != null && rows.stream().allMatch(AutomationService::superseded)) {
+        byKind.remove(kind);
+      }
     }
     boolean listInapplicable = accepts.contains(AutomationState.NOT_APPLICABLE);
     Set<String> listed = new java.util.TreeSet<>(byKind.keySet());
@@ -2552,7 +2607,7 @@ public class AutomationService {
    * most telling state — FRESH only when every branch is fresh, FAILED when any is red.
    */
   private static AutomationDto aggregate(String kind, String label, List<MtBump> rows) {
-    List<MtBump> current = newestPerBranch(rows);
+    List<MtBump> current = newestPerBranch(withoutSupersededHistory(rows));
     AutomationState state = stateOf(current);
     MtBump deciding =
         current.stream()
@@ -2633,7 +2688,69 @@ public class AutomationService {
         store.automations(requestId, foldSha).stream()
             .filter(row -> kind.equals(row.automationKind))
             .toList();
-    return rows.isEmpty() ? null : stateOf(newestPerBranch(rows));
+    return rows.isEmpty() ? null : stateOf(newestPerBranch(withoutSupersededHistory(rows)));
+  }
+
+  /**
+   * <b>The rows a kind's fold is read from, without the superseded history before its newest live
+   * row</b> (qits-3237): a SUPERSEDED row that had already ended when a row that is not superseded
+   * was opened at the same fold says nothing about that fold any more. That is the row a fold the
+   * request returned to was left holding, beside the row its return opened, and the never-sent row
+   * the re-run door replaced, beside the re-run. A row superseded after the live one was opened —
+   * one branch of a plan of two, ended by a fold that moved on — still counts: the fold never got
+   * that branch's outcome.
+   */
+  static List<MtBump> withoutSupersededHistory(List<MtBump> rows) {
+    Instant newestLive =
+        rows.stream()
+            .filter(row -> !superseded(row))
+            .map(row -> row.startedAt)
+            .filter(java.util.Objects::nonNull)
+            .max(Comparator.naturalOrder())
+            .orElse(null);
+    if (newestLive == null) {
+      return rows;
+    }
+    List<MtBump> kept =
+        rows.stream()
+            .filter(
+                row ->
+                    !superseded(row) || row.finishedAt == null || row.finishedAt.isAfter(newestLive))
+            .toList();
+    return kept.isEmpty() ? rows : kept;
+  }
+
+  private static boolean superseded(MtBump row) {
+    return BumpStatus.SUPERSEDED.name().equals(row.status);
+  }
+
+  /** The kinds whose every row at this fold of this request is SUPERSEDED (qits-3237). */
+  private Set<String> supersededOnly(String requestId, String foldSha) {
+    Map<String, Boolean> onlySuperseded = new LinkedHashMap<>();
+    for (MtBump row : store.automations(requestId, foldSha)) {
+      onlySuperseded.merge(row.automationKind, superseded(row), Boolean::logicalAnd);
+    }
+    Set<String> kinds = new LinkedHashSet<>();
+    onlySuperseded.forEach(
+        (kind, only) -> {
+          if (only) {
+            kinds.add(kind);
+          }
+        });
+    return kinds;
+  }
+
+  /**
+   * Whether qits-projects says the request is open and stands on exactly this fold (qits-3237) —
+   * what lets a fold's superseded rows be decided again. False when it cannot be asked: the rows'
+   * answer stands then, and the next ask tries again.
+   */
+  private boolean backOn(MtRepository repository, String requestId, String foldSha) {
+    if (repository.catalogId == null || repository.catalogId.isBlank()) {
+      return false;
+    }
+    ReleaseRequestClient.ReleaseState state = releases.state(repository.catalogId, requestId);
+    return state.readable() && state.open() && foldSha.equals(state.mergedSha());
   }
 
   // --- rows -----------------------------------------------------------------------------------
