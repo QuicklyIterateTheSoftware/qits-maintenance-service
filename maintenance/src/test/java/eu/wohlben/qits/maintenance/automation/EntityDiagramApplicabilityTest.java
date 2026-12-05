@@ -270,4 +270,16 @@ class EntityDiagramApplicabilityTest {
         </project>
         """;
   }
+
+  /** A Go service's diagram comes from its migrations, sqlc config and code (qits-3182). */
+  @Test
+  void aGoServicesSchemaAndCodeAreInputsAndTheDiagramIsNot() {
+    for (String path :
+        List.of("migrations/V0002__more.sql", "sqlc.yaml", "main.go", "internal/store/models.go")) {
+      assertTrue(Pathspecs.matchesAny(automation.inputPaths(), path), path);
+    }
+    assertTrue(Pathspecs.matchesAny(automation.inputPaths(), "service/pom.xml"));
+    assertFalse(Pathspecs.matchesAny(automation.inputPaths(), "docs/database/githost.md"));
+    assertFalse(Pathspecs.matchesAny(automation.inputPaths(), "README.md"));
+  }
 }

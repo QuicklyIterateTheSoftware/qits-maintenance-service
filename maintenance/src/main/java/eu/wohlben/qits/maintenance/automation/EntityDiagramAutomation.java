@@ -66,7 +66,14 @@ public class EntityDiagramAutomation implements ReleaseRequestAutomation {
 
   private static final List<String> PATHS = List.of(":(glob)docs/database/**");
 
-  private static final List<String> INPUTS = List.of(":(glob)**/*.java", ":(glob)**/pom.xml");
+  /** The Java sources and poms, and a Go service's migrations, sqlc config and code (qits-3182). */
+  private static final List<String> INPUTS =
+      List.of(
+          ":(glob)**/*.java",
+          ":(glob)**/pom.xml",
+          ":(glob)**/*.sql",
+          ":(glob)**/sqlc.yaml",
+          ":(glob)**/*.go");
 
   @Override
   public String kind() {
@@ -132,7 +139,9 @@ public class EntityDiagramAutomation implements ReleaseRequestAutomation {
   /**
    * What the generator reads: the sources it compiles and the poms that decide what it compiles
    * against (qits-1133). A fold that changed neither — a screenshot join, a lockfile, a README —
-   * carries the previous fold's FRESH or COMMITTED outcome with no run.
+   * carries the previous fold's FRESH or COMMITTED outcome with no run. A Go service's diagram is
+   * written by its own TestEntityDiagram from its migrations and sqlc models (qits-3182), so those
+   * and its Go code are inputs too.
    */
   @Override
   public List<String> inputPaths() {

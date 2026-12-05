@@ -71,7 +71,13 @@ public class EntityExposureAutomation implements ReleaseRequestAutomation {
   private static final List<String> PATHS = List.of(CONVENTION);
 
   private static final List<String> INPUTS =
-      List.of(":(glob)**/*.java", ":(glob)**/pom.xml", QaChecks.RELEASE_YML);
+      List.of(
+          ":(glob)**/*.java",
+          ":(glob)**/pom.xml",
+          ":(glob)**/*.sql",
+          ":(glob)**/sqlc.yaml",
+          ":(glob)**/*.go",
+          QaChecks.RELEASE_YML);
 
   /** qits-ci's postlude charset for a commit path, minus its wildcards: a plain file path. */
   private static final String PLAIN_PATH = "[0-9A-Za-z._/-]+";
@@ -155,7 +161,8 @@ public class EntityExposureAutomation implements ReleaseRequestAutomation {
 
   /**
    * What the run reads: the sources it compiles, the poms that decide what it compiles against, and
-   * the {@code release.yml} applicability and the committed path are read from. Never the map.
+   * the {@code release.yml} applicability and the committed path are read from; for a Go service its
+   * migrations, sqlc config and code, which its TestEntityExposure reads (qits-3182). Never the map.
    */
   @Override
   public List<String> inputPaths() {
