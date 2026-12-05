@@ -41,54 +41,6 @@ event bus binds through an `ObjectMapper` the library builds by hand, so every f
 is invisible to the same analysis. A new listener's payload record joins that list in the commit that
 adds it. See "The event bus".
 
-## The githost sync (TEMPORARY, qits-3140; removed in qits-3158)
-
-**The one exception to "pushes no ref", and it goes with the cutover.** While the Java and the Go
-githost run side by side (epic qits-3133), `githostsync/` keeps them equal, both ways. It is off
-until `qits.maintenance.githost-sync.enabled` is true (default false). It uses
-`qits.maintenance.targets.githost-url` and `qits.maintenance.targets.githost-go-url`. `bus/GithostSyncListener`
-(`maintenance-githost-sync`) queues one ref per `SCMPublishCommit`, `SCMPublishTag`,
-`SCMDeleteBranch` and `SCMDeleteTag` of either host. Only a frame whose `publisher` is on the
-allowlist is taken: `java-publisher` (`eu.wohlben.qits:qits-githost-service`) and `go-publisher`
-(`qits-githost-goservice`); any other is logged and dropped. The frame names a ref and nothing more.
-`schedule/GithostSyncSchedule` runs the full reconcile; its first run copies every repository,
-creating it on the missing host through the storage scheme (`/git/<repoId>`), with the other
-host's default branch and names. qits-projects knows one githost only, so this is how the other
-gets its repositories.
-
-- **One thread of its own** (`GithostSyncQueue`), never the `WorkQueue`, and never inside a claim.
-  Local bare mirrors under `work-dir` hold both hosts' tips: a cache.
-- **A three-way compare per ref** against `mt_githost_sync_ref`, the value both hosts last held
-  (V35). The host still at that base did not move, so the other's value is copied; with no base, a
-  ref on one host only is copied, and a branch ahead on one host is fast-forwarded. **Only a stored
-  base makes a delete**: copied only when the host still holding the ref holds exactly that base.
-  An event never authorises a delete; with no stored base, a one-sided ref is copied back.
-- **A first copy is one push**: when one host holds no ref of a repository, all the other's refs go
-  in a single push, which the hosts' commit message check adopts unchecked as history written
-  elsewhere. Ref by ref, history from before qits-706 would be refused.
-- **Every branch and tag is synced**, `refs/heads/maintenance/*` included: bump runs and folds read
-  those branches on whichever host serves reads. The hosts let a `-o qits.sync` push past their
-  maintenance-prefix rule.
-- **Its transport follows no redirect** (`http.followRedirects=false` in each mirror), so the
-  bearer never leaves the two configured hosts.
-- **`refs/heads/release/*` and `refs/heads/maintenance/automations/*` are copied by force** (owner
-  ruling): qits-projects rebuilds each backing branch on every fold, and a bump run rewrites its own
-  branch. The push still carries a lease on the value the target
-  held, and such a branch never becomes a conflict ticket; if both hosts moved it, it waits for the
-  next fold.
-- **Never forced otherwise.** Anything else is a conflict: a MAINTENANCE ticket (`TicketClient`) filed once,
-  recorded in `mt_githost_sync_conflict`, and left alone until either value changes. A push the
-  host refuses is a conflict too. A push to the default branch carries `-o qits.release`, which
-  the default branch's protection accepts for a fast-forward only.
-- **Every push carries `-o qits.sync`**: the receiving host publishes no push events for it (the
-  hosts accept the option from `qits:system` only), so qits-ci, qits-projects and the rest react to
-  a push once, on the host that took it. The sync then sees no echo of its own pushes; were one to
-  come, it would find both hosts equal and push nothing.
-- **The credential is this service's own `qits:system` bearer** (`ServiceBearer` over
-  `PeerTokens`), the one every service-to-service call carries. The hosts admit `qits:system` to
-  the storage scheme (owner ruling qits-3092: it may call any API), and its pushes meet their
-  ordinary rules for a `qits:system` client with no push scope; no rule names the sync.
-
 ## Reading another repository
 
 **Resolve the head sha once, read every file at it.** `GitHostReader.head` reads the root tree at

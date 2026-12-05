@@ -34,13 +34,6 @@
 
     <dependencies>
         <dependency>
-            <!-- TEMPORARY (qits-3140, removed in qits-3158): the githost sync (githostsync/)
-                 fetches from one git host and pushes to the other. The one place this service
-                 moves a ref it did not decide on; see AGENTS.md, "The githost sync". -->
-            <groupId>org.eclipse.jgit</groupId>
-            <artifactId>org.eclipse.jgit</artifactId>
-        </dependency>
-        <dependency>
             <!-- The manifest parsers and discovery ManifestScanner reads a repository with, and the
                  project graph BumpOrder walks (qits-3). Plain Java: no beans, nothing to index. -->
             <groupId>${project.groupId}</groupId>
@@ -187,13 +180,6 @@
         <dependency>
             <groupId>${project.groupId}</groupId>
             <artifactId>qits-system-golden-masters</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <!-- qits-toggles' golden masters: the githost toggle reads (epic qits-3133; goes with
-                 qits-3168). -->
-            <groupId>${project.groupId}</groupId>
-            <artifactId>qits-toggles-golden-masters</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

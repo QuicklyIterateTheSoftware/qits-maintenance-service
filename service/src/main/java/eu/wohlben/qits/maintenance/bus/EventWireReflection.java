@@ -73,8 +73,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       ReleaseReleasedListener.ReleasedPayload.class,
       ScmEventListener.ScmReleasePayload.class,
       ScmEventListener.ScmDeleteBranchPayload.class,
-      ScmEventListener.ScmPublishCommitPayload.class,
-      GithostSyncListener.GithostPushPayload.class
+      ScmEventListener.ScmPublishCommitPayload.class
     },
     classNames = {
       "eu.wohlben.qits.eventstream.control.EventPage",

@@ -337,9 +337,6 @@ class ForeignEventContractTest {
     assertEquals("maintenance-branch-tracking", ScmEventListener.CONSUMER_ID);
     assertEquals("maintenance-release-finalized", ReleaseFinalizedListener.CONSUMER_ID);
     assertEquals("maintenance-release-released", ReleaseReleasedListener.CONSUMER_ID);
-    // TEMPORARY (qits-3140): the githost sync's ear, retired with it in qits-3158. Retired, the id
-    // joins the abandoned ones below.
-    assertEquals("maintenance-githost-sync", GithostSyncListener.CONSUMER_ID);
   }
 
   /**
@@ -356,15 +353,18 @@ class ForeignEventContractTest {
    * trains were removed — it would start deaf, with nothing in any log. So the string is pinned here
    * as a literal, beside the two that are live, and the assertion is that no live listener claims
    * it.
+   *
+   * <p>{@code maintenance-githost-sync} is abandoned the same way: the githost sync's listener
+   * (qits-3140) went with the sync in qits-3158.
    */
   @Test
   void theAbandonedConsumerIdIsClaimedByNoLiveListener() {
-    String abandoned = "maintenance-release-trains";
-    assertNotEquals(abandoned, SoftwareReleaseListener.CONSUMER_ID);
-    assertNotEquals(abandoned, ScmEventListener.CONSUMER_ID);
-    assertNotEquals(abandoned, ReleaseFinalizedListener.CONSUMER_ID);
-    assertNotEquals(abandoned, ReleaseReleasedListener.CONSUMER_ID);
-    assertNotEquals(abandoned, GithostSyncListener.CONSUMER_ID);
+    for (String abandoned : List.of("maintenance-release-trains", "maintenance-githost-sync")) {
+      assertNotEquals(abandoned, SoftwareReleaseListener.CONSUMER_ID);
+      assertNotEquals(abandoned, ScmEventListener.CONSUMER_ID);
+      assertNotEquals(abandoned, ReleaseFinalizedListener.CONSUMER_ID);
+      assertNotEquals(abandoned, ReleaseReleasedListener.CONSUMER_ID);
+    }
   }
 
   // --- the field lists ----------------------------------------------------------------------------
