@@ -456,7 +456,7 @@
           "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set)"
+          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set, Set)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
@@ -1730,7 +1730,7 @@
           "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set)"
+          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set, Set)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
