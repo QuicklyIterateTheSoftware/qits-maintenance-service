@@ -197,6 +197,9 @@ class SoftwareReleaseListenerTest {
   }
 
   private SoftwareReleaseListener listener;
+
+  /** What {@code qits.maintenance.internal.go-prefixes} resolves to; null for none configured. */
+  private String goPrefix;
   private RecordingStore store;
   private RecordingIngest sboms;
   private RecordingUpstream upstream;
@@ -210,6 +213,14 @@ class SoftwareReleaseListenerTest {
     listener.sboms = sboms;
     upstream = new RecordingUpstream();
     listener.upstream = upstream;
+    goPrefix = "qits.wohlben.eu";
+    listener.config =
+        new eu.wohlben.qits.maintenance.config.MaintenanceConfig() {
+          @Override
+          public Optional<String> goModulePrefix() {
+            return Optional.ofNullable(goPrefix);
+          }
+        };
     // THE FINALIZATION, already there (qits-1472). Every test above the finalization block is about
     // what an ADOPTED release does — the forward-only rule, the names, the artifact row — so the
     // default repository has finalized far past anything they release, which is the
@@ -320,6 +331,73 @@ class SoftwareReleaseListenerTest {
     release("cargo", "qits-something", "1.0.0");
 
     assertTrue(store.writes.isEmpty(), "nothing here is a pin any manifest holds");
+  }
+
+  /**
+   * qits-3180: a go release is announced below the module prefix and at its calver, and is recorded
+   * under the module path and Go version a consumer's go.mod pins — or no bump could ever name the
+   * repository that released it.
+   */
+  @Test
+  void aGoReleaseIsRecordedUnderTheModulePathAndGoVersionAConsumerPins() {
+    release("go", "qits-eventstream-golib", "2026.1204.201138");
+
+    assertEquals(
+        "v0.20261204.201138", store.latest.get("go:qits.wohlben.eu/qits-eventstream-golib"));
+    assertEquals(
+        Set.of(REPOSITORY + "|go:qits.wohlben.eu/qits-eventstream-golib@v0.20261204.201138"),
+        store.published);
+    assertEquals(List.of("go:qits.wohlben.eu/qits-eventstream-golib"), upstream.moved);
+    RecordingIngest.Announced row = sboms.announced.get(0);
+    assertEquals(Ecosystem.GO, row.ecosystem());
+    assertEquals(
+        "qits.wohlben.eu/qits-eventstream-golib",
+        row.name(),
+        "the artifact row is what ArtifactGraph.producers keys a go change by");
+    assertEquals("2026.1204.201138", row.version(), "and it keeps the release's own version");
+    assertEquals(REPOSITORY, row.repository());
+  }
+
+  /** A go release must still pass the finalization gate, compared across the two spellings. */
+  @Test
+  void aGoReleaseWaitsForItsFinalizationLikeAnyOther() {
+    store.finalized.put(REPOSITORY, List.of("2026.1204.175030"));
+
+    release("go", "qits-eventstream-golib", "2026.1204.201138");
+    assertTrue(store.latest.isEmpty(), "not finalized at or above it, so not adopted");
+
+    release("go", "qits-eventstream-golib", "2026.1204.175030");
+    assertEquals(
+        "v0.20261204.175030", store.latest.get("go:qits.wohlben.eu/qits-eventstream-golib"));
+  }
+
+  @Test
+  void aGoNameAlreadyCarryingThePrefixIsKept() {
+    release("go", "qits.wohlben.eu/qits-integrations-golib", "2026.1204.201401");
+
+    assertEquals(
+        "v0.20261204.201401", store.latest.get("go:qits.wohlben.eu/qits-integrations-golib"));
+    assertEquals("qits.wohlben.eu/qits-integrations-golib", sboms.announced.get(0).name());
+  }
+
+  @Test
+  void aGoSubmoduleKeepsItsPathBelowThePrefix() {
+    release("go", "qits-eventstream-golib/outbox", "2026.1204.201138");
+
+    assertEquals(
+        "v0.20261204.201138",
+        store.latest.get("go:qits.wohlben.eu/qits-eventstream-golib/outbox"));
+  }
+
+  @Test
+  void aGoReleaseWithNoModulePrefixConfiguredIsSkipped() {
+    goPrefix = null;
+
+    release("go", "qits-eventstream-golib", "2026.1204.201138");
+
+    assertTrue(store.writes.isEmpty());
+    assertTrue(store.published.isEmpty());
+    assertTrue(sboms.announced.isEmpty(), "a row under the declared name would join no pin");
   }
 
   @Test

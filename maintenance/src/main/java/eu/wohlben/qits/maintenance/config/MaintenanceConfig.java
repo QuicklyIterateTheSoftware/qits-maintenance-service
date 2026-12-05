@@ -90,6 +90,34 @@ public class MaintenanceConfig {
   List<String> internalGoPrefixes;
 
   /**
+   * <b>The prefix this platform's own releases publish their Go modules under</b> (qits-3180): the
+   * first configured {@link #internalGoPrefixes} entry, without a trailing slash — {@code
+   * qits.<QITS_DOMAIN>} as shipped.
+   *
+   * <p>A {@code SoftwareRelease} of {@code packageType: go} names its module BELOW this prefix, as
+   * the release declared it ({@code name: qits-eventstream-golib}), because no declaration may
+   * spell the platform's domain; qits-ci's go-library recipe refuses to publish a {@code go.mod}
+   * whose {@code module} line is anything but {@code qits.$QITS_DOMAIN/<name>}. So the module the
+   * release published is this prefix, a slash and the declared name, and that is the spelling every
+   * consumer's {@code go.mod} pins. Empty when nothing is configured.
+   */
+  public Optional<String> goModulePrefix() {
+    if (internalGoPrefixes == null) {
+      return Optional.empty();
+    }
+    for (String configured : internalGoPrefixes) {
+      String prefix = configured == null ? "" : configured.trim();
+      while (prefix.endsWith("/")) {
+        prefix = prefix.substring(0, prefix.length() - 1);
+      }
+      if (!prefix.isEmpty()) {
+        return Optional.of(prefix);
+      }
+    }
+    return Optional.empty();
+  }
+
+  /**
    * The git host project of the repository that holds qits-ci's packaged release recipes, which
    * {@code automation.QaChecks} reads (qits-1178).
    */

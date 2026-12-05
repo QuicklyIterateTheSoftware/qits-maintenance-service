@@ -4,6 +4,8 @@ import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.control.CanonicalJson;
 import eu.wohlben.qits.eventstream.control.EventFrame;
+import eu.wohlben.qits.maintenance.bump.Calver;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.model.ReleaseOrigin;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.sbom.SbomIngestService;
@@ -83,8 +85,8 @@ import org.jboss.logging.Logger;
  * <h2>The match, and why by the wire strings</h2>
  *
  * <p>{@code packageType} is qits-ci's own vocabulary and its values are the literals {@code npm},
- * {@code maven}, {@code docker}, {@code daemon} and {@code docs}. Three of them are ecosystems this
- * service inventories and {@link #ECOSYSTEMS} is that map; {@code daemon} is the fourth and takes
+ * {@code maven}, {@code docker}, {@code go}, {@code daemon} and {@code docs}. Four of them are
+ * ecosystems this service inventories and {@link #ECOSYSTEMS} is that map; {@code daemon} is the next and takes
  * the artifact row alone; {@code docs}, and anything a future qits-ci adds, is a DEBUG and a settled
  * event. {@code docs} stays out on the rule that was always the real one — <b>nothing pins it</b>.
  * An api-docs bundle is named by no manifest and fetched by no build, so a row for one would be a
@@ -109,6 +111,10 @@ import org.jboss.logging.Logger;
  *   <li><b>docker</b> — {@code qits/qits-ci}, unqualified because no registry-qualified reference is
  *       portable across this platform, which is also why {@code DockerParser} records the image
  *       without its tag or host.
+ *   <li><b>go</b> — the one exception (qits-3180): the frame names the module BELOW the platform's
+ *       prefix, as the release declared it, at the release's calver, while {@code go.mod} pins the
+ *       full module path at its Go version. {@link #goRelease} restores both from what the release
+ *       itself enforced, and derives nothing from a repository's name.
  * </ul>
  *
  * <p><b>ROLLOUT, Deploy B step: confirm the maven spelling against ONE live frame.</b> The three
@@ -160,8 +166,9 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
   static final String SIGNATURE = "SoftwareRelease";
 
   /**
-   * qits-ci's {@code packageType} vocabulary, as the wire spells it, mapped onto the three
-   * ecosystems this inventory holds.
+   * qits-ci's {@code packageType} vocabulary, as the wire spells it, mapped onto the ecosystems
+   * this inventory holds. {@code go} joined in qits-3180, and its name and version are translated
+   * before anything is written — see {@link #goRelease}.
    *
    * <p>{@code daemon} is deliberately absent and is NOT an omission: it is handled one branch below,
    * as the string it is. Putting it in this map would make it an {@link Ecosystem}, which would put
@@ -174,7 +181,8 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
       Map.of(
           "maven", Ecosystem.MAVEN,
           "npm", Ecosystem.NPM,
-          "docker", Ecosystem.DOCKER);
+          "docker", Ecosystem.DOCKER,
+          "go", Ecosystem.GO);
 
   /**
    * The {@code SoftwareRelease} payload fields this listener reads, as a local record bound by
@@ -227,6 +235,9 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
   @Inject MaintenanceStore store;
 
   @Inject eu.wohlben.qits.maintenance.automation.UpstreamReplan upstream;
+
+  /** Where the platform's Go module prefix is read from — see {@link #goRelease}. */
+  @Inject MaintenanceConfig config;
 
   /**
    * The second write this listener makes, and it is a different fact from the first.
@@ -290,6 +301,21 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
       daemon(frame, release, name, version);
       return;
     }
+    // The version the artifact row and the SBOM route are keyed by: the release's own, verbatim.
+    String releaseVersion = version;
+    if (ecosystem == Ecosystem.GO) {
+      GoRelease go = goRelease(name, version, config.goModulePrefix().orElse(null));
+      if (go == null) {
+        LOG.warnf(
+            "%s %s released the go module '%s' at %s, and no Go module prefix is configured"
+                + " (qits.maintenance.internal.go-prefixes) to name the module it published; it is"
+                + " skipped",
+            frame.name(), frame.id(), name, version);
+        return;
+      }
+      name = go.module();
+      version = go.version();
+    }
     // RECORDED as published, and adopted only through the finalization rule (qits-1472). The store
     // throws out of here on a database that will not answer, which is exactly right: the claim
     // rolls back and the next sweep offers this release again.
@@ -327,7 +353,48 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
     // redelivered for ever, and this listener's watermark would sit behind it. The row IS the
     // outbox — see SbomIngestService.
     sboms.announced(
-        ecosystem, name, version, repository(release), occurredAt(frame), origin(frame, release));
+        ecosystem,
+        name,
+        releaseVersion,
+        repository(release),
+        occurredAt(frame),
+        origin(frame, release));
+  }
+
+  /**
+   * One go release in the spellings this inventory joins on (qits-3180).
+   *
+   * @param module the module path every consumer's {@code go.mod} pins
+   * @param version the Go version a pin and the registry listing carry
+   */
+  record GoRelease(String module, String version) {}
+
+  /**
+   * <b>A go release, in the spellings a consumer pins it by.</b>
+   *
+   * <p>qits-ci announces the module as its release DECLARED it, below the platform's module prefix
+   * ({@code qits-eventstream-golib}), and at the release's calver ({@code 2026.1204.201138}). A
+   * consumer's {@code go.mod} pins {@code qits.wohlben.eu/qits-eventstream-golib v0.20261204.201138}.
+   * Neither half is derived from a repository's name: the go-library recipe refuses to publish a
+   * {@code go.mod} whose module is anything but {@code qits.$QITS_DOMAIN/<declared name>}, and the
+   * CLI publishes the calver at its Go spelling ({@link Calver#toGo}, owner ruling) — so these are
+   * the coordinates the release itself published.
+   *
+   * <p><b>The module path</b> goes on every row, so {@code ArtifactGraph.producers} answers a bump's
+   * {@code go} change with the repository that released it and its changelogs can be found. A name
+   * that already carries the prefix is kept as it is, so a qits-ci that one day announces the full
+   * path changes nothing here. <b>The Go version</b> goes on the published and latest rows, which
+   * are compared with a pin and written into one; the artifact row keeps the release's calver (the
+   * caller's), which is what the SBOM route and the release ledger key a release by.
+   *
+   * @return null when no prefix is configured, so nothing can name the module
+   */
+  static GoRelease goRelease(String declared, String version, String prefix) {
+    if (prefix == null || prefix.isBlank()) {
+      return null;
+    }
+    String module = declared.startsWith(prefix + "/") ? declared : prefix + "/" + declared;
+    return new GoRelease(module, Calver.toGo(version).orElse(version));
   }
 
   /**

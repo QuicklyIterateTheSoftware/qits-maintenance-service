@@ -744,7 +744,13 @@ the literal word — it is not an `Ecosystem` — PENDING, and its document is f
 a jar's: **the SBOM route is keyed by the released artifact's TYPE, so `SbomClient` takes the stored
 wire string, not an `Ecosystem`.** That is what qits-703 corrected — the row used to be written
 terminal FAILED (`DAEMON_SBOM_UNREAD`) because the fetch took an `Ecosystem`; V13 re-queued those.
-`SoftwareReleaseListener.ECOSYSTEMS` maps the three ecosystems and filters `docs` and unknown types.
+`SoftwareReleaseListener.ECOSYSTEMS` maps the four ecosystems and filters `docs` and unknown types.
+**A `go` frame is the one whose names are translated (qits-3180)**: qits-ci announces the module below
+the platform's prefix at the release's calver, so the listener records it under
+`<qits.maintenance.internal.go-prefixes>/<name>` (the module the go-library recipe enforces) with the
+Go version on the published and latest rows and the calver on `mt_artifact`. That row is what
+`ArtifactGraph.producers` maps a bump's `go` change to its repository by. Its SBOM is not read yet:
+`SbomClient.TYPES` has no `go`, so the row settles FAILED as any unaddressable type does.
 
 ## The event bus
 
