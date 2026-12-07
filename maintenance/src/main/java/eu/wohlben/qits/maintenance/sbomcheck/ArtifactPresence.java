@@ -3,7 +3,10 @@ package eu.wohlben.qits.maintenance.sbomcheck;
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.Xml;
+import eu.wohlben.qits.maintenance.bump.Calver;
 import eu.wohlben.qits.maintenance.error.SbomCheckFailedException;
+import eu.wohlben.qits.maintenance.latest.LatestResolver;
+import eu.wohlben.qits.maintenance.model.GoModulePath;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.PeerExchange;
@@ -42,6 +45,10 @@ import org.w3c.dom.Element;
  *   <li><b>daemon</b> — qits-artifacts' browse listing {@code
  *       /artifacts/api/repositories/daemons/daemons/<name>/versions} (on the bare host, {@link
  *       PeerTarget#ARTIFACTS_SBOM}); the {@code /artifacts/daemons/<name>/<version>} HEAD would touch.
+ *   <li><b>go</b> — the GOPROXY version list {@code /<module>/@v/list} ({@link
+ *       PeerTarget#GO_REGISTRY}), the same read {@code LatestResolver} makes (qits-3216). A go row
+ *       holds the release's calver while the list carries Go versions, so each listed version is
+ *       answered in both spellings; the {@code .mod} and {@code .zip} reads would be per-version.
  * </ul>
  *
  * <p><b>A 404 means collected; anything else that is not a listing is a FAILURE.</b> A 404 on any
@@ -63,7 +70,7 @@ public class ArtifactPresence {
   /**
    * Every version of one artifact the store still holds.
    *
-   * @param type the stored wire type — maven, npm, docker or daemon
+   * @param type the stored wire type — maven, npm, docker, go or daemon
    * @return the versions present; EMPTY when the store answered 404 (nothing of that name is left)
    * @throws SbomCheckFailedException on any answer that is neither a listing nor a 404
    */
@@ -75,6 +82,7 @@ public class ArtifactPresence {
       case "maven" -> maven(name.trim());
       case "npm" -> npm(name.trim());
       case "docker" -> docker(name.trim());
+      case "go" -> go(name.trim());
       case Ecosystem.DAEMON_WIRE_NAME -> daemon(name.trim());
       default -> throw new SbomCheckFailedException("'" + type + "' has no presence probe");
     };
@@ -172,6 +180,37 @@ public class ArtifactPresence {
       last = lastOfPage;
     }
     return tags;
+  }
+
+  /**
+   * A go module's versions, in its Go spelling AND as the release calver a go row stores ({@code
+   * v0.20261206.215337} is also {@code 2026.1206.215337}), so the check's {@code contains(version)}
+   * matches whichever the row holds. The name is the full module path, as the row stores it.
+   */
+  private Set<String> go(String module) {
+    if (!GoModulePath.valid(module)) {
+      throw new SbomCheckFailedException(
+          "'" + GoModulePath.printable(module) + "' is not a valid Go module path");
+    }
+    String path = "/" + LatestResolver.escapeModule(module) + "/@v/list";
+    if (!LatestResolver.staysUnderBase(path)) {
+      throw new SbomCheckFailedException(
+          "'" + GoModulePath.printable(module) + "' would leave the Go registry's base path");
+    }
+    PeerAnswer answer = listing(PeerTarget.GO_REGISTRY, path);
+    Set<String> versions = new LinkedHashSet<>();
+    if (answer == null) {
+      return versions;
+    }
+    String body = answer.body() == null ? "" : answer.body();
+    for (String line : body.split("\\R")) {
+      String version = line.trim();
+      if (!version.isEmpty()) {
+        versions.add(version);
+        Calver.fromGo(version).ifPresent(versions::add);
+      }
+    }
+    return versions;
   }
 
   private Set<String> daemon(String name) {

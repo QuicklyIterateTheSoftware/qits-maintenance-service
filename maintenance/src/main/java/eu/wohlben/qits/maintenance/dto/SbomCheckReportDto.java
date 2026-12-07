@@ -28,7 +28,7 @@ public record SbomCheckReportDto(
    *
    * @param project the qits-projects project the release named
    * @param repository the repository that released it
-   * @param ecosystem maven, npm, docker or daemon
+   * @param ecosystem maven, npm, docker, go or daemon
    * @param name the artifact's name
    * @param version the released version
    * @param reason MISSING, FAILED or PENDING

@@ -113,6 +113,33 @@ class ArtifactPresenceTest {
     assertEquals(Set.of("2026.1001.1"), presence.versions("daemon", "qits-platform-access-cli"));
   }
 
+  /**
+   * A go row holds the module path and the release calver (qits-3180), the GOPROXY list carries
+   * Go versions: each listed version answers in both spellings, so the check's {@code
+   * contains(row.version)} matches (qits-3216).
+   */
+  @Test
+  void aGoModuleReadsTheProxyListInBothSpellings() {
+    peers.answer(
+        PeerTarget.GO_REGISTRY,
+        "/qits.wohlben.eu/qits-eventstream-golib/@v/list",
+        200,
+        "v0.20261205.152233\nv0.20260919.40352\n");
+
+    Set<String> versions = presence.versions("go", "qits.wohlben.eu/qits-eventstream-golib");
+
+    assertEquals(
+        Set.of("v0.20261205.152233", "2026.1205.152233", "v0.20260919.40352", "2026.919.40352"),
+        versions);
+    assertEquals(1, peers.asked.size(), "one listing, never a per-version .mod or .zip");
+  }
+
+  @Test
+  void aGoModuleThatIsGoneIsEmptyAndABadPathFailsTheRun() {
+    assertEquals(Set.of(), presence.versions("go", "qits.wohlben.eu/collected-golib"));
+    assertThrows(SbomCheckFailedException.class, () -> presence.versions("go", "../escape"));
+  }
+
   @Test
   void aFourOhFourIsNothingLeftAndAnythingElseFailsTheRun() {
     assertEquals(Set.of(), presence.versions("maven", "eu.wohlben.qits:collected"));

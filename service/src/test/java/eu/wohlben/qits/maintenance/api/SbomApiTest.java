@@ -63,6 +63,8 @@ class SbomApiTest {
 
   @Inject WorkQueue queue;
 
+  @Inject eu.wohlben.qits.maintenance.config.MaintenanceConfig config;
+
   @BeforeEach
   void reset() {
     queue.awaitIdle(Duration.ofSeconds(30));
@@ -405,7 +407,7 @@ class SbomApiTest {
         .post(BASE + "/artifacts/ingest")
         .then()
         .statusCode(400)
-        .body("message", containsString("maven, npm, docker or daemon"));
+        .body("message", containsString("maven, npm, docker, go or daemon"));
 
     given()
         .header("Authorization", SuiteBearers.platform())
@@ -485,6 +487,32 @@ class SbomApiTest {
         .body("[0].repository", equalTo("qits-eventstream-javalib"));
   }
 
+  /**
+   * A go row is keyed by its module path (qits-3180); the door takes the path or the bare declared
+   * name, the spelling the release, the frame and the SBOM store use (qits-3216).
+   */
+  @Test
+  void aGoModulesVersionsAreListedByItsModulePathOrItsDeclaredName() {
+    String module = config.goModulePrefix().orElseThrow() + "/qits-eventstream-golib";
+    store.upsertArtifact(
+        Ecosystem.GO,
+        module,
+        "2026.1206.215337",
+        "qits-eventstream-golib",
+        Instant.parse("2026-12-06T21:53:45Z"));
+
+    for (String name : List.of("qits-eventstream-golib", module)) {
+      given()
+          .header("Authorization", SuiteBearers.operator())
+          .when()
+          .get(BASE + "/artifacts/versions?ecosystem=go&name=" + name)
+          .then()
+          .statusCode(200)
+          .body("version", equalTo(List.of("2026.1206.215337")))
+          .body("[0].repository", equalTo("qits-eventstream-golib"));
+    }
+  }
+
   @Test
   void anArtifactNothingReleasedAnswersWithAnEmptyListRatherThanAFourOhFour() {
     given()
@@ -504,14 +532,14 @@ class SbomApiTest {
         .get(BASE + "/artifacts/versions?ecosystem=pypi&name=" + CI)
         .then()
         .statusCode(400)
-        .body("message", containsString("maven, npm, docker or daemon"));
+        .body("message", containsString("maven, npm, docker, go or daemon"));
     given()
         .header("Authorization", SuiteBearers.operator())
         .when()
         .get(BASE + "/artifacts/versions?name=" + CI)
         .then()
         .statusCode(400)
-        .body("message", containsString("maven, npm, docker or daemon"));
+        .body("message", containsString("maven, npm, docker, go or daemon"));
     given()
         .header("Authorization", SuiteBearers.operator())
         .queryParam("ecosystem", "maven")

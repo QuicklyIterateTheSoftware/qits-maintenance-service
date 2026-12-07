@@ -45,7 +45,7 @@ import org.jboss.logging.Logger;
  * <p>An {@code mt_artifact} row, with NO cut-off on age, when all of these hold:
  *
  * <ul>
- *   <li>its type is one the SBOM route keys ({@link SbomClient#TYPES}: maven, npm, docker, daemon);
+ *   <li>its type is one the SBOM route keys ({@link SbomClient#TYPES}: maven, npm, docker, go, daemon);
  *   <li>its release.yml section is {@code artifacts}, or unrecorded (a release from before qits-ci
  *       carried the section) — a {@code contracts} entry is never counted;
  *   <li>its SBOM is MISSING or FAILED — STILL, after this run asked qits-artifacts again — or

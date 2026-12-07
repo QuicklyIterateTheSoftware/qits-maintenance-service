@@ -311,7 +311,7 @@ public class LatestResolver {
    * Whether a request path appended to a base stays under that base: no {@code .} or {@code ..}
    * segment, no query, no fragment, no escape. A second guard behind {@link GoModulePath}.
    */
-  static boolean staysUnderBase(String path) {
+  public static boolean staysUnderBase(String path) {
     if (path == null || !path.startsWith("/")) {
       return false;
     }
@@ -332,7 +332,7 @@ public class LatestResolver {
    * A module path as the GOPROXY protocol spells it: every upper-case letter becomes {@code !} and
    * its lower-case form, since a proxy may sit on a case-insensitive file system.
    */
-  static String escapeModule(String module) {
+  public static String escapeModule(String module) {
     StringBuilder escaped = new StringBuilder(module.length());
     for (char c : module.toCharArray()) {
       if (c >= 'A' && c <= 'Z') {

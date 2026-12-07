@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.db.DbRetry;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
 import eu.wohlben.qits.maintenance.entity.MtArtifactComponent;
 import eu.wohlben.qits.maintenance.entity.MtArtifactEdge;
@@ -129,6 +130,8 @@ class SbomIngestServiceTest {
 
   @Inject WorkQueue queue;
 
+  @Inject MaintenanceConfig config;
+
   private StubArtifacts artifacts;
   private SbomIngestService ingest;
   private String name;
@@ -139,6 +142,7 @@ class SbomIngestServiceTest {
     artifacts = new StubArtifacts();
     SbomClient client = new SbomClient();
     client.peers = artifacts;
+    client.config = config;
     ingest = new SbomIngestService();
     ingest.store = store;
     ingest.client = client;
@@ -305,6 +309,87 @@ class SbomIngestServiceTest {
     assertEquals(SbomStatus.FAILED.name(), reload(id).sbomStatus);
     assertTrue(reload(id).sbomError.contains("cargo"), reload(id).sbomError);
     assertTrue(artifacts.asked.isEmpty(), "nothing is asked about a name that cannot be addressed");
+  }
+
+  // --- the go module (qits-3216) ----------------------------------------------------------------
+
+  /**
+   * A cyclonedx-gomod document, shaped like the one qits-ci published for qits-eventstream-golib
+   * 2026.1206.215337: every ref a {@code pkg:golang} purl with {@code ?type=module}.
+   */
+  private static final String GO_DOCUMENT =
+      """
+      {"bomFormat":"CycloneDX","specVersion":"1.6",
+       "metadata":{"component":{"bom-ref":"pkg:golang/MODULE@v0.20260901.1?type=module",
+                                "name":"MODULE","version":"v0.20260901.1",
+                                "purl":"pkg:golang/MODULE@v0.20260901.1?goarch=amd64&goos=linux&type=module"}},
+       "components":[
+         {"bom-ref":"pkg:golang/github.com/jackc/pgx/v5@v5.13.0?type=module","name":"github.com/jackc/pgx/v5",
+          "version":"v5.13.0","purl":"pkg:golang/github.com/jackc/pgx/v5@v5.13.0?goarch=amd64&goos=linux&type=module"},
+         {"bom-ref":"pkg:golang/golang.org/x/text@v0.41.0?type=module","name":"golang.org/x/text",
+          "version":"v0.41.0","purl":"pkg:golang/golang.org/x/text@v0.41.0?goarch=amd64&goos=linux&type=module"}],
+       "dependencies":[
+         {"ref":"pkg:golang/MODULE@v0.20260901.1?type=module",
+          "dependsOn":["pkg:golang/github.com/jackc/pgx/v5@v5.13.0?type=module"]},
+         {"ref":"pkg:golang/github.com/jackc/pgx/v5@v5.13.0?type=module",
+          "dependsOn":["pkg:golang/golang.org/x/text@v0.41.0?type=module"]}]}
+      """;
+
+  /**
+   * A go row holds the MODULE PATH (qits-3180) while qits-artifacts keys the document by the name
+   * the release declared, below the platform prefix — so the read drops the prefix, and the graph
+   * lands with the go components joinable by their module paths.
+   */
+  @Test
+  void aGoModuleIsReadUnderItsDeclaredNameAndIngested() {
+    String declared = "qits-sbom-golib-" + UUID.randomUUID();
+    String module = config.goModulePrefix().orElseThrow() + "/" + declared;
+    String goPath = "/artifacts/sboms/go/" + declared + "/-/" + VERSION;
+    artifacts.answer(goPath, 200, GO_DOCUMENT.replace("MODULE", module));
+    UUID id =
+        store.upsertArtifact(Ecosystem.GO, module, VERSION, "qits-eventstream-golib", Instant.now());
+
+    ingest.ingest(id);
+
+    assertEquals(List.of(goPath), artifacts.asked, "the declared name, not the module path");
+    MtArtifact row = reload(id);
+    assertEquals(SbomStatus.INGESTED.name(), row.sbomStatus, row.sbomError);
+    List<MtArtifactComponent> components = components(id);
+    assertEquals(2, components.size());
+    MtArtifactComponent pgx = named(components, "github.com/jackc/pgx/v5");
+    assertEquals("go", pgx.ecosystem);
+    assertEquals("v5.13.0", pgx.version);
+    assertTrue(pgx.direct, "the module's own dependsOn names it");
+    assertFalse(named(components, "golang.org/x/text").direct);
+    assertEquals(2, edges(id).size());
+  }
+
+  /** A go module with no document — a golden-masters module — is MISSING, never FAILED. */
+  @Test
+  void aGoModuleWithNoDocumentIsMissing() {
+    String declared = "qits-sbom-golden-masters-" + UUID.randomUUID();
+    String module = config.goModulePrefix().orElseThrow() + "/" + declared;
+    UUID id = store.upsertArtifact(Ecosystem.GO, module, VERSION, "qits-idp-service", Instant.now());
+
+    ingest.ingest(id);
+
+    assertEquals(SbomStatus.MISSING.name(), reload(id).sbomStatus);
+    assertEquals(
+        List.of("/artifacts/sboms/go/" + declared + "/-/" + VERSION), artifacts.asked);
+  }
+
+  /** A go name that does not carry the platform prefix is asked about as it stands. */
+  @Test
+  void aGoNameWithoutThePrefixIsAskedAsItStands() {
+    SbomClient client = new SbomClient();
+    client.config = config;
+    String prefix = config.goModulePrefix().orElseThrow();
+    assertEquals("qits-x-golib", client.sbomName("go", prefix + "/qits-x-golib"));
+    assertEquals("qits-x-golib/sub", client.sbomName("go", prefix + "/qits-x-golib/sub"));
+    assertEquals("example.org/other", client.sbomName("go", "example.org/other"));
+    assertEquals(prefix + "/kept", client.sbomName("maven", prefix + "/kept"), "only go is renamed");
+    client.config = null;
+    assertEquals(prefix + "/qits-x-golib", client.sbomName("go", prefix + "/qits-x-golib"));
   }
 
   // --- the daemon binary (qits-703) ------------------------------------------------------------

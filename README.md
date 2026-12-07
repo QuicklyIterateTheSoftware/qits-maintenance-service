@@ -702,7 +702,7 @@ POST /sbom-check/runs                             → 202 the report above, once
 - **The SBOM check** (`sbomcheck/SbomCheckService`, run daily at 02:15 UTC by qits-orchestrator's
   `sbom-check` kind via `POST /maintenance/api/sbom-check/runs`, qits-2490): every `mt_artifact` row
   of type
-  maven, npm, docker or daemon, from the `artifacts` section (or from before sections), whose SBOM is
+  maven, npm, docker, go or daemon, from the `artifacts` section (or from before sections), whose SBOM is
   MISSING, FAILED, or PENDING past `pending-grace`, whose version is still in qits-artifacts, and
   which names a project — no cut-off on age. `reason` is MISSING, FAILED or PENDING. A row with no
   project (released before V14) has it resolved from its repository through the catalog listing
@@ -710,7 +710,7 @@ POST /sbom-check/runs                             → 202 the report above, once
   — and written back; ambiguous, unknown or an unreadable catalog is a `warnings` line, never a
   ticket. Presence is read from listings that record no access
   (`maven-metadata.xml`, the packument, `/v2/<name>/tags/list`,
-  `/artifacts/api/repositories/daemons/daemons/<name>/versions`) so the probe never keeps alive
+  `/artifacts/api/repositories/daemons/daemons/<name>/versions`, the Go `@v/list`) so the probe never keeps alive
   what it reports; a 404 is "collected" and any other failure fails the run (502 on the door, nothing
   stored). `tickets` is every ticket row still open after the run. `GET` takes `qits:agent` too;
   `POST` is `qits:admin`/`qits:admin-agent`/`qits:desk-admin`/`qits:system`. Shipped report-only —

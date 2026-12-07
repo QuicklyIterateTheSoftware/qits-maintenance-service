@@ -1,5 +1,7 @@
 package eu.wohlben.qits.maintenance.api;
 
+import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.control.ArtifactGraph;
 import eu.wohlben.qits.maintenance.dto.ArtifactDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactVersionDto;
@@ -42,11 +44,17 @@ public class ArtifactController {
 
   @Inject SbomIngestService sboms;
 
+  @Inject MaintenanceConfig config;
+
+  /** The one sentence both doors refuse an unknown type with. */
+  static final String UNKNOWN_ECOSYSTEM = "ecosystem must be maven, npm, docker, go or daemon, not '";
+
   /**
    * The manual backfill's body.
    *
-   * @param ecosystem the artifact type: maven, npm, docker or daemon
-   * @param name the artifact in {@code mt_pin}'s spelling
+   * @param ecosystem the artifact type: maven, npm, docker, go or daemon
+   * @param name the artifact in {@code mt_pin}'s spelling; a go module by its path or its bare
+   *     declared name
    * @param version the released version whose document to read
    */
   public record IngestRequest(String ecosystem, String name, String version) {
@@ -72,7 +80,8 @@ public class ArtifactController {
    * <p>{@link #artifacts} answers the newest version of each artifact only, so it cannot say WHICH
    * version is MISSING or FAILED — and that is the version {@link #ingest} is asked about. The name
    * is in {@code mt_pin}'s spelling, exactly as the ingest takes it; an artifact nothing released
-   * answers an empty list rather than a 404, as the dependents door does.
+   * answers an empty list rather than a 404, as the dependents door does. A go module is named by
+   * its module path or by its bare declared name (qits-3216) — see {@link #artifactName}.
    */
   @GET
   @Path("/versions")
@@ -87,14 +96,14 @@ public class ArtifactController {
     // The ingest's own test and sentence: a daemon binary's rows are keyed `daemon`, which is not
     // an Ecosystem, and a page asking about one must not be refused where the re-read is accepted.
     if (!SbomClient.addressable(ecosystem)) {
-      throw new BadRequestException(
-          "ecosystem must be maven, npm, docker or daemon, not '" + ecosystem + "'");
+      throw new BadRequestException(UNKNOWN_ECOSYSTEM + ecosystem + "'");
     }
+    String type = ecosystem.trim().toLowerCase(Locale.ROOT);
     String artifact = trimmed(name);
     if (artifact == null) {
       throw new BadRequestException("name is required");
     }
-    return graph.versions(ecosystem.trim().toLowerCase(Locale.ROOT), artifact);
+    return graph.versions(type, artifactName(type, artifact));
   }
 
   /**
@@ -124,11 +133,13 @@ public class ArtifactController {
     // The released artifact's TYPE, which is wider than an Ecosystem by one word: a daemon binary's
     // document is addressed by `daemon` exactly as a jar's is by `maven`.
     if (!SbomClient.addressable(request.ecosystem())) {
-      throw new BadRequestException(
-          "ecosystem must be maven, npm, docker or daemon, not '" + request.ecosystem() + "'");
+      throw new BadRequestException(UNKNOWN_ECOSYSTEM + request.ecosystem() + "'");
     }
     String type = request.ecosystem().trim().toLowerCase(Locale.ROOT);
     String name = trimmed(request.name());
+    if (name != null) {
+      name = artifactName(type, name);
+    }
     String version = trimmed(request.version());
     if (name == null || version == null) {
       throw new BadRequestException("an ingest names both a name and a version");
@@ -140,6 +151,24 @@ public class ArtifactController {
         .entity(new IngestRequest.Accepted(id))
         .type(MediaType.APPLICATION_JSON)
         .build();
+  }
+
+  /**
+   * <b>A go artifact's row name is its module path</b> (qits-3180), while the release declared it,
+   * the frame announced it and qits-artifacts stores its SBOM by the bare name below the platform's
+   * module prefix. A caller may use either: a bare go name is given the prefix, exactly as {@code
+   * SoftwareReleaseListener.goRelease} does, and one that already carries it is kept. Every other
+   * type is in {@code mt_pin}'s spelling already.
+   */
+  String artifactName(String type, String name) {
+    if (!Ecosystem.GO.wireName().equals(type)) {
+      return name;
+    }
+    String prefix = config.goModulePrefix().orElse(null);
+    if (prefix == null || name.startsWith(prefix + "/")) {
+      return name;
+    }
+    return prefix + "/" + name;
   }
 
   private static String trimmed(String value) {

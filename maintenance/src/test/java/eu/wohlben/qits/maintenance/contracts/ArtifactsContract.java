@@ -293,7 +293,20 @@ final class ArtifactsContract {
           new PeerRow(
               GoldenInteraction.of(SCAN, NO_GO_MODULE, LIST_GO_MODULE_VERSIONS),
               (peers, p) ->
-                  assertFalse(peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module", "qits.example.org/contract-module")).ok())));
+                  assertFalse(peers.latest().resolve(Ecosystem.GO, PinKind.INTERNAL, p.get("module", "qits.example.org/contract-module")).ok())),
+          // The SBOM check's presence probe of a go row (qits-3216): the same list, read as
+          // "which versions are still held". The recorded 200 carries no body, so the mock's
+          // empty list is an empty set rather than a failed run; a 404 is "collected".
+          new PeerRow(
+              GoldenInteraction.of(PROBE, A_GO_MODULE_PUBLISHED, LIST_GO_MODULE_VERSIONS),
+              (peers, p) ->
+                  assertTrue(
+                      peers.presence().versions("go", p.get("module", "qits.example.org/contract-module")).isEmpty())),
+          new PeerRow(
+              GoldenInteraction.of(PROBE, NO_GO_MODULE, LIST_GO_MODULE_VERSIONS),
+              (peers, p) ->
+                  assertTrue(
+                      peers.presence().versions("go", p.get("module", "qits.example.org/contract-module")).isEmpty())));
 
   static final PeerRow.Contract CONTRACT = new PeerRow.Contract(ARTIFACTS, ROWS);
 

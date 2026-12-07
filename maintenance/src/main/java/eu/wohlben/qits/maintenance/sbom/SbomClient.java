@@ -2,6 +2,7 @@ package eu.wohlben.qits.maintenance.sbom;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.PeerExchange;
@@ -42,6 +43,12 @@ public class SbomClient {
 
   @Inject PeerClient peers;
 
+  /**
+   * Where the platform's Go module prefix is read from — see {@link #sbomName}. Null when a test
+   * wires this client by hand, which reads a go name as it stands.
+   */
+  @Inject MaintenanceConfig config;
+
   /** What one read of the SBOM store came to. */
   public enum Outcome {
     /** A document was returned. */
@@ -74,16 +81,21 @@ public class SbomClient {
 
   /**
    * The released-artifact types this route is keyed by, in qits-ci's {@code packageType} spelling —
-   * the same word {@code mt_artifact.ecosystem} stores. Three of them are {@link Ecosystem}s; {@code
+   * the same word {@code mt_artifact.ecosystem} stores. Four of them are {@link Ecosystem}s; {@code
    * daemon} is not and never becomes one ({@link Ecosystem#DAEMON_WIRE_NAME} says why), and it is a
    * type here all the same, because qits-artifacts stores a bill of materials for every released
    * daemon binary under exactly that segment.
+   *
+   * <p>{@code go} joined in qits-3216: qits-ci publishes a CycloneDX document (cyclonedx-gomod) for
+   * every Go module release since qits-3197, under the module's declared name — see {@link
+   * #sbomName}.
    */
   public static final Set<String> TYPES =
       Set.of(
           Ecosystem.MAVEN.wireName(),
           Ecosystem.NPM.wireName(),
           Ecosystem.DOCKER.wireName(),
+          Ecosystem.GO.wireName(),
           Ecosystem.DAEMON_WIRE_NAME);
 
   /** Whether a stored {@code mt_artifact.ecosystem} word is one this route can address. */
@@ -94,8 +106,8 @@ public class SbomClient {
   /**
    * The document for one released coordinate.
    *
-   * @param type the artifact's wire type — {@code maven}, {@code npm}, {@code docker} or {@code
-   *     daemon}, exactly as {@code mt_artifact.ecosystem} holds it
+   * @param type the artifact's wire type — {@code maven}, {@code npm}, {@code docker}, {@code
+   *     go} or {@code daemon}, exactly as {@code mt_artifact.ecosystem} holds it
    */
   public SbomAnswer fetch(String type, String name, String version) {
     if (!addressable(type)) {
@@ -106,7 +118,7 @@ public class SbomClient {
       return new SbomAnswer(
           Outcome.FAILED, null, null, "an artifact needs a name and a version to be asked about");
     }
-    String path = path(type, name, version);
+    String path = path(type, sbomName(type, name), version);
     PeerExchange exchange = peers.get(PeerTarget.ARTIFACTS_SBOM, path);
     String url = exchange.call().url();
     PeerAnswer answer = exchange.answer();
@@ -124,8 +136,31 @@ public class SbomClient {
   }
 
   /**
+   * <b>The name qits-artifacts keys a document by, which for a go row is not the row's name</b>
+   * (qits-3216).
+   *
+   * <p>A go row holds the full module path ({@code qits.wohlben.eu/qits-eventstream-golib}), because
+   * that is what every consumer's {@code go.mod} pins and what the graph joins on (qits-3180). qits-ci
+   * publishes the module's SBOM under the name the release DECLARED, below the platform's module
+   * prefix ({@code qits-eventstream-golib}) — the same spelling the {@code SoftwareRelease} frame
+   * carries; a read by the module path answers 404. So the configured prefix and its slash are taken
+   * off. A name that does not carry the prefix is asked as it stands, and every other type is.
+   */
+  String sbomName(String type, String name) {
+    if (!Ecosystem.GO.wireName().equals(type.trim().toLowerCase(Locale.ROOT))) {
+      return name;
+    }
+    String trimmed = name.trim();
+    String prefix = config == null ? null : config.goModulePrefix().orElse(null);
+    if (prefix != null && trimmed.startsWith(prefix + "/") && trimmed.length() > prefix.length() + 1) {
+      return trimmed.substring(prefix.length() + 1);
+    }
+    return trimmed;
+  }
+
+  /**
    * {@code /artifacts/sboms/<type>/<name>/-/<version>}, where {@code <type>} is qits-ci's {@code
-   * packageType} — {@code maven}, {@code npm}, {@code docker} or {@code daemon} — which is also the
+   * packageType} — {@code maven}, {@code npm}, {@code docker}, {@code go} or {@code daemon} — which is also the
    * word {@code mt_artifact.ecosystem} stores, so a row is addressed by its own column.
    *
    * <p><b>The name goes in LITERALLY, slashes and all.</b> {@code qits/build-images/maven-base} is
