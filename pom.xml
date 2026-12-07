@@ -71,10 +71,10 @@
         <qits.ci-golden-masters.version>2026.1207.95501</qits.ci-golden-masters.version>
         <qits.deployments-golden-masters.version>2026.1207.132712</qits.deployments-golden-masters.version>
         <qits.artifacts-golden-masters.version>2026.1207.63116</qits.artifacts-golden-masters.version>
-        <qits.githost-golden-masters.version>2026.1207.72406</qits.githost-golden-masters.version>
+        <qits.githost-golden-masters.version>2026.1207.163120</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1207.72920</qits.mirror-golden-masters.version>
-        <qits.system-golden-masters.version>2026.1207.100505</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1207.143814</qits.system-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
@@ -86,8 +86,8 @@
         <qits.projects-service-pacts-qits-maintenance-service.version>2026.1201.221321</qits.projects-service-pacts-qits-maintenance-service.version>
         <qits.artifacts-service-pacts-qits-maintenance-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-maintenance-service.version>
         <qits.orchestrator-service-pacts-qits-maintenance-service.version>2026.1124.142159</qits.orchestrator-service-pacts-qits-maintenance-service.version>
-        <qits.platform-access-monorepo-pacts-qits-maintenance-service.version>2026.1125.11635</qits.platform-access-monorepo-pacts-qits-maintenance-service.version>
-        <qits.landing-app-pacts-qits-maintenance-service.version>2026.1124.214246</qits.landing-app-pacts-qits-maintenance-service.version>
+        <qits.platform-access-monorepo-pacts-qits-maintenance-service.version>2026.1207.163507</qits.platform-access-monorepo-pacts-qits-maintenance-service.version>
+        <qits.landing-app-pacts-qits-maintenance-service.version>2026.1207.161038</qits.landing-app-pacts-qits-maintenance-service.version>
         <qits.toggles-service-pacts-qits-maintenance-service.version>2026.1126.203614</qits.toggles-service-pacts-qits-maintenance-service.version>
         <!-- THE PLATFORM'S OWN MAVEN REPOSITORY, and this repo's artifacts from it: qits-db-core
              (PatientPgDriver, which the datasource opens every connection through, and
