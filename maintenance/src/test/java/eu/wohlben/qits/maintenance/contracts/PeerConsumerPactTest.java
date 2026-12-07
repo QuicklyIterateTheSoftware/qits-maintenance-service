@@ -48,7 +48,7 @@ class PeerConsumerPactTest {
           "qits-ci-service", CiContract.CONTRACT,
           "qits-deployments-service", DeploymentsContract.CONTRACT,
           "qits-artifacts-service", ArtifactsContract.CONTRACT,
-          "qits-githost-service", GitHostContract.CONTRACT,
+          "qits-githost-goservice", GitHostContract.CONTRACT,
           "qits-mirror-service", MirrorContract.CONTRACT,
           "qits-system-service", SystemContract.CONTRACT);
 

@@ -71,7 +71,7 @@
         <qits.ci-golden-masters.version>2026.1119.60052</qits.ci-golden-masters.version>
         <qits.deployments-golden-masters.version>2026.1206.234738</qits.deployments-golden-masters.version>
         <qits.artifacts-golden-masters.version>2026.1206.123542</qits.artifacts-golden-masters.version>
-        <qits.githost-golden-masters.version>2026.1109.41303</qits.githost-golden-masters.version>
+        <qits.githost-golden-masters.version>2026.1207.72406</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1204.131933</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1206.202456</qits.system-golden-masters.version>

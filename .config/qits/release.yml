@@ -32,7 +32,7 @@ contracts:
     qits-ci-service: { packages: [maven] }
     qits-deployments-service: { packages: [maven] }
     qits-artifacts-service: { packages: [maven] }
-    qits-githost-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
     qits-idp-service: { packages: [maven] }
     qits-events-service: { packages: [maven] }
     qits-mirror-service: { packages: [maven] }

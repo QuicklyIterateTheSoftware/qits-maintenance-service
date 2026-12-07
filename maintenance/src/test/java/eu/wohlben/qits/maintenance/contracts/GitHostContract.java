@@ -29,7 +29,7 @@ import java.util.List;
  */
 final class GitHostContract {
 
-  static final GoldenMasters GITHOST = GoldenMasters.of("qits-githost-service", "qits-githost");
+  static final GoldenMasters GITHOST = GoldenMasters.of("qits-githost-goservice", "qits-githost");
 
   static final String FILES_ON_MAIN = "a repository with files on main";
   static final String A_WRAPPER_WITH_A_SUBMODULE = "a wrapper repository with a submodule";
