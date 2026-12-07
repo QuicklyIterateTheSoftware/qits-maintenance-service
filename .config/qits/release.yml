@@ -72,8 +72,8 @@ release-request:
       # Both addresses are code under the platform's public domain (qits-731); `wohlben.eu` covers a
       # qits-ci too old to inject $QITS_DOMAIN.
       qits_domain=${QITS_DOMAIN:-wohlben.eu}
-      export QITS_MAVEN_REPOSITORY_URL="https://registry.qits.$qits_domain/artifacts/maven/maven"
-      export QITS_MAVEN_CENTRAL_URL="https://mirror.qits.$qits_domain/mirror/maven/central"
+      export QITS_MAVEN_REPOSITORY_URL="${QITS_MAVEN_REPOSITORY_URL:-https://registry.qits.$qits_domain/artifacts/maven/maven}"
+      export QITS_MAVEN_CENTRAL_URL="${QITS_MAVEN_CENTRAL_URL:-https://mirror.qits.$qits_domain/mirror/maven/central}"
       # EVERY DEPLOYED CONSUMER'S PACT, NOT ONLY THE POM'S (qits-1765). Mirrors the packaged
       # `java-service` release archetype's release-request verify step
       # (ci/src/main/resources/release-archetypes/java-service.yml in qits-ci-service) — see that
