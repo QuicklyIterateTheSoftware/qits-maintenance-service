@@ -181,6 +181,24 @@ public final class UserflowTraceFixture {
         "not a jar".getBytes(StandardCharsets.UTF_8));
   }
 
+  /**
+   * Re-seeds {@link #WORKSPACES}' pact on ci with two more event rows: {@code EntityCommented (why
+   * it listens)} calling {@code getRun} on run-2, and {@code * (anything)} calling {@code listRuns}.
+   * Only for the test that wants them; the provider state does not call it.
+   */
+  public static void seedExplainedTriggers(MaintenanceStore store, FakePeers peers) {
+    pact(
+        store,
+        peers,
+        WORKSPACES,
+        CI,
+        List.of(
+            event("WorkStatusChanged", "GET", "/ci/api/runs/run-1", "getRun", "a run"),
+            event(
+                "EntityCommented (why it listens)", "GET", "/ci/api/runs/run-2", "getRun", "a run"),
+            event("* (anything)", "GET", "/ci/api/runs", "listRuns", "some runs")));
+  }
+
   /** One interaction of a pact: its trigger, request, operation and state. */
   private record Row(String trigger, String method, String path, String operationId, String state) {}
 

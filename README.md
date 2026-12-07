@@ -826,7 +826,9 @@ POST /sbom-check/runs                             → 202 the report above, once
   4. `publishes` of a call to `(P, op)`: the union of `publishes` over the entries for `op` in the
      call's states of P's golden-master index. `eventsRecorded` is the index's `publishesRecorded`.
   5. `reactions` of event `E`: every deployed consumer pact interaction on the estate whose
-     `qits-trigger` is `{kind: event, event: E}`, as calls, expanded by rules 3 to 5.
+     `qits-trigger` is `{kind: event, event: E}`, as calls, expanded by rules 3 to 5. The event a
+     trigger names is its `event` text before the first whitespace (`E (why it listens)` reacts to
+     `E`); `*` or blank names no single event.
   6. A `(provider, operationId)` or event already on the path from the root is emitted once more
      with `cycle: true` and not expanded (its `publishes` and `calls` are empty). Past 8 calls deep a
      call is emitted with `unresolved: "depth"`.

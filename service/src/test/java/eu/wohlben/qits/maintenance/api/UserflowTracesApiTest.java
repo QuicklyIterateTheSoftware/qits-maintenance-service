@@ -126,6 +126,28 @@ class UserflowTracesApiTest {
         .body(call + ".publishes[1].reactions[0].calls[0].cycle", is(true));
   }
 
+  /** Rule 5: the event is the trigger text before the first whitespace; {@code *} names none. */
+  @Test
+  void aTriggerNamesTheEventItStartsWithAndAWildcardReactsToNothing() {
+    UserflowTraceFixture.seedExplainedTriggers(store, peers);
+    interactions.forgetJars();
+    indexes.forget();
+    String reactions = "traces[0].calls[1].publishes[0].reactions";
+    try {
+      trace(INTERACTION)
+          .body("traces[0].calls[1].publishes[0].event", equalTo("EntityCommented"))
+          .body(reactions, hasSize(1))
+          .body(reactions + "[0].consumer", equalTo(WORKSPACES))
+          .body(reactions + "[0].path", equalTo("/ci/api/runs/run-2"))
+          .body("traces[0].calls[1].publishes[1].reactions", hasSize(1))
+          .body("traces[0].calls[1].publishes[1].reactions.operationId", not(contains("listRuns")));
+    } finally {
+      // The cached jars would otherwise outlive the test and reach the golden-master recording.
+      interactions.forgetJars();
+      indexes.forget();
+    }
+  }
+
   /** Rule 6: projects → ci getRun → projects moveWorkStatus again stops there. */
   @Test
   void aCycleEndsWithCycleTrueAndIsNotExpanded() {

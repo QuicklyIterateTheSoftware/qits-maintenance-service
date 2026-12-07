@@ -50,7 +50,9 @@ import java.util.function.Supplier;
  *       {@code publishesRecorded}; when false, {@code publishes} is empty.
  *   <li>{@code reactions} of event {@code E}: every deployed consumer pact interaction on the
  *       estate whose {@code qits-trigger} is {@code {kind: event, event: E}}, as calls, expanded by
- *       rules 3 to 5.
+ *       rules 3 to 5. The event a trigger names is its {@code event} text before the first
+ *       whitespace, so {@code "E (why it listens)"} reacts to {@code E}; {@code *} or blank names
+ *       no single event.
  *   <li><b>Cycle guard</b>: a {@code (provider, operationId)} or event already on the path from the
  *       root is emitted once more with {@code cycle: true} and not expanded. Depth cap {@value
  *       #DEPTH_CAP}, past which a call is emitted with {@code unresolved: "depth"}.
@@ -230,6 +232,16 @@ public class UserflowTraces {
           });
     }
 
+    /**
+     * The event a trigger names: its text before the first whitespace; {@code null} for blank or
+     * {@code *}, which name no single event.
+     */
+    static String eventName(String triggerEvent) {
+      String trimmed = triggerEvent.trim();
+      String name = trimmed.split("\\s", 2)[0];
+      return name.isEmpty() || "*".equals(name) ? null : name;
+    }
+
     /** Rule 5's lookup: every deployed pact interaction on the estate triggered by an event. */
     private List<Entry> reactions(String event) {
       if (reactionsByEvent == null) {
@@ -242,7 +254,10 @@ public class UserflowTraces {
           for (Entry entry : pacts(consumer).entries()) {
             Trigger trigger = entry.traced().trigger();
             if (trigger != null && "event".equals(trigger.kind()) && trigger.event() != null) {
-              byEvent.computeIfAbsent(trigger.event(), key -> new ArrayList<>()).add(entry);
+              String name = eventName(trigger.event());
+              if (name != null) {
+                byEvent.computeIfAbsent(name, key -> new ArrayList<>()).add(entry);
+              }
             }
           }
         }
