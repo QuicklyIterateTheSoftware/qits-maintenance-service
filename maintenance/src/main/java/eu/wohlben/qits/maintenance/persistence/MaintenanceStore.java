@@ -1279,6 +1279,23 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                 .list());
   }
 
+  /**
+   * The providers one consumer declares a pact against, sorted — the userflow trace's read of a
+   * consumer's own pacts (qits-3316).
+   */
+  @ActivateRequestContext
+  public List<String> pactProviders(String consumer) {
+    return DbRetry.inNewTx(
+        "read the pact providers of " + consumer,
+        () ->
+            MtPactEdge.<MtPactEdge>find(
+                    "consumerRepository = ?1", Sort.by("providerRepository"), consumer)
+                .list()
+                .stream()
+                .map(edge -> edge.providerRepository)
+                .toList());
+  }
+
   /** The consumers that declare a pact against one provider, sorted. */
   @ActivateRequestContext
   public List<String> pactConsumers(String provider) {

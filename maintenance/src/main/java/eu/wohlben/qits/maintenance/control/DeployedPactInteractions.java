@@ -47,10 +47,10 @@ public class DeployedPactInteractions {
 
   @Inject PactJars jars;
 
-  private final Map<String, List<InteractionDto>> cache =
+  private final Map<String, PactJars.Result> cache =
       new LinkedHashMap<>(64, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, List<InteractionDto>> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, PactJars.Result> eldest) {
           return size() > CACHE_SIZE;
         }
       };
@@ -92,21 +92,39 @@ public class DeployedPactInteractions {
   }
 
   private List<InteractionDto> interactions(DeployedPactDto pact, String provider) {
-    String coordinate = pact.groupId() + ":" + pact.artifactId() + ":" + pact.pactVersion();
+    PactJars.Result result = jar(pact, provider);
+    if (!result.read()) {
+      throw new PactJarUnreadableException(coordinate(pact), result.url(), result.reason());
+    }
+    return result.interactions();
+  }
+
+  /**
+   * One deployed pact's jar read against {@code provider}, from the cache when it was read before.
+   * Never throws: a jar that cannot be read is a {@link PactJars.Result} saying why, and is not
+   * kept. Shared by this door and {@code UserflowTraces} (qits-3316), so the two download a jar once
+   * between them.
+   */
+  public PactJars.Result jar(DeployedPactDto pact, String provider) {
+    String coordinate = coordinate(pact);
     synchronized (cache) {
-      List<InteractionDto> cached = cache.get(coordinate);
+      PactJars.Result cached = cache.get(coordinate);
       if (cached != null) {
         return cached;
       }
     }
     PactJars.Result result =
         jars.interactions(pact.groupId(), pact.artifactId(), pact.pactVersion(), provider);
-    if (!result.read()) {
-      throw new PactJarUnreadableException(coordinate, result.url(), result.reason());
+    if (result.read()) {
+      synchronized (cache) {
+        cache.put(coordinate, result);
+      }
     }
-    synchronized (cache) {
-      cache.put(coordinate, result.interactions());
-    }
-    return result.interactions();
+    return result;
+  }
+
+  /** {@code groupId:artifactId:version} of one deployed pact. */
+  public static String coordinate(DeployedPactDto pact) {
+    return pact.groupId() + ":" + pact.artifactId() + ":" + pact.pactVersion();
   }
 }

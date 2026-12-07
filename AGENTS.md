@@ -1082,6 +1082,32 @@ walks an arriving frame. Covering one would mean a qits-events stand-in on the f
 websocket, which is a stand-in of a different kind from the six `StoryPeers` and a decision worth
 making deliberately. The listeners' own coverage is `bus/*Test`, driving `onFrame` directly.
 
+## The userflow trace (qits-3316)
+
+`GET /userflows/traces` joins deployed pact jars and published golden masters into a tree; the
+README has the seven join rules. What to keep in mind when touching it:
+
+- **Partial, never failed.** A jar or an index that cannot be read is a sentence in `unresolved`
+  and the answer stays a 200 — the opposite of `/deployed-pacts/interactions`, which FAILS CLOSED
+  because a retirement decision must not be taken from a short list. A trace is read by people, and a
+  partial one says where it stops. Only `DeploymentsUnansweredException` escapes, as a 503.
+- **One answer asks qits-deployments once.** `DeployedPacts.of(provider, Supplier)` takes the
+  deployed versions from a memo the walk holds; every store read, `DeployedPacts` row, pact jar and
+  index is asked at most once per answer, and jars and indexes are cached across answers by
+  coordinate (`DeployedPactInteractions.jar` is the one pact-jar cache both doors share).
+- **`/deployed-pacts/interactions` does not change shape.** `PactJars` keeps `qits-trigger` and
+  `qits-via` in `TracedInteraction` BESIDE the reduced `InteractionDto`s, and the reduced list is
+  deduplicated exactly as before: consumers pact that door.
+- **No new peer call.** `GoldenMasterIndexes` downloads through `PactJars.download`, the same
+  maven-file GET the pact jar read makes (and the `PACT_READ` rows cover). It is package-private on
+  purpose: `CallCoverageTest` counts a peer client's public methods as calls.
+- **Deterministic or it is a flaky golden master.** Everything is sorted (rule 7); a new field means
+  a sort key or a TreeSet, never a HashMap's order reaching the wire. `UserflowTracesApiTest` pins
+  byte-identity across two asks, one of them with cold caches.
+- **The fixture is shared.** `UserflowTraceFixture` seeds both `UserflowTracesApiTest` and the
+  provider state `a consumer whose ui interaction reaches two providers and an event`, which the
+  landing and CLI pacts use; change one and the golden master `listUserflowTraces.json` moves.
+
 ## No web client
 
 This service serves no web client: the platform's one UI is qits-landing-app (epic qits-3038). The

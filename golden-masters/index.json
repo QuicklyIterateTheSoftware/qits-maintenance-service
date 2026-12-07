@@ -111,6 +111,33 @@
       ]
     },
     {
+      "name": "a consumer whose ui interaction reaches two providers and an event",
+      "slug": "a-consumer-whose-ui-interaction-reaches-two-providers-and-an-event",
+      "params": {
+        "consumer": "qits-landing-app",
+        "interaction": "transition-work-status"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listUserflowTraces",
+          "method": "GET",
+          "path": "/maintenance/api/userflows/traces",
+          "query": {
+            "consumer": "{consumer}"
+          },
+          "status": 200,
+          "file": "a-consumer-whose-ui-interaction-reaches-two-providers-and-an-event/listUserflowTraces.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a failed bump",
       "slug": "a-failed-bump",
       "params": {

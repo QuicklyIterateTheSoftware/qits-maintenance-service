@@ -7,6 +7,7 @@ import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
 import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.api.PactJarFixture;
+import eu.wohlben.qits.maintenance.api.UserflowTraceFixture;
 import eu.wohlben.qits.maintenance.automation.AutomationService;
 import eu.wohlben.qits.maintenance.automation.ReleaseRequestAutomation;
 import eu.wohlben.qits.maintenance.automation.ScreenshotBaselinesAutomation;
@@ -118,6 +119,14 @@ public class ProviderStates {
    */
   public static final String A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_CALL_IT =
       "a provider whose deployed consumers call it";
+
+  /**
+   * {@code listUserflowTraces} (qits-3316): {@link UserflowTraceFixture}'s estate — a consumer
+   * whose UI interaction calls two providers, one of which publishes an event another consumer
+   * reacts to. Shared by the landing pact and the CLI pact.
+   */
+  public static final String A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT =
+      "a consumer whose ui interaction reaches two providers and an event";
 
   public static final String BUMPS_OWED_TO_A_REPOSITORY = "bumps owed to a repository";
   public static final String A_RELEASE_REQUEST_THIS_SERVICE_OPENED =
@@ -361,6 +370,9 @@ public class ProviderStates {
     states.put(
         A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_PUBLISH_PACTS, this::deployedConsumersPublishingPacts);
     states.put(A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_CALL_IT, this::deployedConsumersCallingIt);
+    states.put(
+        A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT,
+        this::consumerWhoseUiInteractionReachesTwoProvidersAndAnEvent);
     states.put(BUMPS_OWED_TO_A_REPOSITORY, this::bumpsOwedToARepository);
     states.put(A_RELEASE_REQUEST_THIS_SERVICE_OPENED, this::releaseRequestThisServiceOpened);
     states.put(A_STORED_SBOM_CHECK_REPORT, this::storedSbomCheckReport);
@@ -970,6 +982,20 @@ public class ProviderStates {
                 + "\",\"shas\":[\"2026.1030.204903\"]}]}"));
     Map<String, String> params = new TreeMap<>();
     params.put("provider", provider);
+    return new Setup(params, List.of());
+  }
+
+  /**
+   * {@link UserflowTraceFixture}'s estate (qits-3316). Its jar and index coordinates are its own, so
+   * the bounded caches of the pact jars and the indexes never hold another state's content under
+   * them.
+   */
+  private Setup consumerWhoseUiInteractionReachesTwoProvidersAndAnEvent() {
+    emptyEstate();
+    UserflowTraceFixture.seed(store, peers);
+    Map<String, String> params = new TreeMap<>();
+    params.put("consumer", UserflowTraceFixture.CONSUMER);
+    params.put("interaction", UserflowTraceFixture.INTERACTION);
     return new Setup(params, List.of());
   }
 

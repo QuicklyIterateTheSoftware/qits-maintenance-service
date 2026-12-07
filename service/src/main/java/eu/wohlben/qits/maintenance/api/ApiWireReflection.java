@@ -5,6 +5,7 @@ import eu.wohlben.qits.maintenance.dto.ArtifactDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactVersionDto;
 import eu.wohlben.qits.maintenance.dto.AutomationKindsDto;
 import eu.wohlben.qits.maintenance.dto.BumpDto;
+import eu.wohlben.qits.maintenance.dto.CallDto;
 import eu.wohlben.qits.maintenance.dto.BumpStandingDto;
 import eu.wohlben.qits.maintenance.dto.PendingBumpsDto;
 import eu.wohlben.qits.maintenance.dto.DependencyChangeDto;
@@ -32,6 +33,9 @@ import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.dto.TransitiveDto;
 import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
+import eu.wohlben.qits.maintenance.dto.PublishedEventDto;
+import eu.wohlben.qits.maintenance.dto.TraceDto;
+import eu.wohlben.qits.maintenance.dto.UserflowTracesDto;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 /**
@@ -103,6 +107,11 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       DeployedPactInteractionsDto.ConsumerPactDto.class,
       DeployedPactInteractionsDto.InteractionDto.class,
       DeployedPactInteractionsDto.ProviderStateDto.class,
+      // Where a consumer's UI interactions reach (qits-3316); read by the CLI and landing.
+      UserflowTracesDto.class,
+      TraceDto.class,
+      CallDto.class,
+      PublishedEventDto.class,
       // BumpDto grew `releaseRequestId` with the release door, and the bump detail page reads it.
       BumpDto.class,
       PendingBumpsDto.class,

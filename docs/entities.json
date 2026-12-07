@@ -17,6 +17,12 @@
           "site" : "DownstreamResolver.publishedBy(String, Catalog)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.control.GoldenMasterIndexes$Index",
+          "kind" : "mapper",
+          "via" : null,
+          "site" : "GoldenMasterIndexes.of(String, List)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
@@ -47,6 +53,12 @@
           "site" : "ArtifactGraph.versions(String, String)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.CallDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.GoldenMasterIndexes$Index",
+          "site" : "Walk.call(CallKey, List, List, int)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.DependentDto",
           "kind" : "assembler",
           "via" : null,
@@ -57,6 +69,12 @@
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.dto.DependentDto",
           "site" : "ArtifactGraph.dependents(Ecosystem, String, boolean)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.PublishedEventDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.GoldenMasterIndexes$Index",
+          "site" : "Walk.call(CallKey, List, List, int)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.RepositoryDependentsDto",
@@ -157,6 +175,14 @@
           "dto" : "eu.wohlben.qits.maintenance.dto.DependentDto",
           "kind" : "returns",
           "cardinality" : "single"
+        },
+        {
+          "operationId" : "listUserflowTraces",
+          "method" : "GET",
+          "path" : "/userflows/traces",
+          "dto" : "eu.wohlben.qits.maintenance.dto.CallDto",
+          "kind" : "returns",
+          "cardinality" : "collection"
         },
         {
           "operationId" : "runSbomCheck",
@@ -1073,8 +1099,48 @@
       "reason" : "A scan-derived index of the contracts.pacts keys consumers' release.yml declare, replaced wholesale by each consumer scan and read only by PactAdoptions to offer a provider its first pin; the release.yml is the record.",
       "projectionOf" : null,
       "knownGap" : null,
-      "dtos" : [ ],
-      "operations" : [ ]
+      "dtos" : [
+        {
+          "type" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Walk.reactions(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.CallDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "Walk.call(CallKey, List, List, int)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.PublishedEventDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "Walk.call(CallKey, List, List, int)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.TraceDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "UserflowTraces.of(String, String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.UserflowTracesDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "UserflowTraces.of(String, String)"
+        }
+      ],
+      "operations" : [
+        {
+          "operationId" : "listUserflowTraces",
+          "method" : "GET",
+          "path" : "/userflows/traces",
+          "dto" : "eu.wohlben.qits.maintenance.dto.CallDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        }
+      ]
     },
     {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtPin",
@@ -1547,6 +1613,12 @@
           "site" : "AutomationService.changelogs(MtBump, List)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Walk.pacts(String)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.AdoptionEvaluator$Adopter",
@@ -1605,6 +1677,12 @@
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.bump.BumpDispatcher$Assessment",
           "site" : "BumpDispatcher.standing(Instant)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.CallDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "Walk.call(CallKey, List, List, int)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.DependencyChangeDto",
@@ -1727,6 +1805,12 @@
           "site" : "Inventory.pins()"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.PublishedEventDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "Walk.call(CallKey, List, List, int)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
           "kind" : "assembler",
           "via" : null,
@@ -1799,10 +1883,22 @@
           "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.TraceDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "UserflowTraces.of(String, String)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.TransitiveDto",
           "kind" : "assembler",
           "via" : null,
           "site" : "ArtifactGraph.transitives(String, List)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.UserflowTracesDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
+          "site" : "UserflowTraces.of(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.pending.Change",
@@ -1977,6 +2073,14 @@
           "method" : "GET",
           "path" : "/repositories/{name}/dependents",
           "dto" : "eu.wohlben.qits.maintenance.dto.DependentDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        },
+        {
+          "operationId" : "listUserflowTraces",
+          "method" : "GET",
+          "path" : "/userflows/traces",
+          "dto" : "eu.wohlben.qits.maintenance.dto.CallDto",
           "kind" : "returns",
           "cardinality" : "single"
         },

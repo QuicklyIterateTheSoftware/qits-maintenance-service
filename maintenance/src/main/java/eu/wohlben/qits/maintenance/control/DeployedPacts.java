@@ -79,6 +79,18 @@ public class DeployedPacts {
    *     cannot say what serves
    */
   public DeployedPactsDto of(String provider) {
+    return of(provider, this::deployedByRepository);
+  }
+
+  /**
+   * {@link #of(String)}, with the deployed versions handed in — for {@code UserflowTraces}
+   * (qits-3316), which asks about many providers in one answer and must ask qits-deployments once.
+   * {@code deployed} is asked only when the provider has a pact row, as {@link #of(String)} does.
+   *
+   * @param deployed {@link #deployedByRepository}, or a memo of it
+   */
+  public DeployedPactsDto of(
+      String provider, java.util.function.Supplier<Map<String, Set<String>>> deployed) {
     String name = provider == null ? "" : provider.trim();
     if (name.isEmpty()) {
       throw new BadRequestException("provider names the provider repository, and is required");
@@ -87,7 +99,7 @@ public class DeployedPacts {
     if (pactVersions.isEmpty()) {
       return new DeployedPactsDto(name, List.of());
     }
-    Map<String, Set<String>> deployedByRepository = deployedByRepository();
+    Map<String, Set<String>> deployedByRepository = deployed.get();
 
     // consumer -> pact version -> deployed versions; both keys sorted, which IS the answer's order.
     Map<String, Map<String, Set<String>>> picked = new TreeMap<>();
@@ -164,8 +176,11 @@ public class DeployedPacts {
   /**
    * The deployed and rollback versions of every repository, through the applications it produces:
    * a repository that two applications are built from serves the versions of both.
+   *
+   * @throws eu.wohlben.qits.maintenance.error.DeploymentsUnansweredException when qits-deployments
+   *     cannot say what serves
    */
-  private Map<String, Set<String>> deployedByRepository() {
+  public Map<String, Set<String>> deployedByRepository() {
     Map<String, Set<String>> byApplication = deployed.byApplication();
     Map<String, Set<String>> byRepository = new TreeMap<>();
     graph

@@ -363,6 +363,14 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/deployed-pacts/interactions",
               Map.of("provider", "{provider}"),
               null),
+          // Where a consumer's UI interactions reach (qits-3316): the landing app's trace page and
+          // `qits userflows trace`.
+          Interaction.read(
+              ProviderStates.A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT,
+              "listUserflowTraces",
+              "/maintenance/api/userflows/traces",
+              Map.of("consumer", "{consumer}"),
+              null),
           // Every other operation (qits-1930): the landing app SDK, and qits-maintenance-frontend
           // through its MaintenanceApi.
           // The adoption journey of one release (MaintenanceApi.adoptionByRelease).

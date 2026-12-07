@@ -617,6 +617,17 @@ GET  /deployed-pacts/interactions?provider=<repo>  → {provider,
                                                                 400 no provider
                                                                 502 a pact jar could not be read
                                                                 503 the deployer did not answer
+GET  /userflows/traces?consumer=<repository>       → {consumer,
+     [&interaction=<slug>]                           traces:[{interaction, routes:[…],
+                                                       calls:[{consumer, provider, operationId,
+                                                         method, path, states:[…], pactVersion,
+                                                         via, eventsRecorded,
+                                                         publishes:[{event, reactions:[call…],
+                                                                     cycle}],
+                                                         calls:[call…], unresolved, cycle}]}],
+                                                     unresolved:[…]}
+                                                                400 no consumer
+                                                                503 the deployer did not answer
 GET  /artifacts                                   → [{ecosystem, name, repository, latest, version,
                                                       occurredAt, sbomStatus, dependentCount,
                                                       behindCount}]
@@ -796,6 +807,50 @@ POST /sbom-check/runs                             → 202 the report above, once
   It FAILS CLOSED: a jar that is missing, unreachable, not a jar or without a pact on the provider is
   a 502 naming the coordinate, never a shorter list. A read jar is cached by coordinate (bounded,
   per process): a released jar never changes. The logic is `control/DeployedPactInteractions`.
+- **`/userflows/traces` is where a consumer's UI interactions reach on the estate** (qits-3316),
+  read by `qits userflows trace` and the landing app's trace page. Same roles as `/deployed-pacts`.
+  `consumer` is required (400 without); a consumer that declares no pact answers an empty list
+  without asking the deployer; without `interaction` every UI interaction is answered. It is joined
+  from what is DEPLOYED — each consumer's pact at its newest deployed version (`/deployed-pacts`'
+  rows, for the providers its latest scan declares in `mt_pact_edge`) with every interaction's
+  `qits-trigger` and `qits-via` (`control/PactJars`), and each provider's newest
+  `golden-masters/index.json` (`control/GoldenMasterIndexes`). The join rules
+  (`control/UserflowTraces`):
+  1. Roots: every interaction of the consumer's deployed pacts whose `qits-trigger.kind` is `ui`,
+     grouped by `qits-trigger.interaction`; `routes` is the distinct `qits-trigger.route` values,
+     sorted.
+  2. The same `(provider, operationId)` under one interaction in several states is one call;
+     `states` lists them, sorted.
+  3. `calls` of a call to `(P, op)`: P's own deployed pacts' interactions whose `qits-trigger` is
+     `{kind: operation, operationId: op}`.
+  4. `publishes` of a call to `(P, op)`: the union of `publishes` over the entries for `op` in the
+     call's states of P's golden-master index. `eventsRecorded` is the index's `publishesRecorded`.
+  5. `reactions` of event `E`: every deployed consumer pact interaction on the estate whose
+     `qits-trigger` is `{kind: event, event: E}`, as calls, expanded by rules 3 to 5.
+  6. A `(provider, operationId)` or event already on the path from the root is emitted once more
+     with `cycle: true` and not expanded (its `publishes` and `calls` are empty). Past 8 calls deep a
+     call is emitted with `unresolved: "depth"`.
+  7. Order everywhere: provider, then operationId, then event name (then consumer, method, path).
+     Two identical asks answer byte-identical bodies.
+
+  **`eventsRecorded: false` means NOT RECORDED, never "publishes nothing"**: the provider's index
+  has no `publishesRecorded` (every provider whose recording does not observe its event bus, and
+  every Go provider), it released no `eu.wohlben.qits:*-golden-masters`, or its index could not be
+  read. `publishes` is then `[]`. Events published after the response returned are never recorded.
+  **`unresolved` says where a trace stops short, and is never a failure**: a provider's index that
+  cannot be read, a provider whose own pact jar cannot be read (its `calls` may be missing some), a
+  state the index does not record the operation in (the consumer's pact and the provider's golden
+  masters disagree), or `depth`. A root pact jar — or, when an event is published, any consumer's
+  jar on the estate — that cannot be read is listed in the top-level `unresolved`. Only the
+  deployer's silence is a 503, as on `/deployed-pacts`. **Which golden masters**: the pact names a
+  provider by repository and the jar by application, and this service stores no
+  `contracts.application` — it does not need to: the provider's release published the jar, so
+  `mt_artifact` holds a maven row `eu.wohlben.qits:<application>-golden-masters` under the
+  provider's repository; the newest such row (by release time, then calver) names both the
+  artifactId and the version. Jars and indexes are cached by coordinate (bounded, per process); the
+  first uncached ask downloads them one after another. The calls below the first hop come from
+  hand-declared `kind: operation` triggers, which nothing checks against code: the trace is as right
+  as the pacts.
 - **The docker rows include the images a pom pins WITHOUT SPELLING THEM OUT, and `via` is how you
   tell.** Container image versions are maven pins now — qits-workspaces pins
   `qits-workspace-daemon-protocol` and `qits-workspace-editor-image`, qits-projects pins

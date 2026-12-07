@@ -236,6 +236,41 @@ components:
           type: array
           items:
             type: string
+    CallDto:
+      type: object
+      properties:
+        consumer:
+          type: string
+        provider:
+          type: string
+        operationId:
+          type: string
+        method:
+          type: string
+        path:
+          type: string
+        states:
+          type: array
+          items:
+            type: string
+        pactVersion:
+          type: string
+        via:
+          type: string
+        eventsRecorded:
+          type: boolean
+        publishes:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishedEventDto"
+        calls:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallDto"
+        unresolved:
+          type: string
+        cycle:
+          type: boolean
     Change:
       type: object
       properties:
@@ -585,6 +620,17 @@ components:
           type: object
           additionalProperties:
             type: string
+    PublishedEventDto:
+      type: object
+      properties:
+        event:
+          type: string
+        reactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallDto"
+        cycle:
+          type: boolean
     ReleaseRequestAutomationsDto:
       type: object
       properties:
@@ -824,6 +870,19 @@ components:
           type: array
           items:
             type: string
+    TraceDto:
+      type: object
+      properties:
+        interaction:
+          type: string
+        routes:
+          type: array
+          items:
+            type: string
+        calls:
+          type: array
+          items:
+            $ref: "#/components/schemas/CallDto"
     TransitiveDto:
       type: object
       properties:
@@ -868,6 +927,19 @@ components:
       type: string
       format: uuid
       pattern: "[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"
+    UserflowTracesDto:
+      type: object
+      properties:
+        consumer:
+          type: string
+        traces:
+          type: array
+          items:
+            $ref: "#/components/schemas/TraceDto"
+        unresolved:
+          type: array
+          items:
+            type: string
   securitySchemes:
     SecurityScheme:
       type: openIdConnect
@@ -1795,6 +1867,46 @@ paths:
         - qits:desk
         - qits:system
         - qits:agent
+  /maintenance/api/userflows/traces:
+    get:
+      summary: "Where a consumer's UI interactions reach: the calls, the events they\
+        \ publish, who reacts and what the providers call in turn"
+      operationId: listUserflowTraces
+      parameters:
+      - name: consumer
+        in: query
+        schema:
+          type: string
+      - name: interaction
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: The traces; empty for a consumer that declares no pact
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserflowTracesDto"
+        "400":
+          description: No consumer named
+        "503":
+          description: The deployed versions could not be read from qits-deployments
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Userflow Traces Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:system
+        - qits:agent
+        - qits:ci-run
 info:
   title: qits-platform-maintenance API
-  version: 2026.1125.194603
+  version: 2026.1207.111030

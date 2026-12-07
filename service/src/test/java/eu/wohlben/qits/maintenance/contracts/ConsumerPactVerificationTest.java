@@ -237,6 +237,12 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_CALL_IT);
   }
 
+  @State(ProviderStates.A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT)
+  Map<String, String> aConsumerWhoseUiInteractionReachesTwoProvidersAndAnEvent() {
+    return states.params(
+        ProviderStates.A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT);
+  }
+
   @State(ProviderStates.BUMPS_OWED_TO_A_REPOSITORY)
   Map<String, String> bumpsOwedToARepository() {
     return states.params(ProviderStates.BUMPS_OWED_TO_A_REPOSITORY);
