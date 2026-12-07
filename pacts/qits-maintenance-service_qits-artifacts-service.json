@@ -1438,6 +1438,179 @@
         }
       },
       "description": "SoftwareRelease: getSbom",
+      "key": "3a7e775c",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a go module with an sbom",
+          "params": {
+            "packageName": "contract-module",
+            "packageType": "go",
+            "version": "2100.101.10101"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "path": {
+            "dataType": "RAW",
+            "expression": "/artifacts/sboms/${packageType}/${packageName}/-/${version}",
+            "type": "ProviderState"
+          }
+        },
+        "method": "GET",
+        "path": "/artifacts/sboms/go/contract-module/-/2100.101.10101"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "components": [
+              {
+                "bom-ref": "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module",
+                "name": "qits.wohlben.eu/contract-golib",
+                "purl": "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module",
+                "version": "v0.21000101.10000"
+              }
+            ],
+            "dependencies": [
+              {
+                "dependsOn": [
+                  "pkg:golang/qits.wohlben.eu/contract-golib@v0.21000101.10000?type=module"
+                ],
+                "ref": "pkg:golang/qits.wohlben.eu/contract-module@v0.21000101.10101?type=module"
+              }
+            ],
+            "metadata": {
+              "component": {
+                "bom-ref": "pkg:golang/qits.wohlben.eu/contract-module@v0.21000101.10101?type=module"
+              }
+            }
+          },
+          "contentType": "application/vnd.cyclonedx+json; version=1.6",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/vnd.cyclonedx+json; version=1.6"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.components": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.components[*].bom-ref": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.components[*].name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.components[*].purl": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.components[*].version": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.dependencies": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.dependencies[*].dependsOn": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type",
+                  "min": 0
+                }
+              ]
+            },
+            "$.dependencies[*].dependsOn[*]": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.dependencies[*].ref": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.metadata.component.bom-ref": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/vnd\\.cyclonedx\\+json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-artifacts-service",
+            "operationId": "getSbom"
+          },
+          "qits-trigger": {
+            "app": "qits-maintenance-service",
+            "event": "SoftwareRelease",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "SoftwareRelease: getSbom",
       "key": "ab90db57",
       "pending": false,
       "providerStates": [

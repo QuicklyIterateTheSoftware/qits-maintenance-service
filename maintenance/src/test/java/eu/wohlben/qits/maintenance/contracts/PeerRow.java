@@ -76,7 +76,10 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
           Clients.wire(new CiClient(), peers),
           Clients.wire(new SystemClient(), peers),
           Clients.wire(new DeployedVersions(), peers),
-          Clients.wire(new SbomClient(), peers),
+          Clients.set(
+              Clients.wire(new SbomClient(), peers),
+              "config",
+              Clients.goModulePrefix(ArtifactsContract.GO_MODULE_PREFIX)),
           Clients.wire(new ChangelogClient(), peers),
           Clients.wire(OpenAdoptionGate.on(new LatestResolver()), peers),
           Clients.wire(new ArtifactPresence(), peers),

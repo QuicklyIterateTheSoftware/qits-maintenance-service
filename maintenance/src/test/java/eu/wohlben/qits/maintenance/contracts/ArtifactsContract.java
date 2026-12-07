@@ -11,6 +11,8 @@ import eu.wohlben.qits.maintenance.control.PactJars;
 import eu.wohlben.qits.maintenance.error.SbomCheckFailedException;
 import eu.wohlben.qits.maintenance.latest.LatestLookup;
 import eu.wohlben.qits.maintenance.model.PinKind;
+import eu.wohlben.qits.maintenance.sbom.CycloneDxParser;
+import eu.wohlben.qits.maintenance.sbom.ParsedSbom;
 import eu.wohlben.qits.maintenance.sbom.SbomClient;
 import eu.wohlben.qits.pact.consumer.GoldenInteraction;
 import eu.wohlben.qits.pact.consumer.GoldenMasters;
@@ -37,6 +39,18 @@ final class ArtifactsContract {
 
   static final String AN_SBOM_PUBLISHED = "an sbom published for the coordinate";
   static final String NO_SBOM_PUBLISHED = "no sbom published for the coordinate";
+
+  /**
+   * A go module's CycloneDX document (cyclonedx-gomod), recorded under the name its release declared
+   * — {@code contract-module}, below the platform prefix (qits-3302).
+   */
+  static final String A_GO_MODULE_WITH_AN_SBOM = "a go module with an sbom";
+
+  /**
+   * The platform's Go module prefix as the contract's SBOM client is configured with it: the one the
+   * recorded document's purls carry. A go row holds the full module path; the client drops this.
+   */
+  static final String GO_MODULE_PREFIX = "qits.wohlben.eu";
   static final String A_REPOSITORY_WITH_PUBLISHED_CHANGELOGS =
       "a repository with published changelogs";
   static final String A_REPOSITORY_WITH_NO_CHANGELOG = "a repository with no changelog";
@@ -102,6 +116,37 @@ final class ArtifactsContract {
                 SbomClient.SbomAnswer answer =
                     peers.sboms().fetch(p.get("packageType"), p.get("packageName"), p.get("version"));
                 assertEquals(SbomClient.Outcome.FOUND, answer.outcome(), answer.reason());
+              }),
+          // A go row holds the module path (qits-3180); qits-artifacts keys the document by the
+          // declared name, so the client drops the platform prefix before it asks (qits-3216).
+          // The row hands it the full path and the mock answers only the bare-name path.
+          new PeerRow(
+              GoldenInteraction.of(
+                      Trigger.event("SoftwareRelease"), A_GO_MODULE_WITH_AN_SBOM, "getSbom")
+                  .consumes(SBOM)
+                  .anyLength("components", "dependencies", "dependencies[].dependsOn"),
+              (peers, p) -> {
+                String declared = p.get("packageName", "contract-module");
+                String version = p.get("version", "2100.101.10101");
+                SbomClient.SbomAnswer answer =
+                    peers.sboms().fetch("go", GO_MODULE_PREFIX + "/" + declared, version);
+                assertEquals(SbomClient.Outcome.FOUND, answer.outcome(), answer.reason());
+                assertTrue(
+                    answer.url().endsWith("/artifacts/sboms/go/" + declared + "/-/" + version),
+                    answer.url());
+                ParsedSbom sbom = CycloneDxParser.parse(answer.document());
+                assertEquals(List.of(), sbom.problems());
+                assertEquals(
+                    "pkg:golang/" + GO_MODULE_PREFIX + "/contract-module@v0.21000101.10101?type=module",
+                    sbom.rootRef());
+                // The arrays are bound at any length, so the mock answers each with its first
+                // recorded element: the golib the module itself depends on.
+                assertFalse(sbom.components().isEmpty());
+                ParsedSbom.Component golib = sbom.components().get(0);
+                assertEquals(Ecosystem.GO, golib.ecosystem());
+                assertEquals(GO_MODULE_PREFIX + "/contract-golib", golib.name());
+                assertEquals("v0.21000101.10000", golib.version());
+                assertTrue(golib.direct(), "the module's own dependsOn names it");
               }),
           new PeerRow(
               GoldenInteraction.of(Trigger.event("SoftwareRelease"), NO_SBOM_PUBLISHED, "getSbom"),
