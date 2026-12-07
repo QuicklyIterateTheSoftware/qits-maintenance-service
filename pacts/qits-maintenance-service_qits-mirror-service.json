@@ -154,8 +154,8 @@
               "1.0.0": {
                 "description": "a synthetic package for contract-package",
                 "dist": {
-                  "integrity": "sha512-BAVU7ugFkQMv0Fyqmm3KYabx175+CeM8DVOhxi9PEG1wAgLVEmqhKogYfU9v7XnzHEWsp7O8xqQdz5LzewsjHQ==",
-                  "shasum": "eea7afb0e52f0a777189b5b57d594ea7e1be3259",
+                  "integrity": "sha512-EEv9zL80e8uqnmJNEWLgAEFDJ4c2vriGAK6CCXQzr2wJNOwGV+7RH+TmdSEXys7Am0KcmG+Mm4NjFl3B/ZQqrA==",
+                  "shasum": "9f5e3ae97cf81a6f8deec30ba3f724b94f6972f6",
                   "tarball": ""
                 },
                 "license": "MIT",
@@ -166,8 +166,8 @@
               "1.1.0": {
                 "description": "a synthetic package for contract-package",
                 "dist": {
-                  "integrity": "sha512-d5Di94QUbKNryqtiLVSOUl2Hh7PFDajyKGkDqiOJ9r2MADuxNqDXcfhDpfc380WMxqsR44FyCHKrzM7I19UZIQ==",
-                  "shasum": "a1cf29c74cdd31b20a1a667000e81a859192feb9",
+                  "integrity": "sha512-/5NXShqA8nPOM2O5IP7h0tHsuwSi+JessqtSwL1oAwZ6Kz8NrWlNu5Z66Zi9O9D9wedzmNnKOZW+5/45E3mVhg==",
+                  "shasum": "53215c81d15bdbc334e8958e852e7146dfdfeb15",
                   "tarball": ""
                 },
                 "license": "MIT",
