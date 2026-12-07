@@ -69,7 +69,7 @@
              every internal pin: a qits-maintenance bump on its property, gated here. Do not
              hand-edit one to chase a release. -->
         <qits.ci-golden-masters.version>2026.1207.95501</qits.ci-golden-masters.version>
-        <qits.deployments-golden-masters.version>2026.1207.71513</qits.deployments-golden-masters.version>
+        <qits.deployments-golden-masters.version>2026.1207.132712</qits.deployments-golden-masters.version>
         <qits.artifacts-golden-masters.version>2026.1207.63116</qits.artifacts-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1207.72406</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
