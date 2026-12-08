@@ -76,14 +76,14 @@ class GitlinkNpmPinsTest {
     // The frontend is a catalogued repository — which is what tells the scan which project the git
     // host addresses it under.
     peers.answer(
-        PeerTarget.PROJECTS,
-        "/projects/api/repositories",
+        PeerTarget.GITHOST,
+        "/githost/api/repository-records",
         FakePeers.Scripted.ok(
             "{\"repositories\":["
                 + "{\"id\":\"" + Fixture.CATALOG_ID + "\",\"projectId\":\"" + Fixture.PROJECT
-                + "\",\"name\":\"" + Fixture.REPOSITORY + "\",\"mainBranch\":\"main\"},"
+                + "\",\"name\":\"" + Fixture.REPOSITORY + "\",\"mainBranch\":\"main\",\"declared\":true},"
                 + "{\"id\":\"r-front\",\"projectId\":\"" + Fixture.PROJECT
-                + "\",\"name\":\"" + FRONTEND + "\",\"mainBranch\":\"main\"}]}"));
+                + "\",\"name\":\"" + FRONTEND + "\",\"mainBranch\":\"main\",\"declared\":true}]}"));
   }
 
   /** The frontend's tree at {@code sha}: a package.json and the lock that resolves it. */

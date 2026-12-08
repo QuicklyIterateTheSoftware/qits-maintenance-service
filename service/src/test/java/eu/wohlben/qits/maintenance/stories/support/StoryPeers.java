@@ -118,6 +118,9 @@ public final class StoryPeers {
   private final Map<String, List<String>> bodies = new ConcurrentHashMap<>();
   private volatile boolean reachable = true;
 
+  /** While dark, the one path that still answers, or null — see {@link #darkExcept}. */
+  private volatile String spared;
+
   private StoryPeers(String name) {
     this.name = name;
     String anchor = ANCHOR_PREFIX + name;
@@ -271,6 +274,18 @@ public final class StoryPeers {
     control("reachable", Map.of("X-Value", Boolean.toString(value)), new byte[0]);
   }
 
+  /**
+   * Dark like {@code reachable(false)}, except at exactly {@code path}, which keeps answering.
+   *
+   * <p>The git host also serves the catalog since qits-3387. The outage story is about the git
+   * reads, so it keeps the catalog answering; a catalog that cannot be read is a failed scan that
+   * marks nothing, which {@code ScanReconciliationTest} covers. {@code reachable(true)} ends it.
+   */
+  public void darkExcept(String path) {
+    control(
+        "reachable", Map.of("X-Value", "false", "X-Spared", encodeHeader(path)), new byte[0]);
+  }
+
   // --- what the tap reads ------------------------------------------------------------------------
 
   /**
@@ -353,7 +368,7 @@ public final class StoryPeers {
       bodies.computeIfAbsent(decoded, key -> Collections.synchronizedList(new ArrayList<>()))
           .add(Base64.getEncoder().encodeToString(body));
     }
-    if (!reachable) {
+    if (!reachable && !decoded.equals(spared)) {
       // Recorded BEFORE the connection goes away — this is the one exchange whose evidence would
       // otherwise not exist, and it is the evidence the outage story is entirely about.
       record(method, wire, DROPPED, authorization);
@@ -406,6 +421,8 @@ public final class StoryPeers {
       }
       case "reachable" -> {
         reachable = Boolean.parseBoolean(exchange.getRequestHeaders().getFirst("X-Value"));
+        String sparedPath = exchange.getRequestHeaders().getFirst("X-Spared");
+        spared = sparedPath == null ? null : decodeHeader(sparedPath);
         respond(exchange, 200, "text/plain", new byte[0], Map.of());
       }
       case "recording" -> {

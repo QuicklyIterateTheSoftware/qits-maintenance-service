@@ -336,8 +336,9 @@ public class SbomCheckService {
   }
 
   /**
-   * <b>A PRE-CHANGE ROW'S PROJECT, from its repository</b> — through qits-projects' catalog listing
-   * ({@code GET /projects/api/repositories}, {@link CatalogReader}, which admits {@code qits:system}),
+   * <b>A PRE-CHANGE ROW'S PROJECT, from its repository</b> — through the githost's catalog listing
+   * ({@code GET /githost/api/repository-records}, {@link CatalogReader}, which admits {@code
+   * qits:system}; qits-projects answered it before qits-3387),
    * read at most once per run and only when a counted row needs it.
    *
    * <p>Every row released before V14 carries no project, and after the GC those are exactly the rows

@@ -6,7 +6,8 @@ import java.util.Optional;
  * What kind of thing a repository is, as qits-projects classifies it.
  *
  * <p><b>This is a FOREIGN vocabulary, transcribed.</b> The enum lives in qits-projects, which owns
- * the value and answers it on {@code GET /projects/api/repositories} serialized by name. This copy
+ * the value; the githost answers it on {@code GET /githost/api/repository-records} serialized by
+ * name (qits-3387). This copy
  * is the same transcription the {@code bus/} payload records are: binding to somebody else's class
  * would make their next refactor this service's compile error, and the wire is the contract either
  * way.

@@ -21,18 +21,22 @@ package eu.wohlben.qits.maintenance.peer;
 public enum PeerTarget {
 
   /**
-   * qits-projects — the catalog, the name-addressed coordinate every other read uses, and since the
-   * release door was retired the RELEASE ASK as well.
+   * qits-projects — the RELEASE ASK, since the release door was retired, and the SBOM check's
+   * tickets. The catalog moved to {@link #GITHOST} (qits-3387).
    *
    * <p>A bump that ends SUCCEEDED opens a release request here on the branch it just pushed:
    * {@code POST /projects/api/repositories/<repoId>/release-requests}, addressed by the catalog row's
    * own id. See {@link eu.wohlben.qits.maintenance.bump.ReleaseRequestClient}. It is the same
-   * credential every catalog read already mints — the route admits {@code qits:system}, which is what
+   * credential every peer read already mints — the route admits {@code qits:system}, which is what
    * {@link PeerClient} presents — so the write cost this service nothing a read did not already have.
    */
   PROJECTS("qits.maintenance.targets.projects-url"),
 
-  /** qits-githost — the manifests, read at one revision per repository. */
+  /**
+   * qits-githost — the manifests, read at one revision per repository, and since qits-3387 the
+   * catalog: {@code GET /githost/api/repository-records} ({@link
+   * eu.wohlben.qits.maintenance.catalog.CatalogReader}).
+   */
   GITHOST("qits.maintenance.targets.githost-url"),
 
   /** qits-ci — the trigger that applies a bump, and the run it names. */

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import eu.wohlben.qits.maintenance.githost.FileLookup;
 import eu.wohlben.qits.maintenance.githost.GitHostReader;
 import eu.wohlben.qits.maintenance.githost.GitHostRefs;
@@ -17,7 +18,11 @@ import java.util.List;
  * <b>What qits-maintenance asks qits-githost, and why</b> (ticket qits-1149): the manifests a scan
  * reads at one revision ({@link GitHostReader}: root tree, directory, blob, recursive tree, and
  * whether main contains a released commit), and the automation branches a sweep lists and deletes
- * ({@link GitHostRefs}).
+ * ({@link GitHostRefs}). Since qits-3387 also the catalog every scan and the daily SBOM check read
+ * ({@link CatalogReader}): the githost's repository rows, which qits-projects answered before.
+ *
+ * <p><b>The catalog row binds {@code declared}</b>: a row without it makes the reader refuse the
+ * whole answer. The state {@value #A_WRAPPER_REPOSITORY} lists a declared and an undeclared row.
  *
  * <p><b>Every tree read binds {@code Git-Commit-Sha}</b>: a listing without it is unreachable to
  * the reader, which pins nothing at a revision it cannot name. A blob is read as text, which the
@@ -32,6 +37,7 @@ final class GitHostContract {
   static final GoldenMasters GITHOST = GoldenMasters.of("qits-githost-goservice", "qits-githost");
 
   static final String FILES_ON_MAIN = "a repository with files on main";
+  static final String A_WRAPPER_REPOSITORY = "a project with a wrapper repository";
   static final String A_WRAPPER_WITH_A_SUBMODULE = "a wrapper repository with a submodule";
   static final String MISSING_THE_COMMIT = "a repository missing the requested commit";
   static final String MISSING_THE_PATH = "a repository missing the requested path";
@@ -50,8 +56,28 @@ final class GitHostContract {
   static final GoldenInteraction ROOT_OF_THE_MISSING_PATH =
       GoldenInteraction.of(SCAN, MISSING_THE_PATH, "getRootTree").readsHeader("Git-Commit-Sha");
 
+  /** {@link CatalogReader#read}: each repository's coordinates, its kind, and whether declared. */
+  static final List<String> CATALOG =
+      List.of(
+          "repositories[].id",
+          "repositories[].projectId",
+          "repositories[].name",
+          "repositories[].mainBranch",
+          "repositories[].archetype",
+          "repositories[].declared");
+
   static final List<PeerRow> ROWS =
       List.of(
+          new PeerRow(
+              GoldenInteraction.of(SCAN, A_WRAPPER_REPOSITORY, "listRepositoryRecords")
+                  .consumes(CATALOG)
+                  .anyLength("repositories"),
+              (peers, p) -> {
+                CatalogReader.Result read = peers.catalog().read();
+                assertTrue(read.ok(), read.error());
+                assertFalse(read.entries().isEmpty());
+                read.entries().forEach(entry -> assertFalse(entry.name().isBlank()));
+              }),
           new PeerRow(
               GoldenInteraction.of(SCAN, FILES_ON_MAIN, "getRootTree")
                   .consumes(ENTRIES)
