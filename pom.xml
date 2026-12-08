@@ -73,6 +73,10 @@
         <qits.artifacts-golden-masters.version>2026.1207.63116</qits.artifacts-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1208.101250</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1202.215958</qits.idp-golden-masters.version>
+        <!-- qits-certificates-client (qits-3258): the public certificate held in memory, served per
+             handshake, so a new one needs no restart. -->
+        <qits.certificates-client.version>2026.1207.215620</qits.certificates-client.version>
+        <qits.certificates-golden-masters.version>2026.1207.165839</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1207.72920</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1208.135211</qits.system-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
@@ -461,6 +465,16 @@
                 <groupId>eu.wohlben.qits</groupId>
                 <artifactId>qits-ingress-core</artifactId>
                 <version>${qits.ingress-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-certificates-client</artifactId>
+                <version>${qits.certificates-client.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>eu.wohlben.qits</groupId>
+                <artifactId>qits-certificates-golden-masters</artifactId>
+                <version>${qits.certificates-golden-masters.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

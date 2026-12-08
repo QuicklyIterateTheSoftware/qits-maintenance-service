@@ -105,6 +105,22 @@ class NativeConfigResolutionTest {
   }
 
   @Test
+  void theCertificateClientKeepsItsDefaults() throws Exception {
+    // qits-certificates-client (qits-3258) ships no config source; its mapping defaults hold in
+    // both builds: the fetch starts with the TLS listener, from its default URL. A line in a
+    // configuration file would be a build-time value in the native image.
+    SmallRyeConfig config = nativeConfig(DEPLOYER);
+    for (String key :
+        List.of(
+            "qits.certificates.client.enabled",
+            "qits.certificates.client.url",
+            "qits.certificates.client.poll",
+            "qits.certificates.client.timeout")) {
+      assertNull(config.getRawValue(key), key + " is set");
+    }
+  }
+
+  @Test
   void noConfigurationFileSetsAKeyTheLibrarySets() throws Exception {
     // Such a line holds in the JVM build and silently not in the native image.
     for (Path file : FILES) {
