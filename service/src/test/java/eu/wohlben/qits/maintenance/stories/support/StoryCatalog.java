@@ -121,8 +121,8 @@ public final class StoryCatalog {
 
   // --- the peers' own routes ---------------------------------------------------------------------
 
-  /** The whole catalog, in one call. It takes no paging and no filter. */
-  public static final String CATALOG_PATH = "/projects/api/repositories";
+  /** The whole catalog, in one call, on the githost (qits-3387). It takes no paging and no filter. */
+  public static final String CATALOG_PATH = "/githost/api/repository-records";
 
   /** Where a bump is asked for. */
   public static final String TRIGGER_PATH = "/ci/api/events/trigger";
@@ -459,17 +459,18 @@ public final class StoryCatalog {
    * steps rather than a second fixture.
    */
   public static void arm() {
-    StoryPeers projects = StoryPeers.named(StoryTarget.PROJECTS);
+    // qits-projects is started for the release ask only: the catalog is the githost's (qits-3387).
+    StoryPeers.named(StoryTarget.PROJECTS);
     StoryPeers githost = StoryPeers.named(StoryTarget.GITHOST);
     StoryPeers artifacts = StoryPeers.named(StoryTarget.ARTIFACTS);
     StoryPeers mirror = StoryPeers.named(StoryTarget.MIRROR);
     // qits-ci is started here too, so its address is in the launch command; what it ANSWERS is armed
     // by the bump stories, because a trigger's answer is the thing those stories move. The release
     // ask is armed there too, by the one story whose branch moved — and it lands on qits-projects,
-    // which is already started for the catalog.
+    // which is already started above.
     StoryPeers.named(StoryTarget.CI);
 
-    // THE CATALOG, with a row that has no name. qits-projects lists rows whose alias is unset, every
+    // THE CATALOG, on the githost (qits-3387), with a row that has no name. The githost lists rows whose alias is unset, every
     // read this service makes is name-addressed, and a scan must skip such a row rather than fail on
     // it — so the fixture carries one.
     //
@@ -478,15 +479,15 @@ public final class StoryCatalog {
     // repository is classified and the second is not, which is what makes "a repository nobody
     // classified is still scanned, still listed and still pins things" a thing the story shows
     // rather than a sentence in a comment.
-    projects.json(
+    githost.json(
         CATALOG_PATH,
         "{\"repositories\":["
             + "{\"id\":\"" + CATALOG_ID + "\",\"projectId\":\"" + PROJECT + "\",\"name\":\"" + REPOSITORY
-            + "\",\"mainBranch\":\"main\",\"archetype\":\"" + ARCHETYPE + "\"},"
+            + "\",\"mainBranch\":\"main\",\"archetype\":\"" + ARCHETYPE + "\",\"declared\":true},"
             + "{\"id\":\"r2\",\"projectId\":\"" + PROJECT + "\",\"name\":\"" + SECOND_REPOSITORY
-            + "\",\"mainBranch\":\"main\",\"archetype\":null},"
+            + "\",\"mainBranch\":\"main\",\"archetype\":null,\"declared\":true},"
             + "{\"id\":\"r3\",\"projectId\":\"" + PROJECT + "\",\"name\":null,"
-            + "\"mainBranch\":\"main\"}]}");
+            + "\"mainBranch\":\"main\",\"declared\":true}]}");
 
     // THE GIT HOST. The head is resolved once per repository — a read of the root tree at `main`
     // that both resolves the branch and proves the repository is readable — and every manifest is

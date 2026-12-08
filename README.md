@@ -19,7 +19,7 @@ The contract — routes, model, config keys, schedules and the bump payload — 
 
 | Fact | Peer | How |
 |---|---|---|
-| the catalog | qits-projects | `GET /projects/api/repositories`; a row with no `name` has no address and is skipped. The row's `id` is kept as `mt_repository.catalog_id` — never an address here, and the only way another context's spelling of a repository is read back as a name. Its nullable `archetype` (SERVICE, DAEMON, LIBRARY, FRONTEND, CLI, IMAGE, PROJECT, SERVICE_TEMPLATE, FORK) is kept beside it as `mt_repository.archetype` (V6) and served on both repository DTOs, so what a repository IS is a column rather than a read per row; the vocabulary is qits-projects' own, so it is stored **verbatim, unvalidated and with no check constraint**, and an unrecognised word costs a repository nothing but a typed reading — the one archetype anything acts on is `PROJECT`, which the downstream closure excludes. **The listing is authoritative in both directions**: what it stops naming goes ABSENT — see below |
+| the catalog | qits-githost | `GET /githost/api/repository-records` (qits-projects before qits-3387; the githost follows its rows, up to about a minute behind); a row with no `name` has no address and is skipped, and a row without a boolean `declared` makes the whole answer malformed, so the read fails and nothing is scanned from it. The row's `id` is kept as `mt_repository.catalog_id` — never an address here, and the only way another context's spelling of a repository is read back as a name. Its nullable `archetype` (SERVICE, DAEMON, LIBRARY, FRONTEND, CLI, IMAGE, PROJECT, SERVICE_TEMPLATE, FORK) is kept beside it as `mt_repository.archetype` (V6) and served on both repository DTOs, so what a repository IS is a column rather than a read per row; the vocabulary is qits-projects' own, so it is stored **verbatim, unvalidated and with no check constraint**, and an unrecognised word costs a repository nothing but a typed reading — the one archetype anything acts on is `PROJECT`, which the downstream closure excludes. **The listing is authoritative in both directions**: what it stops naming goes ABSENT — see below |
 | manifests at `main` | qits-githost | `GET /git/<project>/<repo>/tree/<rev>[/<path>]` and `…/blob/<rev>/<path>` |
 | whether a repository is owed bumps | qits-githost | `.config/qits/maintenance.yml` (`dependency-bumps`) and `.config/qits/repository.yml` (`repository.archived`), read at the same sha as the manifests on a scan and at the fold by the `dependency-bump` automation; see **Switching the bumps off** (qits-1784) |
 | internal latest | qits-artifacts | maven `maven-metadata.xml`, npm packument, OCI `/<name>/tags/list` |
@@ -717,7 +717,7 @@ POST /sbom-check/runs                             → 202 the report above, once
   MISSING, FAILED, or PENDING past `pending-grace`, whose version is still in qits-artifacts, and
   which names a project — no cut-off on age. `reason` is MISSING, FAILED or PENDING. A row with no
   project (released before V14) has it resolved from its repository through the catalog listing
-  (`GET /projects/api/repositories`) — exact catalog id, or an exact name exactly one project carries
+  (`GET /githost/api/repository-records`) — exact catalog id, or an exact name exactly one project carries
   — and written back; ambiguous, unknown or an unreadable catalog is a `warnings` line, never a
   ticket. Presence is read from listings that record no access
   (`maven-metadata.xml`, the packument, `/v2/<name>/tags/list`,

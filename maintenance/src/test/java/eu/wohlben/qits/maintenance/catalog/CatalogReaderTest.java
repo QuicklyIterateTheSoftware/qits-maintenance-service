@@ -8,19 +8,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.maintenance.model.RepositoryArchetype;
+import com.sun.net.httpserver.HttpServer;
+import eu.wohlben.qits.maintenance.peer.PeerTarget;
+import eu.wohlben.qits.maintenance.peer.TestPeerClient;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
  * <b>Reading one row of somebody else's listing.</b>
  *
- * <p>Every field here belongs to qits-projects, and the whole subject of this class is what happens
+ * <p>Every field here belongs to the githost (qits-projects before qits-3387), and the whole subject of this class is what happens
  * when a field is missing, null, or a word this service has never heard of. A parser that treated
  * any of the three as an error would turn the next change over there into a scan that stops.
  *
- * <p>It reads {@code entry} directly rather than through {@link CatalogReader#read()}: the peer
- * client, the token and the transport are somebody else's tests, and the decision under examination
- * is taken on one {@code JsonNode}.
+ * <p>The row tests read {@code entry} directly: that decision is taken on one {@code JsonNode}. The
+ * tests at the end drive {@link CatalogReader#read()} over HTTP against a stand-in githost.
  */
 class CatalogReaderTest {
 
@@ -140,27 +147,154 @@ class CatalogReaderTest {
             .declared());
   }
 
-  /**
-   * <b>A provider older than the field answers no key at all</b>, and that must keep every row
-   * maintained: reading it as false would undeclare the whole estate the day this shipped first.
-   */
+  // --- the whole read, over HTTP, against a stand-in githost (qits-3387) --------------------------
+
+  /** The listing is asked of the githost, with the bearer, and every addressable row is kept. */
   @Test
-  void aRowWithNoDeclaredKeyIsDeclared() {
-    assertTrue(parse("{\"projectId\":\"qits\",\"name\":\"qits-ci-service\"}").declared());
+  void theCatalogIsReadFromTheGithostWithTheBearer() throws Exception {
+    try (Stand githost = Stand.answering(200, LISTING)) {
+      CatalogReader.Result read = githost.reader().read();
+      assertTrue(read.ok(), read.error());
+      assertEquals(List.of(PeerTarget.GITHOST), githost.peers.asked);
+      assertEquals("/githost/api/repository-records", githost.path);
+      assertEquals("Bearer a-contract-test-bearer", githost.authorization);
+      assertEquals(2, read.entries().size(), "the nameless row is skipped: " + read.entries());
+      CatalogEntry first = read.entries().get(0);
+      assertEquals(
+          new CatalogEntry("qits", "qits-ci-service", "trunk", "r1", "SERVICE", true), first);
+      CatalogEntry second = read.entries().get(1);
+      assertEquals("main", second.mainBranch(), "a missing main branch reads as main");
+      assertFalse(second.declared());
+    }
   }
 
-  /** Null, and a value that is not a boolean, read the same way as an absent key. */
+  /** An empty listing is a read that succeeded: the scan decides what an empty catalog means. */
   @Test
-  void aNullOrNonBooleanDeclaredIsDeclared() {
-    assertTrue(
-        parse("{\"projectId\":\"qits\",\"name\":\"qits-ci-service\",\"declared\":null}")
-            .declared());
-    assertTrue(
-        parse(
-                "{\"projectId\":\"qits\",\"name\":\"qits-ci-service\","
-                    + "\"declared\":\"false\"}")
-            .declared(),
-        "a string is not the boolean the contract pins");
+  void anEmptyListingIsAnEmptyCatalogAndNoFailure() throws Exception {
+    try (Stand githost = Stand.answering(200, "{\"repositories\":[]}")) {
+      CatalogReader.Result read = githost.reader().read();
+      assertTrue(read.ok(), read.error());
+      assertTrue(read.entries().isEmpty());
+    }
+  }
+
+  /** A githost that is down is a failed read, never an exception and never an empty catalog. */
+  @Test
+  void aGithostThatIsDownIsAFailedRead() throws Exception {
+    Stand githost = Stand.answering(200, LISTING);
+    githost.close();
+    CatalogReader.Result read = githost.reader().read();
+    assertFalse(read.ok());
+    assertTrue(read.entries().isEmpty());
+    assertTrue(read.error().startsWith("the catalog could not be read"), read.error());
+  }
+
+  /** An error status, a refusal or a 404 alike, is a failed read. */
+  @Test
+  void anErrorStatusIsAFailedRead() throws Exception {
+    for (int status : new int[] {404, 403, 503}) {
+      try (Stand githost = Stand.answering(status, "{\"error\":\"no\"}")) {
+        CatalogReader.Result read = githost.reader().read();
+        assertFalse(read.ok(), "status " + status);
+        assertTrue(read.entries().isEmpty());
+        assertTrue(read.error().startsWith("the catalog could not be read"), read.error());
+      }
+    }
+  }
+
+  /** A body with no repositories array is a failed read. */
+  @Test
+  void anAnswerWithNoRepositoriesArrayIsAFailedRead() throws Exception {
+    for (String body : new String[] {"{}", "{\"repositories\":{}}", "[]", "not json"}) {
+      try (Stand githost = Stand.answering(200, body)) {
+        CatalogReader.Result read = githost.reader().read();
+        assertFalse(read.ok(), body);
+        assertTrue(read.entries().isEmpty());
+      }
+    }
+  }
+
+  /**
+   * <b>A row without a boolean {@code declared} makes the whole answer malformed</b> (qits-3387).
+   * Reading it as true would make this service bump repositories their project no longer
+   * declares, so nothing is read from such an answer — not even its well-formed rows.
+   */
+  @Test
+  void aRowWithoutABooleanDeclaredFailsTheWholeRead() throws Exception {
+    for (String declared : new String[] {"", ",\"declared\":null", ",\"declared\":\"true\""}) {
+      String body =
+          "{\"repositories\":["
+              + "{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"qits-ci-service\",\"declared\":true},"
+              + "{\"id\":\"r2\",\"projectId\":\"qits\",\"name\":\"qits-ci-daemon\"" + declared + "}]}";
+      try (Stand githost = Stand.answering(200, body)) {
+        CatalogReader.Result read = githost.reader().read();
+        assertFalse(read.ok(), "declared " + declared);
+        assertTrue(read.entries().isEmpty(), "nothing is scanned from a malformed answer");
+        assertTrue(read.error().contains("without a boolean declared (id r2)"), read.error());
+      }
+    }
+  }
+
+  /** The nameless row is checked too: a malformed answer is malformed whichever row shows it. */
+  @Test
+  void aNamelessRowWithoutDeclaredFailsTheReadToo() throws Exception {
+    try (Stand githost =
+        Stand.answering(200, "{\"repositories\":[{\"projectId\":\"qits\",\"name\":null}]}")) {
+      CatalogReader.Result read = githost.reader().read();
+      assertFalse(read.ok());
+      assertTrue(read.error().contains("(id none)"), read.error());
+    }
+  }
+
+  private static final String LISTING =
+      "{\"repositories\":["
+          + "{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"qits-ci-service\","
+          + "\"mainBranch\":\"trunk\",\"archetype\":\"SERVICE\",\"declared\":true},"
+          + "{\"id\":\"r2\",\"projectId\":\"qits\",\"name\":\"qits-old-daemon\","
+          + "\"mainBranch\":null,\"declared\":false},"
+          + "{\"id\":\"r3\",\"projectId\":\"qits\",\"name\":null,\"declared\":true}]}";
+
+  /** A one-route githost on a loopback port: it answers every request the same and keeps the last. */
+  private static final class Stand implements AutoCloseable {
+    final HttpServer server;
+    final TestPeerClient peers;
+    volatile String path;
+    volatile String authorization;
+
+    private Stand(HttpServer server) {
+      this.server = server;
+      this.peers = new TestPeerClient("http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    static Stand answering(int status, String body) throws IOException {
+      HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+      Stand stand = new Stand(server);
+      server.createContext(
+          "/",
+          exchange -> {
+            stand.path = exchange.getRequestURI().getPath();
+            stand.authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(status, bytes.length);
+            try (var out = exchange.getResponseBody()) {
+              out.write(bytes);
+            }
+          });
+      server.start();
+      return stand;
+    }
+
+    CatalogReader reader() {
+      CatalogReader reader = new CatalogReader();
+      reader.peers = peers;
+      return reader;
+    }
+
+    @Override
+    public void close() {
+      server.stop(0);
+    }
   }
 
   /** A row with no addressable name is still skipped, archetype or no archetype. */

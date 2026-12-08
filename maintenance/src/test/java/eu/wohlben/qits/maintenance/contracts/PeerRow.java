@@ -3,6 +3,7 @@ package eu.wohlben.qits.maintenance.contracts;
 import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.SystemClient;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogClient;
+import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import eu.wohlben.qits.maintenance.control.DeployedVersions;
 import eu.wohlben.qits.maintenance.control.PactJars;
 import eu.wohlben.qits.maintenance.githost.GitHostReader;
@@ -58,7 +59,7 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
     }
   }
 
-  /** Every peer client this service has, each over one {@link PeerClient}. */
+  /** Every peer client this service has but qits-projects', each over one {@link PeerClient}. */
   record Peers(
       CiClient ci,
       SystemClient system,
@@ -69,7 +70,8 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
       ArtifactPresence presence,
       GitHostRefs refs,
       GitHostReader git,
-      PactJars pactJars) {
+      PactJars pactJars,
+      CatalogReader catalog) {
 
     static Peers over(PeerClient peers) {
       return new Peers(
@@ -85,7 +87,8 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
           Clients.wire(new ArtifactPresence(), peers),
           Clients.wire(new GitHostRefs(), peers),
           Clients.wire(new GitHostReader(), peers),
-          Clients.wire(new PactJars(), peers));
+          Clients.wire(new PactJars(), peers),
+          Clients.wire(new CatalogReader(), peers));
     }
   }
 

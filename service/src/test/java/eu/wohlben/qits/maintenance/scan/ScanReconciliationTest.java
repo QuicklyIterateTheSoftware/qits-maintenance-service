@@ -347,7 +347,7 @@ class ScanReconciliationTest {
   void aCatalogReadThatFailedReconcilesNothing() {
     seedTheGhost("2026.811.1");
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.GITHOST,
         CatalogReader.PATH,
         FakePeers.Scripted.unreachable("connection refused"));
 
@@ -432,7 +432,7 @@ class ScanReconciliationTest {
   void aScanOfOneRepositoryOverAFailedOrEmptyCatalogRetiresNothing() {
     seedTheGhost("2026.811.1");
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.GITHOST,
         CatalogReader.PATH,
         FakePeers.Scripted.unreachable("connection refused"));
     UUID failed = scans.request(ScanScope.ALL, Fixture.REPOSITORY, ScanTrigger.EVENT);
@@ -565,7 +565,7 @@ class ScanReconciliationTest {
           .append("\",\"mainBranch\":\"main\",\"declared\":true}");
     }
     peers.answer(
-        PeerTarget.PROJECTS, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
+        PeerTarget.GITHOST, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
   }
 
   /** The catalog, listing each name under the catalog id it is mapped to. */
@@ -583,10 +583,10 @@ class ScanReconciliationTest {
           .append(Fixture.PROJECT)
           .append("\",\"name\":\"")
           .append(entry.getKey())
-          .append("\",\"mainBranch\":\"main\"}");
+          .append("\",\"mainBranch\":\"main\",\"declared\":true}");
     }
     peers.answer(
-        PeerTarget.PROJECTS, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
+        PeerTarget.GITHOST, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
   }
 
   /** The catalog, listing exactly these names. Nothing else in the peers changes. */
@@ -602,10 +602,10 @@ class ScanReconciliationTest {
           .append(Fixture.PROJECT)
           .append("\",\"name\":\"")
           .append(names[i])
-          .append("\",\"mainBranch\":\"main\"}");
+          .append("\",\"mainBranch\":\"main\",\"declared\":true}");
     }
     peers.answer(
-        PeerTarget.PROJECTS, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
+        PeerTarget.GITHOST, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
   }
 
   /** One more file in the ghost's tree at its head. */

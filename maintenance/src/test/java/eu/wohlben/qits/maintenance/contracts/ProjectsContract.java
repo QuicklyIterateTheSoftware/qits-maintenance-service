@@ -11,7 +11,6 @@ import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.V4Pact;
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
-import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import eu.wohlben.qits.maintenance.sbomcheck.TicketClient;
 import eu.wohlben.qits.maintenance.testing.contracts.GoldenMasters;
 import eu.wohlben.qits.maintenance.testing.contracts.GoldenMasters.Trigger;
@@ -72,7 +71,6 @@ final class ProjectsContract {
   static final String A_REPORTED_TICKET = "a reported ticket";
   static final String A_RELEASE_REQUEST_AWAITING_APPROVAL = "a release request awaiting approval";
   static final String A_WITHDRAWN_RELEASE_REQUEST = "a withdrawn release request";
-  static final String A_PROJECT_WITH_3_REPOSITORIES = "a project with 3 repositories";
   static final String A_REPOSITORY_WITH_A_BRANCH_TO_RELEASE =
       "a repository with a branch to release";
   static final String A_RELEASE_REQUEST_OPEN_TO_ANOTHER_BRANCH =
@@ -89,7 +87,6 @@ final class ProjectsContract {
   static final String GET_RELEASE_REQUEST = "getReleaseRequest";
   static final String LIST_REPOSITORY_RELEASE_REQUESTS = "listRepositoryReleaseRequests";
   static final String WITHDRAW_RELEASE_REQUEST = "withdrawReleaseRequest";
-  static final String LIST_REPOSITORIES = "listRepositories";
   static final String CREATE_RELEASE_REQUEST = "createReleaseRequest";
   static final String ADD_RELEASE_REQUEST_SOURCE = "addReleaseRequestSource";
 
@@ -144,27 +141,6 @@ final class ProjectsContract {
 
   /** The status alone. */
   static final List<String> STATUS_ONLY = List.of();
-
-  /** {@link CatalogReader#read}: each repository's coordinates and kind. */
-  static final List<String> CATALOG =
-      List.of(
-          "repositories[].id",
-          "repositories[].projectId",
-          "repositories[].name",
-          "repositories[].mainBranch",
-          "repositories[].archetype");
-
-  /**
-   * <b>The field the catalog read binds</b> (qits-1695): whether the row's project still declares
-   * it. {@link CatalogReader#entry} reads a missing {@code declared} as true, so the read still
-   * works against an older provider that does not send it.
-   */
-  static final String DECLARED = "repositories[].declared";
-
-  /** {@link #CATALOG} plus {@link #DECLARED} — what the catalog row binds. */
-  static final List<String> CATALOG_WITH_DECLARED =
-      java.util.stream.Stream.concat(CATALOG.stream(), java.util.stream.Stream.of(DECLARED))
-          .toList();
 
   /** {@link ReleaseRequestClient#requestRelease}: the new request's id and state. */
   static final List<String> OPENED = List.of("request.id", "request.state");
@@ -289,15 +265,6 @@ final class ProjectsContract {
                 .releases()
                 .withdraw(params.get("repositoryId"), params.get("requestId"), WITHDRAW_REASON);
         assertEquals(ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome());
-      };
-
-  /** {@code GET /repositories}: the whole catalog, as a scan reads it. */
-  private static final Call CATALOG_READ =
-      (clients, params) -> {
-        CatalogReader.Result read = clients.catalog().read();
-        assertTrue(read.ok(), read.error());
-        assertFalse(read.entries().isEmpty());
-        read.entries().forEach(entry -> assertFalse(entry.name().isBlank()));
       };
 
   /** {@code POST …/release-requests}: a pushed bump branch asks for its release. */
@@ -488,13 +455,6 @@ final class ProjectsContract {
               null,
               OPEN_REQUESTS,
               OPEN),
-          new Case(
-              Trigger.schedule("ScanService.run"),
-              A_PROJECT_WITH_3_REPOSITORIES,
-              LIST_REPOSITORIES,
-              null,
-              CATALOG_WITH_DECLARED,
-              CATALOG_READ),
           new Case(
               Trigger.schedule("BumpService.sweep"),
               A_REPOSITORY_WITH_A_BRANCH_TO_RELEASE,

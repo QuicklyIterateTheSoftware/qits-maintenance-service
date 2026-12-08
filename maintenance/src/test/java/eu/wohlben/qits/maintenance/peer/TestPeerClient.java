@@ -3,7 +3,9 @@ package eu.wohlben.qits.maintenance.peer;
 import eu.wohlben.qits.http.QitsHttpClients;
 import io.opentelemetry.api.OpenTelemetry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * <b>A REAL {@link PeerClient} for the qits-projects consumer pact</b> ({@code
@@ -24,6 +26,9 @@ public final class TestPeerClient extends PeerClient {
 
   private final String base;
 
+  /** Every target a call was addressed to, in order: what a reader's own test asserts on. */
+  public final List<PeerTarget> asked = new CopyOnWriteArrayList<>();
+
   public TestPeerClient(String base) {
     this.base = base;
     this.callTimeout = Duration.ofSeconds(5);
@@ -42,6 +47,7 @@ public final class TestPeerClient extends PeerClient {
 
   @Override
   public String url(PeerTarget target, String path) {
+    asked.add(target);
     return base + path;
   }
 }

@@ -14,7 +14,9 @@ import org.jboss.logging.Logger;
 /**
  * The catalog: every repository this service is responsible for.
  *
- * <p><b>qits-projects is the source of truth and nothing here caches it beyond one scan.</b> A
+ * <p><b>The githost's repository rows are read, and nothing here caches them beyond one scan</b>
+ * ({@code GET /githost/api/repository-records}, qits-3387; qits-projects answered it before). The
+ * githost follows qits-projects' rows and may lag them by about a minute. A
  * repository that leaves the catalog stops being scanned on the next run — and, since 2026-09-03,
  * <b>its inventory follows it out</b>: a full scan marks the row ABSENT and drops its pins and its
  * groups. See {@code ScanService.reconcile}. The old stance was that a listing which briefly lost a
@@ -24,18 +26,22 @@ import org.jboss.logging.Logger;
  * nothing at all, so only a listing this service actually believes is ever acted on.
  *
  * <p><b>A row its project no longer declares is still read</b> (qits-1695): it is a repository
- * qits-projects lists but no wrapper entry names, and a full scan marks it UNDECLARED rather than
+ * the githost lists but no wrapper entry names, and a full scan marks it UNDECLARED rather than
  * ABSENT — listed, so not gone, but not maintained either. See {@link CatalogEntry#declared}.
  *
- * <p><b>A row with no name is skipped.</b> qits-projects lists rows whose alias is not set, and
+ * <p><b>A row without a boolean {@code declared} makes the whole answer malformed</b> (qits-3387).
+ * The read fails and nothing is scanned from it. Reading a missing value as true would make this
+ * service bump repositories their project no longer declares.
+ *
+ * <p><b>A row with no name is skipped.</b> The githost lists rows whose alias is not set, and
  * every read this service makes is name-addressed — there is no address for such a row, so it is
  * dropped with a debug line rather than turned into a repository whose every scan fails.
  */
 @ApplicationScoped
 public class CatalogReader {
 
-  /** The whole listing, in one call. It takes no paging and no filter. */
-  public static final String PATH = "/projects/api/repositories";
+  /** The whole listing, in one call, on the githost. It takes no paging and no filter. */
+  public static final String PATH = "/githost/api/repository-records";
 
   private static final Logger LOG = Logger.getLogger(CatalogReader.class);
 
@@ -49,7 +55,7 @@ public class CatalogReader {
    * wrong.
    */
   public Result read() {
-    PeerAnswer answer = peers.get(PeerTarget.PROJECTS, PATH).answer();
+    PeerAnswer answer = peers.get(PeerTarget.GITHOST, PATH).answer();
     if (!answer.ok()) {
       return new Result(List.of(), "the catalog could not be read: " + answer.failure());
     }
@@ -59,6 +65,13 @@ public class CatalogReader {
     }
     List<CatalogEntry> entries = new ArrayList<>();
     for (JsonNode row : root.get("repositories")) {
+      if (!row.path("declared").isBoolean()) {
+        return new Result(
+            List.of(),
+            "the catalog answered a row without a boolean declared (id "
+                + row.path("id").asText("none")
+                + "), so nothing is read from it");
+      }
       Optional<CatalogEntry> entry = entry(row);
       if (entry.isPresent()) {
         entries.add(entry.get());
@@ -69,6 +82,10 @@ public class CatalogReader {
     return new Result(List.copyOf(entries), null);
   }
 
+  /**
+   * One row, or empty when it has no address. The caller has checked that {@code declared} is a
+   * boolean: {@link #read()} does so for every row before it calls this.
+   */
   static Optional<CatalogEntry> entry(JsonNode row) {
     String name = text(row, "name");
     String project = text(row, "projectId");
@@ -87,11 +104,9 @@ public class CatalogReader {
     // string is carried through to the store as it arrived and only the train layer decides
     // whether it means anything. See CatalogEntry.archetype and model/RepositoryArchetype.
     String archetype = text(row, "archetype");
-    // WHETHER ITS PROJECT STILL CARRIES IT (qits-1695). Only an explicit false undeclares a row: a
-    // provider older than the field answers no key at all, and treating that as false would stop
-    // maintaining the whole estate the day this reader shipped first.
-    JsonNode declared = row.get("declared");
-    boolean isDeclared = declared == null || !declared.isBoolean() || declared.booleanValue();
+    // WHETHER ITS PROJECT STILL CARRIES IT (qits-1695). read() refuses the whole answer when a row
+    // has no boolean here (qits-3387), so this reads a value that is known to be there.
+    boolean isDeclared = row.path("declared").booleanValue();
     return Optional.of(
         new CatalogEntry(
             project,

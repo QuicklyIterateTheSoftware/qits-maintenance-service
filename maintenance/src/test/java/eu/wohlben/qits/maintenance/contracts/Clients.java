@@ -1,7 +1,6 @@
 package eu.wohlben.qits.maintenance.contracts;
 
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
-import eu.wohlben.qits.maintenance.catalog.CatalogReader;
 import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.TestPeerClient;
@@ -15,7 +14,7 @@ import java.util.List;
  * field is package-private in each client's own package. Setting it by reflection keeps the
  * contract tests in one package without widening a production field for a test.
  */
-record Clients(TicketClient tickets, ReleaseRequestClient releases, CatalogReader catalog) {
+record Clients(TicketClient tickets, ReleaseRequestClient releases) {
 
   static Clients against(String baseUrl) {
     return against(new TestPeerClient(baseUrl));
@@ -25,8 +24,7 @@ record Clients(TicketClient tickets, ReleaseRequestClient releases, CatalogReade
   static Clients against(PeerClient peers) {
     return new Clients(
         wire(new TicketClient(), peers),
-        wire(new ReleaseRequestClient(), peers),
-        wire(new CatalogReader(), peers));
+        wire(new ReleaseRequestClient(), peers));
   }
 
   static <T> T wire(T client, PeerClient peers) {

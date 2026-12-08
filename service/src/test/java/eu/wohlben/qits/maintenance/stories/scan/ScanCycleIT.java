@@ -359,7 +359,9 @@ public class ScanCycleIT {
       // AN OUTAGE IS NOT A 500. The connection goes away with no status and no body, which is what
       // PeerClient.send really sees and the branch every PeerAnswer.error exists for. A 500 would
       // be a git host having an opinion; this is a git host that is not there.
-      githost.reachable(false);
+      // The catalog is the git host's too (qits-3387). This story is about the git reads, so the
+      // catalog keeps answering while everything else on the host goes dark.
+      githost.darkExcept(StoryCatalog.CATALOG_PATH);
       String id = scan("INTERNAL", StoryCatalog.REPOSITORY);
       assertEquals("SUCCEEDED", StoryWaits.scan(id), "one dark peer must not fail the scan itself");
       story
@@ -441,7 +443,7 @@ public class ScanCycleIT {
     in(READ_SLUG, "GET " + StoryTarget.REPOSITORIES + " -> 200");
     in(READ_SLUG, "GET " + StoryTarget.REPOSITORIES + "/" + StoryCatalog.REPOSITORY + " -> 200");
 
-    out(READ_SLUG, StoryTarget.PROJECTS, "GET " + StoryCatalog.CATALOG_PATH + " -> 200");
+    out(READ_SLUG, StoryTarget.GITHOST, "GET " + StoryCatalog.CATALOG_PATH + " -> 200");
 
     // The git host, in the order a scan makes them: one head resolution per repository, then every
     // manifest at that commit, the grouping file, the repository file (qits-1784's) and the pact
@@ -561,7 +563,7 @@ public class ScanCycleIT {
     in(OUTAGE_SLUG, "GET " + StoryTarget.SCANS + "/" + StoryTarget.ID + " -> 200");
     in(OUTAGE_SLUG, "GET " + StoryTarget.REPOSITORIES + "/" + StoryCatalog.REPOSITORY + " -> 200");
 
-    out(OUTAGE_SLUG, StoryTarget.PROJECTS, "GET " + StoryCatalog.CATALOG_PATH + " -> 200");
+    out(OUTAGE_SLUG, StoryTarget.GITHOST, "GET " + StoryCatalog.CATALOG_PATH + " -> 200");
     // THE EDGE THE WHOLE STORY IS ABOUT, and it is labelled with a WORD: no status code was ever on
     // the wire, and writing 000 would put a number in a diagram where none was sent.
     out(

@@ -33,8 +33,8 @@ public final class StoryTarget {
   // --- the five peers -----------------------------------------------------------------------------
 
   /**
-   * The catalog — every repository this service is responsible for — and, since the release door was
-   * retired, THE RELEASE ASK as well.
+   * THE RELEASE ASK, since the release door was retired. The catalog — every repository this
+   * service is responsible for — was read here too until qits-3387 moved it to the githost.
    *
    * <p>A bump that pushed a branch opens a release request on it here, rather than leaving the
    * branch for a per-repository CI trigger to notice. Nothing merges and nothing is released at that
@@ -43,7 +43,7 @@ public final class StoryTarget {
    */
   public static final String PROJECTS = "qits-projects";
 
-  /** Where the manifests are, read at one revision per repository. */
+  /** Where the manifests are, read at one revision per repository, and the catalog (qits-3387). */
   public static final String GITHOST = "qits-githost";
 
   /** One of the two peers this service WRITES to — and it writes a trigger, never a commit. */
@@ -58,8 +58,8 @@ public final class StoryTarget {
   // --- the wire surface --------------------------------------------------------------------------
 
   /**
-   * The catalog listing, as {@code CatalogReader} spells it. It is also the PREFIX the release ask
-   * is built on, which is why the two live beside each other.
+   * qits-projects' repository routes: the PREFIX the release ask is built on. The catalog listing
+   * itself is the githost's since qits-3387 ({@code StoryCatalog.CATALOG_PATH}).
    */
   public static final String CATALOG = "/projects/api/repositories";
 

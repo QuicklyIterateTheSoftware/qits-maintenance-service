@@ -194,16 +194,17 @@ public final class Fixture {
   /** Everything a scan of one repository reads, answered. */
   public static void scriptScan(FakePeers peers) {
     peers.answer(
-        PeerTarget.PROJECTS,
-        "/projects/api/repositories",
+        PeerTarget.GITHOST,
+        "/githost/api/repository-records",
         FakePeers.Scripted.ok(
             "{\"repositories\":[{\"id\":\"" + CATALOG_ID + "\",\"projectId\":\""
                 + PROJECT
                 + "\",\"name\":\""
                 + REPOSITORY
-                + "\",\"mainBranch\":\"main\"},"
+                + "\",\"mainBranch\":\"main\",\"declared\":true},"
                 // A row with no alias has no address, so a scan must skip it rather than fail on it.
-                + "{\"id\":\"r2\",\"projectId\":\"qits\",\"name\":null,\"mainBranch\":\"main\"}]}"));
+                + "{\"id\":\"r2\",\"projectId\":\"qits\",\"name\":null,\"mainBranch\":\"main\","
+                + "\"declared\":true}]}"));
 
     scriptGitlinkAt(peers, GITLINK_SHA);
     Map<String, String> sha = Map.of("Git-Commit-Sha", HEAD_SHA);
