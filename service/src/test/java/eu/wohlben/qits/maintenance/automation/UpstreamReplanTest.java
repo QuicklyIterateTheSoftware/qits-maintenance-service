@@ -20,6 +20,7 @@ import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.bus.ReleaseReleasedListener;
 import eu.wohlben.qits.maintenance.bump.BumpDispatcher;
+import eu.wohlben.qits.maintenance.bump.BumpOrder;
 import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
@@ -900,6 +901,131 @@ class UpstreamReplanTest {
         peers.bodiesFor(olderCollection).stream().noneMatch(java.util.Objects::nonNull),
         "the older one waits for the next tick");
     assertNull(reofferOwedAt(), "mark cleared");
+  }
+
+  /**
+   * <b>A stranded bump stops reading as a success (qits-3592).</b> qits-system-service-rr-425: the
+   * row COMMITTED d75d4b4 on top of the fold that then released without it, and the platform kept
+   * reporting SUCCEEDED for a pin that never reached main. The RELEASED event moves it to
+   * SUPERSEDED, with a sentence that says the released fold did not carry the commit — once, however
+   * often the release is announced.
+   */
+  @Test
+  void aBumpCommittedPastTheFoldThatReleasedNoLongerReadsSucceeded() {
+    UUID id = committedAt(DependencyBumpAutomation.KIND, FOLD_A);
+    UUID other = committedAt(ScreenshotBaselinesAutomation.KIND, FOLD_A);
+
+    announced("RELEASED", FOLD_A);
+
+    MtBump stranded = store.bump(id).orElseThrow();
+    assertEquals(BumpStatus.SUPERSEDED.name(), stranded.status, stranded.message);
+    assertEquals(AutomationState.SUPERSEDED, AutomationState.of(stranded.status));
+    assertEquals(PUSHED, stranded.resultSha, "what it wrote is still recorded");
+    assertNotNull(stranded.finishedAt);
+    assertTrue(
+        stranded.message.contains("released fold " + FOLD_A.substring(0, 12))
+            && stranded.message.contains("did not carry"),
+        stranded.message);
+    assertEquals(
+        BumpStatus.SUCCEEDED.name(),
+        store.bump(other).orElseThrow().status,
+        "another kind's commit is left as it ended");
+
+    announced("RELEASED", FOLD_A);
+    MtBump again = store.bump(id).orElseThrow();
+    assertEquals(BumpStatus.SUPERSEDED.name(), again.status);
+    assertEquals(stranded.message, again.message, "a duplicated RELEASED rewrites nothing");
+    assertEquals(stranded.finishedAt, again.finishedAt);
+  }
+
+  /** The repository's listing: REQUEST FINALIZED at FOLD_A; the main-only ask answers MAIN_REQUEST. */
+  private void finalizedWithNothingOpen() {
+    AutomationFixture.scriptRequest(peers, REQUEST, "FINALIZED", FOLD_A);
+    peers.answer(
+        PeerTarget.PROJECTS,
+        Fixture.RELEASE_REQUESTS_PATH,
+        FakePeers.Scripted.ok(
+            "{\"requests\":[{\"id\":\"" + REQUEST + "\",\"state\":\"FINALIZED\","
+                + "\"mergedSha\":\"" + FOLD_A + "\"}],"
+                + "\"request\":{\"id\":\"" + MAIN_REQUEST + "\",\"state\":\"PENDING\"}}"));
+    peers.answer(
+        PeerTarget.PROJECTS,
+        Fixture.RELEASE_REQUESTS_PATH + "/" + MAIN_REQUEST,
+        FakePeers.Scripted.ok(
+            "{\"request\":{\"id\":\"" + MAIN_REQUEST + "\",\"state\":\"PENDING\"}}"));
+    Fixture.scriptCiRoom(peers, 1);
+  }
+
+  /** The main-only memo REQUEST, opened for exactly the pending set the repository has now. */
+  private void mainOnlyMemoForTheCurrentPendingSet() {
+    BumpOrder.Candidate owed =
+        dispatcher.candidates().stream()
+            .filter(candidate -> candidate.repository().equals(Fixture.REPOSITORY))
+            .findFirst()
+            .orElseThrow(() -> new AssertionError("the fixture's repository is owed nothing"));
+    assertFalse(owed.changes().isEmpty());
+    store.recordOpenedRequest(
+        REQUEST, Fixture.REPOSITORY, "main", MtReleaseRequest.MAIN_ONLY, owed.changes(),
+        Instant.now().minus(Duration.ofHours(1)));
+  }
+
+  /**
+   * <b>Reproduction (qits-3592, qits-system-service-rr-425).</b> The stranding request was itself
+   * this service's main-only request, opened for exactly the pending set main still has. It
+   * FINALIZED — not withdrawn — so its memo held the repository for as long as the set was
+   * unchanged, and the re-offer mark only reordered candidates that never stood: nothing was opened
+   * for two hours. A repository owed a re-offer is not held by that memo once nothing is open or in
+   * flight; the main-only request opens and clears the mark.
+   */
+  @Test
+  void aStrandedBumpsOwnMainOnlyMemoDoesNotHoldTheReoffer() {
+    mainOnlyMemoForTheCurrentPendingSet();
+    committedAt(DependencyBumpAutomation.KIND, FOLD_A);
+    announced("RELEASED", FOLD_A);
+    assertNotNull(reofferOwedAt());
+    finalizedWithNothingOpen();
+
+    List<UUID> sent = dispatcher.tick();
+    queue.awaitIdle(Duration.ofSeconds(30));
+
+    assertEquals(List.of(UUID.fromString(MAIN_REQUEST)), sent, "the re-offer is opened");
+    MtReleaseRequest reoffer =
+        store.newestOpenedRequest(Fixture.REPOSITORY, MtReleaseRequest.MAIN_ONLY).orElseThrow();
+    assertEquals(MAIN_REQUEST, reoffer.requestId);
+    assertTrue(reoffer.changes.contains(EVENTSTREAM), "main still pins the old one: " + reoffer.changes);
+    assertNull(reofferOwedAt(), "mark cleared");
+  }
+
+  /** Without the mark, a shipped main-only memo for the same pending set still holds. */
+  @Test
+  void aShippedMainOnlyMemoStillHoldsARepositoryNotOwedAReoffer() {
+    mainOnlyMemoForTheCurrentPendingSet();
+    finalizedWithNothingOpen();
+    assertNull(reofferOwedAt());
+
+    List<UUID> sent = dispatcher.tick();
+    queue.awaitIdle(Duration.ofSeconds(30));
+
+    assertTrue(sent.isEmpty(), "held by the memo: " + sent);
+    assertTrue(
+        dispatcher.candidates().stream()
+            .filter(candidate -> candidate.repository().equals(Fixture.REPOSITORY))
+            .allMatch(BumpOrder.Candidate::held));
+  }
+
+  /** Marked, but a request is still open: its pre-run carries the bump, so it stays held. */
+  @Test
+  void aRepositoryOwedAReofferIsStillHeldByAnOpenRequest() {
+    mainOnlyMemoForTheCurrentPendingSet();
+    store.markReofferOwed(Fixture.REPOSITORY, Instant.now());
+    listing("PENDING", "PENDING");
+    Fixture.scriptCiRoom(peers, 1);
+
+    List<UUID> sent = dispatcher.tick();
+    queue.awaitIdle(Duration.ofSeconds(30));
+
+    assertTrue(sent.isEmpty(), "held by the open request: " + sent);
+    assertNotNull(reofferOwedAt(), "the mark waits for the re-offer");
   }
 
   /** A row COMMITTED at an older fold was folded into the one that released: nothing is owed. */

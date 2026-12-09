@@ -25,7 +25,10 @@ import org.jboss.logging.Logger;
  *       construction not in F, so a row COMMITTED at exactly the released {@code mergedSha} is a bump
  *       that was lost — {@link #releasedAt}. Live: qits-system-service-rr-252, row COMMITTED at
  *       f4eb5de, the request RELEASED with {@code mergedSha} f4eb5de. A row COMMITTED at an older
- *       fold was folded into a later one and is shipped; it marks nothing.
+ *       fold was folded into a later one and is shipped; it marks nothing. <b>The row itself stops
+ *       reading SUCCEEDED</b> (qits-3592): it is moved to SUPERSEDED with a sentence naming the
+ *       released fold that did not carry it, so the platform no longer reports a success for a pin
+ *       that never reached main (qits-system-service-rr-425: d75d4b4 on top of 4690da0).
  * </ul>
  *
  * <p>Only {@code dependency-bump} rows mark: the mark re-offers a dependency bump, and every other
@@ -49,7 +52,9 @@ public class StrandedBumpReoffer {
   /**
    * <b>THE RELEASED FOLD (qits-2290)</b>: a request released at {@code mergedSha}; every {@code
    * dependency-bump} row of it that COMMITTED at that very fold wrote a commit the release does not
-   * carry, and its repository is marked owed a re-offer. Answers the rows that marked.
+   * carry: its repository is marked owed a re-offer, and the row is moved to SUPERSEDED
+   * (qits-3592). A row already moved is no longer COMMITTED, so a redelivered release marks and
+   * rewrites nothing. Answers the rows that marked.
    *
    * @param requestId qits-projects' request id, as the rows carry it
    * @param requestName the qualified id to name in the log, or null for the id
@@ -64,12 +69,21 @@ public class StrandedBumpReoffer {
           || !mergedSha.equals(row.foldSha)) {
         continue;
       }
+      String request = requestName == null ? requestId : requestName;
+      // The mark first: once the row is SUPERSEDED a redelivered release no longer finds it, so a
+      // failure between the two must leave the row COMMITTED for the retry to mark again.
       owedAReoffer(row);
+      store.supersedeStranded(
+          row.id,
+          "superseded: release request " + request + " released fold " + abbreviate(mergedSha)
+              + ", which did not carry this commit " + abbreviate(row.resultSha) + " on top of"
+              + " it; " + row.repository + " is owed a re-offer against main (was: "
+              + row.message + ")");
       stranded.add(row);
       LOG.infof(
           "Release request %s released fold %s without the dependency bump %s committed on top of"
-              + " it as %s; %s is owed a re-offer against main",
-          requestName == null ? requestId : requestName,
+              + " it as %s; the row is SUPERSEDED and %s is owed a re-offer against main",
+          request,
           abbreviate(mergedSha),
           row.id,
           abbreviate(row.resultSha),

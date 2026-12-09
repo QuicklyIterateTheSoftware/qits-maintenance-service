@@ -28,9 +28,12 @@ public enum BumpStatus {
    * <b>A release-request automation that will not end on its own fold</b>: a newer fold arrived
    * while it waited, or its run went red after the request had moved on — the shared core refuses a
    * fold that is no longer the one it was sent for, and that refusal is red. Its outcome answers a
-   * question nobody is asking any more, so it is recorded and discarded. A GREEN run is never
-   * superseded: what it found is a fact about the fold it ran on. Only {@code BumpMode.AUTOMATION}
-   * rows reach it.
+   * question nobody is asking any more, so it is recorded and discarded. A GREEN run is not
+   * superseded by a newer fold: what it found is a fact about the fold it ran on. <b>The one green
+   * run that is</b> is a {@code dependency-bump} whose commit landed on top of the very fold its
+   * request then released (qits-3592, {@code StrandedBumpReoffer.releasedAt}): the release did not
+   * carry it, so SUCCEEDED would report a pin that never reached main. It keeps its {@code
+   * resultSha}. Only {@code BumpMode.AUTOMATION} rows reach it.
    */
   SUPERSEDED;
 

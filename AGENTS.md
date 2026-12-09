@@ -446,7 +446,12 @@ branch that is gone, and asked at a red ending, since a closed request keeps its
 when its request RELEASES at the very fold a COMMITTED `dependency-bump` row pushed on top of
 (qits-2290, `bus/ReleaseReleasedListener` → `automation/StrandedBumpReoffer`: qits-projects does not
 refold for that push, so the commit is not in the release) — and cleared when the main-only request
-is opened. It only reorders: `held()` never reads it. A pick is
+is opened. Since qits-3592 it also frees the repository from its main-only memo in `held()`: that
+memo is the request that stranded the bump (or an older one), and a FINALIZED memo for the same
+pending set used to hold it for good (qits-system-service-rr-425, two hours with nothing opened).
+An open request or a release in flight still holds it. The stranded row itself is moved from
+SUCCEEDED to SUPERSEDED with a sentence naming the released fold (`MaintenanceStore.supersedeStranded`),
+so it no longer reports a pin that never reached main as a success. A pick is
 `ReleaseRequestClient.requestMainOnly` — `POST …/release-requests` with `branch = main` and
 `priority = LOWEST` — recorded with `recordOpenedRequest(MAIN_ONLY, changes)`; a repository with no
 catalog id, or a refused ask, is set aside for `bump.dispatch.refusal-ttl` (in memory). No

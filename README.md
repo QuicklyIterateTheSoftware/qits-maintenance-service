@@ -276,7 +276,9 @@ pending set it was opened for, and it is the one kind of request that plans EXTE
 whose newest main-only request was opened for exactly the pending set it has now and is on its way,
 shipped, or was withdrawn by its pre-run — the same set would only find nothing again. A person's
 withdrawal frees it, and a newer upstream release is a different pending set. An unreadable answer
-holds. A repository whose ask cannot be made — no catalog id, a 4xx — is set aside for
+holds. A repository owed a **re-offer** (its `dependency-bump` was stranded — superseded on a closed
+request, or committed past the fold that released) is never held by that memo, only by an open
+request or a release in flight (qits-3592). A repository whose ask cannot be made — no catalog id, a 4xx — is set aside for
 `bump.dispatch.refusal-ttl`.
 
 **Bottom of the chain first.** `bump/BumpOrder` picks the candidates nothing else owed sits below,
@@ -359,7 +361,7 @@ where v1 waited up to six hours for a poll.
 |---|---|---|---|
 | `bus/SoftwareReleaseListener` | `maintenance-internal-latest` | `SoftwareRelease` (qits-ci) | writes the artifact row and records the package as **published** (`mt_published_artifact`); moves `mt_latest` **forward only** only once its repository has finalized at or above that version (qits-1472) |
 | `bus/ReleaseFinalizedListener` | `maintenance-release-finalized` | `ReleaseRequestStateChanged` (qits-projects), `state=FINALIZED` only | records the finalized `(repoId, version)` (`mt_finalized_release`, idempotent) and **adopts** every published, unadopted artifact of that repository at or below it — the highest per package — into `mt_latest` |
-| `bus/ReleaseReleasedListener` | `maintenance-release-released` | `ReleaseRequestStateChanged` (qits-projects), `state=RELEASED` only | marks the repository owed a prompt **re-offer** when a `dependency-bump` row COMMITTED at exactly the released `mergedSha` — its commit is not in the release (qits-2290) |
+| `bus/ReleaseReleasedListener` | `maintenance-release-released` | `ReleaseRequestStateChanged` (qits-projects), `state=RELEASED` only | marks the repository owed a prompt **re-offer** when a `dependency-bump` row COMMITTED at exactly the released `mergedSha` — its commit is not in the release (qits-2290) — and moves that row from SUCCEEDED to SUPERSEDED (qits-3592) |
 | `bus/ScmEventListener` | `maintenance-branch-tracking` | `SCMRelease` (qits-projects), `SCMDeleteBranch`, `SCMPublishCommit` (qits-githost) | records every release in the **release ledger**, clears a maintenance branch when it is deleted, and after a push to a repository's main branch sets its **gitlink** latest to the release main's head carries and re-reads its manifests |
 
 - **FINALIZATION is the green light, not the publish (qits-1472).** qits-ci announces

@@ -156,8 +156,11 @@ import org.jboss.logging.Logger;
  * mt_repository.reoffer_owed_at} is set; such a repository's main-only request was
  * opened recently, which cleared its {@code owed_since}, so the order above alone would put it
  * behind the tick's free room. The mark sorts it ahead of every unmarked one (each group keeping the
- * order above), never decides whether it is held, and is cleared when its main-only request is
- * opened.
+ * order above), and is cleared when its main-only request is opened. <b>It also frees the
+ * repository from its main-only memo</b> (qits-3592): the memo is the request that stranded the bump
+ * or an older one, and "shipped for the same pending set" is exactly what a stranded bump is not.
+ * Any open request, or a release in flight, still holds it — that request's pre-run carries the
+ * bump.
  */
 @ApplicationScoped
 public class BumpDispatcher {
@@ -595,6 +598,14 @@ public class BumpDispatcher {
    * new in it. A publish or deployment that FAILED is the one case excepted: such a request stays
    * {@code RELEASED} until a person retries it, and holding on it would starve this repository's
    * bumps for good, so the main-only request that overtakes it is the recovery.
+   *
+   * <p><b>A repository owed a re-offer is not held by its memo</b> (qits-3592): {@code
+   * reoffer_owed_at} is set when its {@code dependency-bump} was stranded — superseded on a request
+   * that closed, or committed past the fold that released — and the memo is then that very request
+   * or an older one. A FINALIZED memo is not withdrawn, so without this it held for as long as the
+   * pending set was unchanged, which is for ever: main still pins what the lost commit moved. Only
+   * the open and in-flight checks above apply to it, and opening the main-only request clears the
+   * mark.
    */
   private boolean held(MtRepository row, List<Change> pending) {
     if (row.catalogId == null || row.catalogId.isBlank()) {
@@ -604,6 +615,14 @@ public class BumpDispatcher {
     if (!listing.readable()
         || listing.requests().stream().anyMatch(request -> request.open() || request.inFlight())) {
       return true;
+    }
+    // OWED A RE-OFFER, NOTHING OPEN OR IN FLIGHT (qits-3592): the memo below is the request that
+    // stranded the bump, or an older one. Read as "shipped, same pending set", it held
+    // qits-system-service for two hours after rr-425 FINALIZED without the bump committed onto it —
+    // the mark reordered candidates that never stood. Main still pins what the stranded commit
+    // moved, so the pending set is the same and the re-offer is exactly what is owed.
+    if (row.reofferOwedAt != null) {
+      return false;
     }
     Optional<MtReleaseRequest> newest =
         store.newestOpenedRequest(row.name, MtReleaseRequest.MAIN_ONLY);
@@ -797,7 +816,7 @@ public class BumpDispatcher {
       Map<String, Instant> lastDispatched = store.lastDispatchedAt();
       // OWED A RE-OFFER FIRST (qits-1578): a repository whose bump was stranded on a request that
       // closed was, by construction, reached recently — the order below alone would put it behind
-      // the free room. The mark only reorders; held() above is untouched by it.
+      // the free room. held() above also lets it past its main-only memo (qits-3592).
       // THEN LONGEST OWED FIRST (qits-2094): the last dispatch alone starved a repository that
       // releases often — always "recently dispatched", it lost every freed slot for hours. It
       // still decides among repositories owed equally long, a fresh walk's stamps above all.

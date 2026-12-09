@@ -2249,6 +2249,28 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         });
   }
 
+  /**
+   * <b>A green {@code dependency-bump} whose commit missed the release is no success</b>
+   * (qits-3592): moves the row from SUCCEEDED to SUPERSEDED and rewrites its sentence, keeping its
+   * {@code resultSha} and finish time — what it wrote, and when, are still facts. Conditional on the
+   * row still being SUCCEEDED, so a second announcement of the same release rewrites nothing.
+   *
+   * @return whether the row was moved
+   */
+  @ActivateRequestContext
+  public boolean supersedeStranded(UUID id, String message) {
+    return DbRetry.inNewTx(
+        "supersede the stranded bump " + id,
+        () ->
+            MtBump.update(
+                    "status = ?1, message = ?2 where id = ?3 and status = ?4",
+                    BumpStatus.SUPERSEDED.name(),
+                    message,
+                    id,
+                    BumpStatus.SUCCEEDED.name())
+                == 1);
+  }
+
   /** Clears a repository's re-offer mark — the dispatcher opened its main-only request. */
   @ActivateRequestContext
   public void clearReofferOwed(String repository) {

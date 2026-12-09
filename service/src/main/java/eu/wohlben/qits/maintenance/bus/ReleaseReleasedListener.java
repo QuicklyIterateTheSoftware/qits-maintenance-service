@@ -23,11 +23,13 @@ import org.jboss.logging.Logger;
  * and before this listener nothing said so: the repository waited hours for the ordinary
  * longest-owed queue. Live: qits-system-service-rr-252, row COMMITTED at f4eb5de, request RELEASED
  * with {@code mergedSha} f4eb5de. {@link StrandedBumpReoffer#releasedAt} marks every such row's
- * repository owed a re-offer, which the dispatcher sends first once the release is out of the way.
+ * repository owed a re-offer, which the dispatcher sends first once the release is out of the way —
+ * and no longer held by the main-only memo that stranded it (qits-3592) — and moves the row itself
+ * from SUCCEEDED to SUPERSEDED, so it stops reporting a pin that never reached main as a success.
  *
  * <p><b>The join key is the request id</b> — {@code releaseRequestId}, which the automation rows
  * carry verbatim — and the fold is {@code mergedSha}. A RELEASED announced twice marks once: the
- * store keeps the first mark.
+ * store keeps the first mark, and the row, no longer COMMITTED, is not found again.
  *
  * <h2>Its own consumer id, and a NEW one</h2>
  *
