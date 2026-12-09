@@ -27,8 +27,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The certificate in memory (qits-3258): the service starts from the deployer's files, ignores a
- * newer certificate that covers no served name the held one lacks, and serves one that does from
- * the next handshake on, with no restart. The fake qits-certificates is polled every second.
+ * newer certificate that covers no served name the held one lacks, refuses an invalid pair while it
+ * keeps serving the held one, and serves a valid one that adds a name from the next handshake on,
+ * with no restart. The fake qits-certificates is polled every second.
  */
 @QuarkusTest
 @TestProfile(MemoryCertificateTest.Profile.class)
@@ -91,23 +92,41 @@ class MemoryCertificateTest {
   URL tls;
 
   @Test
-  void aNewCertificateIsServedOnTheNextHandshakeAndACoveredOneIsIgnored() throws Exception {
-    // The covered certificate is handed out, then the poll asks again (naming both serials, so
-    // 304), and it is never served.
+  void aNewCertificateIsServedOnTheNextHandshakeAndABadOneIsNot() throws Exception {
+    // A: the deployer's files. A newer certificate that adds no served name is handed out, then
+    // the poll asks again (naming both serials, so 304), and it is never served.
     waitFor(
         "the covered certificate and a poll after it",
         () -> fake.answered.get() >= 1 && fake.asked.size() >= 2);
     assertEquals(BigInteger.ONE, servedSerial(), "a covered certificate was taken");
 
-    // One that covers maintenance.example.test is taken at the next poll, and the next handshake gets it.
-    TestCa.Issued wider = TestCa.issue(3, 50, "*.qits." + DirectIngressProfile.DOMAIN, OTHER);
+    // An invalid pair that would otherwise be taken (it adds maintenance.example.test): the key is not the
+    // leaf's. It is refused, named in the next ask, and A stays served.
+    TestCa.Issued good = TestCa.issue(4, 50, "*.qits." + DirectIngressProfile.DOMAIN, OTHER);
+    TestCa.Issued broken =
+        new TestCa.Issued(
+            good.serial(),
+            good.certificate(),
+            good.keys(),
+            good.chainPem(),
+            TestCa.issue(5, 50, OTHER).keyPem());
+    fake.serve(broken);
+    waitFor("the refusal", () -> askedWith(broken));
+    assertEquals(BigInteger.ONE, servedSerial(), "an invalid pair was taken");
+
+    // B: one that covers maintenance.example.test is taken at the next poll, and the next handshake gets
+    // it, with no restart.
+    TestCa.Issued wider = TestCa.issue(6, 60, "*.qits." + DirectIngressProfile.DOMAIN, OTHER);
     fake.serve(wider);
     waitFor("the new certificate on a new handshake", () -> wider.serial().equals(servedSerial()));
 
     // The swap is acknowledged: the holder asks again with the new serial.
-    waitFor(
-        "the acknowledgement",
-        () -> fake.asked.stream().anyMatch(asked -> asked.contains("\"" + wider.serialHex() + "\"")));
+    waitFor("the acknowledgement", () -> askedWith(wider));
+  }
+
+  /** Whether an ask after an answer named this serial in If-None-Match. */
+  private boolean askedWith(TestCa.Issued issued) {
+    return fake.asked.stream().anyMatch(asked -> asked.contains("\"" + issued.serialHex() + "\""));
   }
 
   /** The serial the TLS listener presents on a new connection. */

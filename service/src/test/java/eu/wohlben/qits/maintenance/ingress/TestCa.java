@@ -30,7 +30,7 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder;
 /**
  * A root CA for the tests, standing in for a public root (Let's Encrypt): the certificates the
  * deployer's files and the fake qits-certificates hand over chain to it, and so does the fake's own
- * server certificate. {@link TestCertificatesAccess} trusts it.
+ * server certificate. {@link DirectIngressProfile} has qits-certificates-client trust it.
  */
 public final class TestCa {
 

@@ -16,6 +16,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class FakeCertificates implements AutoCloseable {
 
+  /** The bearer the fake accepts; {@link DirectIngressProfile} has the client send it. */
+  static final String BEARER = "test-system-bearer";
+
   private final HttpsServer server;
 
   private volatile TestCa.Issued current;
@@ -42,7 +45,7 @@ public final class FakeCertificates implements AutoCloseable {
           String ifNoneMatch = exchange.getRequestHeaders().getFirst("If-None-Match");
           asked.add(ifNoneMatch == null ? "" : ifNoneMatch);
           TestCa.Issued now = this.current;
-          if (!("Bearer " + TestCertificatesAccess.BEARER)
+          if (!("Bearer " + BEARER)
               .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
             exchange.sendResponseHeaders(401, -1);
           } else if (ifNoneMatch != null && ifNoneMatch.contains("\"" + now.serialHex() + "\"")) {
