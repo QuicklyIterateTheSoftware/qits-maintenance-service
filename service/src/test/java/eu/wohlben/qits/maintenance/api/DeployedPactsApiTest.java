@@ -11,7 +11,9 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
+import eu.wohlben.qits.maintenance.entity.MtPin;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
+import eu.wohlben.qits.maintenance.model.ReleaseOrigin;
 import eu.wohlben.qits.maintenance.peer.FakePeers;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
@@ -22,6 +24,7 @@ import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -265,6 +268,92 @@ class DeployedPactsApiTest {
         store.releasePactProviders(CONSUMER).isEmpty());
   }
 
+  /** A consumer qits-deployments never runs: its image is launched at a version another pins. */
+  private static final String PINNED_CONSUMER = "qits-mirror-node-daemon";
+
+  /** The maven coordinate whose version IS the image tag, released beside the image. */
+  private static final String CARRIER = "eu.wohlben.qits:qits-mirror-node-image";
+
+  /** The repository whose pom pins {@link #CARRIER}. */
+  private static final String PINNER = "qits-system-service";
+
+  private static final String PINNED_VERSION = "2026.1201.200";
+
+  /**
+   * qits-3673: the consumer has no deployment, but another repository's maven pin names a carrier
+   * jar its release published beside an image at that version. That version serves, so it takes the
+   * newest pact at or below it — 100, never 300 above it.
+   */
+  @Test
+  void aVersionAPinCarriesAnImageAtServesLikeADeployedOne() {
+    pactOf(PINNED_CONSUMER, "2026.1201.100", null);
+    pactOf(PINNED_CONSUMER, "2026.1201.300", null);
+    carrierRelease(PINNED_VERSION, true);
+    pin(PINNER, CARRIER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", hasSize(1))
+        .body("pacts[0].consumerRepository", equalTo(PINNED_CONSUMER))
+        .body("pacts[0].artifactId", equalTo(PINNED_CONSUMER + "-pacts-" + PROVIDER))
+        .body("pacts[0].pactVersion", equalTo("2026.1201.100"))
+        .body("pacts[0].deployedVersions", contains(PINNED_VERSION));
+  }
+
+  /**
+   * A pin of a contract — here the consumer's own pact package, released under {@code contracts:}
+   * beside an image at the same version — carries nothing (qits-2807's rule), so no version serves.
+   */
+  @Test
+  void aPinOfAContractCarriesNoVersion() {
+    // Both pact rows under `contracts:`, as a release announces them: the newest row per name
+    // decides the section the carrier lookup reads.
+    pactOf(PINNED_CONSUMER, "2026.1201.100", "contracts");
+    pactOf(PINNED_CONSUMER, PINNED_VERSION, "contracts");
+    store.upsertArtifact(
+        Ecosystem.DOCKER,
+        "qits/qits-mirror-node",
+        PINNED_VERSION,
+        PINNED_CONSUMER,
+        Instant.parse("2026-12-01T00:02:00Z"),
+        new ReleaseOrigin(null, "artifacts", null));
+    pin(PINNER, "eu.wohlben.qits:" + PINNED_CONSUMER + "-pacts-" + PROVIDER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+  }
+
+  /** A carrier whose release put no image in the registry at the pinned version adds nothing. */
+  @Test
+  void aPinWhoseReleaseHasNoImageAddsNothing() {
+    pactOf(PINNED_CONSUMER, "2026.1201.100", null);
+    carrierRelease(PINNED_VERSION, false);
+    pin(PINNER, CARRIER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+  }
+
   @Test
   void aMissingOrBlankProviderIsABadRequest() {
     given().header("Authorization", SuiteBearers.ciRun()).when().get(URL).then().statusCode(400);
@@ -350,6 +439,56 @@ class DeployedPactsApiTest {
         version,
         consumer,
         Instant.parse("2026-10-30T00:00:00Z"));
+  }
+
+  /** A pact of {@code consumer}'s against the provider, under the given release.yml section. */
+  private void pactOf(String consumer, String version, String section) {
+    store.upsertArtifact(
+        Ecosystem.MAVEN,
+        "eu.wohlben.qits:" + consumer + "-pacts-" + PROVIDER,
+        version,
+        consumer,
+        Instant.parse("2026-12-01T00:00:00Z"),
+        new ReleaseOrigin(null, section, null));
+  }
+
+  /** The pinned consumer's release as the frame left it: the carrier jar, and the image or not. */
+  private void carrierRelease(String version, boolean withImage) {
+    Instant at = Instant.parse("2026-12-01T00:02:00Z");
+    store.upsertArtifact(
+        Ecosystem.MAVEN,
+        CARRIER,
+        version,
+        PINNED_CONSUMER,
+        at,
+        new ReleaseOrigin(null, "artifacts", null));
+    if (withImage) {
+      store.upsertArtifact(
+          Ecosystem.DOCKER,
+          "qits/qits-mirror-node",
+          version,
+          PINNED_CONSUMER,
+          at,
+          new ReleaseOrigin(null, "artifacts", null));
+    }
+  }
+
+  /** An INTERNAL maven pin on {@code repository}'s main, as a scan stores it. */
+  private void pin(String repository, String name, String version) {
+    QuarkusTransaction.requiringNew()
+        .run(
+            () -> {
+              MtPin row = new MtPin();
+              row.id = UUID.randomUUID();
+              row.repository = repository;
+              row.manifestPath = "pom.xml";
+              row.ecosystem = Ecosystem.MAVEN.wireName();
+              row.name = name;
+              row.version = version;
+              row.kind = "INTERNAL";
+              row.location = "dependency:" + name;
+              row.persist();
+            });
   }
 
   private void deployed(String application, String... versions) {

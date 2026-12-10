@@ -797,7 +797,15 @@ POST /sbom-check/runs                             → 202 the report above, once
   (`bump/Calver`). A version with no pact at or below it, or a commit sha, names none. One row per
   (consumer, pact version), ordered by both; `deployedVersions` newest first. A provider with no
   pact rows answers an empty list without asking the deployer; otherwise the deployer's silence is
-  a 503, as on `/pins`. The logic is `control/DeployedPacts`.
+  a 503, as on `/pins`. The served versions have a second source, unioned in (qits-3673): images a
+  pin carries, for a repository whose image something other than qits-deployments launches at the
+  version another repository pins — qits-mirror-node-daemon, whose image qits-system-service pins
+  as `eu.wohlben.qits:qits-mirror-node-image`. The rule is the GC keep-set's
+  (`control/CarriedArtifacts`): an INTERNAL maven or npm `mt_pin`, the repository that released
+  that coordinate outside `contracts:` (a pact pin carries nothing), and the pinned version counts
+  when that release also published a docker artifact. It reads main's pin, not the one inside the
+  pinner's deployed version, so it can run one version ahead until the pinner deploys — verifying
+  one pact more costs a run, one less ships a break. The logic is `control/DeployedPacts`.
 - **`/deployed-pacts/interactions` is what those consumers actually call** (qits-2702), read by
   qits-toggles' retirement run (qits-2696) to tell a toggle some serving consumer still evaluates
   from one nobody does. It is `/deployed-pacts`' rows, minus every consumer that no longer declares a

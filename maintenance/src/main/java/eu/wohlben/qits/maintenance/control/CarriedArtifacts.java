@@ -72,17 +72,7 @@ final class CarriedArtifacts {
     // release of ours — a coordinate this platform has never published — falls out here, and so
     // does a contract (a pact or golden-master package): it keeps itself and nothing else.
     Map<String, String> producers = graph.carrierProducers();
-    Map<String, Set<String>> versionsByRepository = new LinkedHashMap<>();
-    for (PinSourceDto.ArtifactPinDto pin : pins) {
-      String repository = carrierOf(producers, pin);
-      if (repository != null) {
-        versionsByRepository
-            .computeIfAbsent(repository, name -> new LinkedHashSet<>())
-            .add(pin.version());
-      }
-    }
-
-    Map<String, Map<String, List<String>>> carried = releasedWith.apply(versionsByRepository);
+    Map<String, Map<String, List<String>>> carried = byProducer(pins, producers, releasedWith);
     if (carried.isEmpty()) {
       return List.of();
     }
@@ -119,6 +109,39 @@ final class CarriedArtifacts {
       derived.remove(key(pin.name(), pin.version(), pin.repository(), pin.manifestPath()));
     }
     return List.copyOf(new ArrayList<>(derived.values()));
+  }
+
+  /**
+   * The first half of {@link #resolve}, keyed by the PRODUCING repository rather than by the pin:
+   * for every pin that carries anything, the repository that released its coordinate, and what
+   * that repository's release at the pinned version carried. {@code DeployedPacts} reads it to learn
+   * which versions of a repository run because another repository pins them (qits-3673); {@link
+   * #resolve} reads it to know which rows to derive.
+   *
+   * @param pins the stored pin rows; non-maven, non-npm rows carry nothing and are skipped here
+   * @param producers {@link ArtifactGraph#carrierProducers}, read once by the caller
+   * @param releasedWith what each named release carried, keyed repository to version to artifact
+   *     name
+   * @return producing repository to pinned version to the carried artifact names, absent wherever
+   *     the release carried none
+   */
+  static Map<String, Map<String, List<String>>> byProducer(
+      List<PinSourceDto.ArtifactPinDto> pins,
+      Map<String, String> producers,
+      Function<Map<String, Set<String>>, Map<String, Map<String, List<String>>>> releasedWith) {
+    Map<String, Set<String>> versionsByRepository = new LinkedHashMap<>();
+    for (PinSourceDto.ArtifactPinDto pin : pins) {
+      String repository = carrierOf(producers, pin);
+      if (repository != null) {
+        versionsByRepository
+            .computeIfAbsent(repository, name -> new LinkedHashSet<>())
+            .add(pin.version());
+      }
+    }
+    if (versionsByRepository.isEmpty()) {
+      return Map.of();
+    }
+    return releasedWith.apply(versionsByRepository);
   }
 
   /**

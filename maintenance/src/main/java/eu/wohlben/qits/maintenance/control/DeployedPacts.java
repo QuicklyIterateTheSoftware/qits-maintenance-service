@@ -4,8 +4,12 @@ import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.maintenance.bump.Calver;
 import eu.wohlben.qits.maintenance.dto.DeployedPactsDto;
 import eu.wohlben.qits.maintenance.dto.DeployedPactsDto.DeployedPactDto;
+import eu.wohlben.qits.maintenance.dto.PinSourceDto;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
+import eu.wohlben.qits.maintenance.entity.MtPin;
 import eu.wohlben.qits.maintenance.error.BadRequestException;
+import eu.wohlben.qits.maintenance.model.PinKind;
+import eu.wohlben.qits.maintenance.pending.PendingChanges;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -46,6 +50,24 @@ import java.util.TreeSet;
  * ReleasedPactProviders}, and skipped when that release no longer declares the provider. A release
  * that cannot be read keeps the pact: verifying too much costs a run, verifying too little ships a
  * break.
+ *
+ * <h2>Images a pin carries</h2>
+ *
+ * <p>Not every image is launched by qits-deployments (qits-3673). qits-mirror-node-daemon releases
+ * {@code qits/qits-mirror-node} beside the maven coordinate {@code
+ * eu.wohlben.qits:qits-mirror-node-image} at the same calver, and qits-system-service launches that
+ * image at the version its pom pins the coordinate at — so the deployer never names a version of
+ * it, and its pacts were never listed. The served versions are therefore a UNION: what
+ * qits-deployments runs, and every version a stored pin carries an image at, by exactly the rule
+ * the GC keep-set uses ({@link CarriedImages}, {@link CarriedArtifacts}): an internal maven or npm
+ * pin, the repository that released that coordinate ({@link ArtifactGraph#carrierProducers}, which
+ * leaves contracts out — a pin of a pact package carries nothing), and that version counted only
+ * when the same release published a docker artifact ({@link ArtifactGraph#imagesReleasedWith}).
+ *
+ * <p><b>The known limit: it reads main's pin.</b> {@code mt_pin} is what the pinning repository's
+ * main branch declares, not the pin inside the version of it that is deployed, so the version
+ * counted here can be one ahead of what is running until the pinner deploys. That errs the safe
+ * way: verifying one pact more costs a run, verifying one less ships a break.
  *
  * <p><b>No pact row, no question.</b> A provider nobody publishes a pact against answers an empty
  * list without asking qits-deployments: that answer is complete whatever the deployer says.
@@ -175,7 +197,9 @@ public class DeployedPacts {
 
   /**
    * The deployed and rollback versions of every repository, through the applications it produces:
-   * a repository that two applications are built from serves the versions of both.
+   * a repository that two applications are built from serves the versions of both — and, unioned
+   * in, every version another repository's pin carries an image of (qits-3673; see the class
+   * javadoc, "Images a pin carries").
    *
    * @throws eu.wohlben.qits.maintenance.error.DeploymentsUnansweredException when qits-deployments
    *     cannot say what serves
@@ -195,6 +219,42 @@ public class DeployedPacts {
                 byRepository.computeIfAbsent(repository, key -> new TreeSet<>()).addAll(versions);
               }
             });
+    pinCarriedImages()
+        .forEach(
+            (repository, versions) ->
+                byRepository.computeIfAbsent(repository, key -> new TreeSet<>()).addAll(versions));
+    return byRepository;
+  }
+
+  /**
+   * Producing repository to every version of it a stored pin carries an image at: the GC
+   * keep-set's walk ({@link CarriedArtifacts#byProducer}) over the internal pins, kept where that
+   * release published a docker artifact.
+   */
+  private Map<String, Set<String>> pinCarriedImages() {
+    List<PinSourceDto.ArtifactPinDto> pins = new ArrayList<>();
+    for (MtPin pin : store.allPins()) {
+      if (PendingChanges.kindOf(pin) == PinKind.INTERNAL) {
+        pins.add(
+            new PinSourceDto.ArtifactPinDto(
+                pin.ecosystem, pin.name, pin.version, pin.repository, pin.manifestPath, null));
+      }
+    }
+    if (pins.isEmpty()) {
+      return Map.of();
+    }
+    Map<String, Set<String>> byRepository = new TreeMap<>();
+    CarriedArtifacts.byProducer(pins, graph.carrierProducers(), graph::imagesReleasedWith)
+        .forEach(
+            (repository, byVersion) ->
+                byVersion.forEach(
+                    (version, images) -> {
+                      if (!images.isEmpty()) {
+                        byRepository
+                            .computeIfAbsent(repository, key -> new TreeSet<>())
+                            .add(version);
+                      }
+                    }));
     return byRepository;
   }
 }
