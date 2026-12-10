@@ -70,7 +70,7 @@
              hand-edit one to chase a release. -->
         <qits.ci-golden-masters.version>2026.1210.142431</qits.ci-golden-masters.version>
         <qits.deployments-golden-masters.version>2026.1210.102255</qits.deployments-golden-masters.version>
-        <qits.artifacts-golden-masters.version>2026.1210.125834</qits.artifacts-golden-masters.version>
+        <qits.artifacts-goservice-golden-masters.version>2026.1210.113845</qits.artifacts-goservice-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1209.223215</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1209.123506</qits.idp-golden-masters.version>
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, served per
@@ -88,7 +88,6 @@
              service/.../contracts/ConsumerPactVerificationTest verifies every one pinned here.
              Test scope; qits-maintenance bumps it when the consumer releases a changed pact. -->
         <qits.projects-service-pacts-qits-maintenance-service.version>2026.1201.221321</qits.projects-service-pacts-qits-maintenance-service.version>
-        <qits.artifacts-service-pacts-qits-maintenance-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-maintenance-service.version>
         <qits.orchestrator-service-pacts-qits-maintenance-service.version>2026.1124.142159</qits.orchestrator-service-pacts-qits-maintenance-service.version>
         <qits.platform-access-monorepo-pacts-qits-maintenance-service.version>2026.1207.163507</qits.platform-access-monorepo-pacts-qits-maintenance-service.version>
         <qits.landing-app-pacts-qits-maintenance-service.version>2026.1209.204355</qits.landing-app-pacts-qits-maintenance-service.version>
@@ -258,8 +257,8 @@
             <dependency>
                 <!-- Test scope at every declaration site: recordings a test reads, never code. -->
                 <groupId>${project.groupId}</groupId>
-                <artifactId>qits-artifacts-golden-masters</artifactId>
-                <version>${qits.artifacts-golden-masters.version}</version>
+                <artifactId>qits-artifacts-goservice-golden-masters</artifactId>
+                <version>${qits.artifacts-goservice-golden-masters.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: recordings a test reads, never code. -->
@@ -297,13 +296,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-projects-service-pacts-qits-maintenance-service</artifactId>
                 <version>${qits.projects-service-pacts-qits-maintenance-service.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: a consumer's pact, verified by
-                     ConsumerPactVerificationTest. -->
-                <groupId>${project.groupId}</groupId>
-                <artifactId>qits-artifacts-service-pacts-qits-maintenance-service</artifactId>
-                <version>${qits.artifacts-service-pacts-qits-maintenance-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: a consumer's pact, verified by

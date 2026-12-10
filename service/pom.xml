@@ -179,13 +179,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <!-- qits-artifacts' consumer pact against this service (its scheduled maintenance reads),
-                 verified by the same ConsumerPactVerificationTest. Pinned in the root pom. -->
-            <groupId>${project.groupId}</groupId>
-            <artifactId>qits-artifacts-service-pacts-qits-maintenance-service</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <!-- qits-orchestrator's consumer pact against this service, verified by the same
                  ConsumerPactVerificationTest. Pinned in the root pom. -->
             <groupId>${project.groupId}</groupId>
