@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
+import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtBump;
 import eu.wohlben.qits.maintenance.entity.MtGroup;
 import eu.wohlben.qits.maintenance.entity.MtPin;
@@ -1254,5 +1255,34 @@ class MaintenanceStoreTest {
       }
     }
     assertEquals(Map.of(first, "2026.402.1", second, "2026.401.2"), newest);
+  }
+
+  /**
+   * Inside a memoized call a read answers what it answered first, each caller with its own copy;
+   * outside of one every read goes to the database (qits-3653).
+   */
+  @Test
+  void aMemoizedReadAnswersItsFirstRowsUntilTheCallEnds() {
+    String repository = "memo-" + UUID.randomUUID();
+    Instant april = Instant.parse("2026-04-01T10:00:00Z");
+    store.recordRelease(repository, "2026.401.1", "a".repeat(40), april, List.of());
+
+    store.memoized(
+        () -> {
+          List<MtRelease> first = store.releasesOf(repository);
+          assertEquals(1, first.size());
+          first.clear();
+          store.recordRelease(
+              repository, "2026.402.1", "b".repeat(40), april.plusSeconds(86_400), List.of());
+          assertEquals(
+              1, store.releasesOf(repository).size(), "memoized, and not the cleared copy");
+          assertEquals(
+              1,
+              store.memoized(() -> store.releasesOf(repository)).size(),
+              "a nested call joins the outer memo");
+          return null;
+        });
+
+    assertEquals(2, store.releasesOf(repository).size(), "read again once the call ended");
   }
 }

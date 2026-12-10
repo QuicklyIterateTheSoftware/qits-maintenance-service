@@ -60,6 +60,10 @@ public class Adoption {
    * @param spelling the repository by catalog name or by catalog id
    */
   public DownstreamDto downstream(String spelling) {
+    return store.memoized(() -> downstreamNow(spelling));
+  }
+
+  private DownstreamDto downstreamNow(String spelling) {
     DownstreamResolver.Closure closure = resolver.of(spelling);
     List<DownstreamDto.EntryDto> entries = new ArrayList<>();
     for (DownstreamResolver.Downstream entry : closure.downstream()) {
@@ -84,6 +88,10 @@ public class Adoption {
    * @param spelling the releasing repository by catalog name or by catalog id
    */
   public AdoptionJourneyDto byRelease(String spelling, String version) {
+    return store.memoized(() -> byReleaseNow(spelling, version));
+  }
+
+  private AdoptionJourneyDto byReleaseNow(String spelling, String version) {
     AdoptionEvaluator.Journey journey = evaluator.of(spelling, version);
 
     List<AdoptionJourneyDto.PackageDto> packages = new ArrayList<>();
@@ -125,12 +133,18 @@ public class Adoption {
    * {@link #byRelease} counts what it carries through the versions it left unchanged.
    *
    * <p>The newest releases are read in two queries for the whole estate. Each listed repository
-   * then costs one journey, the same computation {@link #byRelease} makes.
+   * then costs one journey, the same computation {@link #byRelease} makes. All journeys share one
+   * read memo ({@link MaintenanceStore#memoized}), so each coordinate's history is read once for
+   * the whole answer rather than once per parent link of every journey.
    *
    * @param project only repositories of this project, as {@code mt_repository.project} holds it;
    *     null for every project
    */
   public LatestAdoptionDto latest(String project) {
+    return store.memoized(() -> latestNow(project));
+  }
+
+  private LatestAdoptionDto latestNow(String project) {
     Map<String, MtRepository> byName = new HashMap<>();
     Map<String, String> nameByCatalogId = new HashMap<>();
     for (MtRepository row : store.repositories()) {

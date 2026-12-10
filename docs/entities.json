@@ -26,19 +26,19 @@
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$AdopterDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$PackageDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ArtifactDto",
@@ -74,13 +74,13 @@
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Adoption.latest(String)"
+          "site" : "Adoption.latestNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Adoption.latest(String)"
+          "site" : "Adoption.latestNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PublishedEventDto",
@@ -1186,19 +1186,19 @@
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$AdopterDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$PackageDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.BumpDto",
@@ -1456,31 +1456,31 @@
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$AdopterDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$PackageDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Adoption.latest(String)"
+          "site" : "Adoption.latestNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Adoption.latest(String)"
+          "site" : "Adoption.latestNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto",
@@ -1660,21 +1660,21 @@
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.adoption.AdoptionEvaluator$Adopter",
+          "kind" : "assembler",
+          "via" : null,
           "site" : "Adoption.byRelease(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$AdopterDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.AdoptionEvaluator$Adopter",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$PackageDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.AdoptionEvaluator$Adopter",
-          "site" : "Adoption.byRelease(String, String)"
+          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ArtifactDto",
@@ -1786,15 +1786,15 @@
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.DownstreamDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.adoption.DownstreamResolver$Closure",
+          "kind" : "assembler",
+          "via" : null,
           "site" : "Adoption.downstream(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.DownstreamDto$EntryDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.DownstreamResolver$Closure",
-          "site" : "Adoption.downstream(String)"
+          "site" : "Adoption.downstreamNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.FailureDto",
@@ -1824,7 +1824,7 @@
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Adoption.latest(String)"
+          "site" : "Adoption.latestNow(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PendingBumpsDto",

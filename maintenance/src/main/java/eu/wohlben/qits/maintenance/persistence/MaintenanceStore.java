@@ -56,14 +56,18 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.control.ActivateRequestContext;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * The only writer of every table in this schema, and the reader the API uses.
@@ -1098,13 +1102,65 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         });
   }
 
+  // --- the read memo (qits-3653) ---------------------------------------------------------------
+
+  /** The reads of the current {@link #memoized} call on this thread; null outside of one. */
+  private static final ThreadLocal<Map<Object, Object>> MEMO = new ThreadLocal<>();
+
+  /**
+   * Runs {@code work} with the inventory reads memoized: inside it, each distinct read of {@link
+   * #repositories}, {@link #repository}, {@link #allPins}, {@link #dependents}, {@link
+   * #artifactsOfRepository}, {@link #releasesOf} and {@link #releasePinCarriers} goes to the
+   * database once and is answered from memory after that.
+   *
+   * <p>The adoption answers need it. A journey asks the same coordinate's history once per parent
+   * link, each read in a transaction of its own, so one library's journey made hundreds of reads
+   * (9.5 s measured), and the batch of every library made thousands. The answer is a snapshot of
+   * one moment either way, so reading each row set once changes nothing about it.
+   *
+   * <p>Only for reads: a write inside {@code work} is not seen by a read memoized before it. A
+   * nested call joins the outer memo. Each caller gets its own copy of a memoized list.
+   */
+  public <T> T memoized(Supplier<T> work) {
+    if (MEMO.get() != null) {
+      return work.get();
+    }
+    MEMO.set(new HashMap<>());
+    try {
+      return work.get();
+    } finally {
+      MEMO.remove();
+    }
+  }
+
+  /** {@code query}, through the memo while a {@link #memoized} call runs; {@code copy} per caller. */
+  @SuppressWarnings("unchecked")
+  private static <T> T memo(Object key, Supplier<T> query, UnaryOperator<T> copy) {
+    Map<Object, Object> held = MEMO.get();
+    if (held == null) {
+      return query.get();
+    }
+    if (!held.containsKey(key)) {
+      held.put(key, query.get());
+    }
+    return copy.apply((T) held.get(key));
+  }
+
   @ActivateRequestContext
   public List<MtRepository> repositories() {
+    return memo(List.of("repositories"), () -> repositoriesRead(), ArrayList::new);
+  }
+
+  private List<MtRepository> repositoriesRead() {
     return DbRetry.inNewTx("read every repository row", () -> listAll(Sort.by("name")));
   }
 
   @ActivateRequestContext
   public Optional<MtRepository> repository(String name) {
+    return memo(Arrays.asList("repository", name), () -> repositoryRead(name), held -> held);
+  }
+
+  private Optional<MtRepository> repositoryRead(String name) {
     return DbRetry.inNewTx(
         "read one repository row", () -> Optional.ofNullable(findById(name)));
   }
@@ -1215,6 +1271,10 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<MtPin> allPins() {
+    return memo(List.of("allPins"), () -> allPinsRead(), ArrayList::new);
+  }
+
+  private List<MtPin> allPinsRead() {
     return DbRetry.inNewTx(
         "read every pin",
         () -> MtPin.findAll(Sort.by("repository").and("manifestPath").and("name")).list());
@@ -3230,6 +3290,14 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
   @ActivateRequestContext
   public List<Dependent> dependents(
       Ecosystem ecosystem, String name, boolean newestPerArtifactOnly) {
+    return memo(
+        Arrays.asList("dependents", ecosystem, name, newestPerArtifactOnly),
+        () -> dependentsRead(ecosystem, name, newestPerArtifactOnly),
+        ArrayList::new);
+  }
+
+  private List<Dependent> dependentsRead(
+      Ecosystem ecosystem, String name, boolean newestPerArtifactOnly) {
     return DbRetry.inNewTx(
         "read the dependents of " + name,
         () -> {
@@ -3362,6 +3430,13 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<MtArtifact> artifactsOfRepository(List<String> spellings) {
+    return memo(
+        Arrays.asList("artifactsOfRepository", spellings == null ? null : List.copyOf(spellings)),
+        () -> artifactsOfRepositoryRead(spellings),
+        ArrayList::new);
+  }
+
+  private List<MtArtifact> artifactsOfRepositoryRead(List<String> spellings) {
     if (spellings == null || spellings.isEmpty()) {
       return List.of();
     }
@@ -3764,6 +3839,11 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<MtRelease> releasesOf(String repository) {
+    return memo(
+        Arrays.asList("releasesOf", repository), () -> releasesOfRead(repository), ArrayList::new);
+  }
+
+  private List<MtRelease> releasesOfRead(String repository) {
     if (repository == null || repository.isBlank()) {
       return List.of();
     }
@@ -3789,6 +3869,13 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<ReleaseCarrier> releasePinCarriers(Ecosystem ecosystem, String name) {
+    return memo(
+        Arrays.asList("releasePinCarriers", ecosystem, name),
+        () -> releasePinCarriersRead(ecosystem, name),
+        ArrayList::new);
+  }
+
+  private List<ReleaseCarrier> releasePinCarriersRead(Ecosystem ecosystem, String name) {
     if (ecosystem == null || name == null || name.isBlank()) {
       return List.of();
     }
