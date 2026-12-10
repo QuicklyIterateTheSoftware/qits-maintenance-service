@@ -317,7 +317,7 @@ class AdoptionApiTest {
   private static final String LATEST = BASE + "/adoption/latest";
 
   @Test
-  void latestCountsTheAdoptersOfEachRepositorysNewestRelease() {
+  void latestCountsTheAdoptersOfEachLibrarysNewestRelease() {
     theChain();
     // An older release of the library, which the answer must not count against.
     released(LIBRARY, Ecosystem.NPM, LIBRARY_PACKAGE, "2026.904.1", WHEN.minusSeconds(86_400));
@@ -329,18 +329,14 @@ class AdoptionApiTest {
         .get(LATEST)
         .then()
         .statusCode(200)
-        // By name: the frontend released too, and the service downstream of it has not.
-        .body("repositories.repository", contains(FRONTEND, LIBRARY))
-        .body("repositories[0].catalogId", equalTo(FRONTEND_ID))
-        .body("repositories[0].version", equalTo(FRONTEND_VERSION))
-        .body("repositories[0].adopted", equalTo(0))
-        .body("repositories[0].adopters", equalTo(1))
+        // Only the library: the frontend released too, but it is no library.
+        .body("repositories.repository", contains(LIBRARY))
         // The same two adopters the library's journey names: the frontend took it, the service
         // has not shipped that frontend.
-        .body("repositories[1].catalogId", equalTo(LIBRARY_ID))
-        .body("repositories[1].version", equalTo(VERSION))
-        .body("repositories[1].adopted", equalTo(1))
-        .body("repositories[1].adopters", equalTo(2));
+        .body("repositories[0].catalogId", equalTo(LIBRARY_ID))
+        .body("repositories[0].version", equalTo(VERSION))
+        .body("repositories[0].adopted", equalTo(1))
+        .body("repositories[0].adopters", equalTo(2));
   }
 
   /**
@@ -371,11 +367,10 @@ class AdoptionApiTest {
         .get(LATEST)
         .then()
         .statusCode(200)
-        .body("repositories.repository", contains(FRONTEND, LIBRARY))
-        .body("repositories[0].version", equalTo(FRONTEND_VERSION))
-        .body("repositories[1].version", equalTo("2026.907.1"))
-        .body("repositories[1].adopted", equalTo(1))
-        .body("repositories[1].adopters", equalTo(2));
+        .body("repositories.repository", contains(LIBRARY))
+        .body("repositories[0].version", equalTo("2026.907.1"))
+        .body("repositories[0].adopted", equalTo(1))
+        .body("repositories[0].adopters", equalTo(2));
   }
 
   /**
@@ -437,7 +432,7 @@ class AdoptionApiTest {
         .get(LATEST)
         .then()
         .statusCode(200)
-        .body("repositories.repository", contains(FRONTEND, LIBRARY));
+        .body("repositories.repository", contains(LIBRARY));
 
     given()
         .header("Authorization", SuiteBearers.operator())
@@ -456,12 +451,15 @@ class AdoptionApiTest {
         .get(LATEST)
         .then()
         .statusCode(200)
-        .body("repositories.repository", contains(FRONTEND, LIBRARY));
+        .body("repositories.repository", contains(LIBRARY));
   }
 
-  /** A repository the inventory has no row for has no project, so a project filter leaves it out. */
+  /**
+   * A repository the inventory has no row for cannot be shown to be a library, nor to be in a
+   * project, so it is left out with and without a project filter.
+   */
   @Test
-  void latestLeavesAnUnscannedRepositoryOutOfAProjectFilter() {
+  void latestLeavesOutAnUnscannedRepository() {
     released("qits-unscanned-jslib", Ecosystem.NPM, "@qits/unscanned", "2026.905.9", WHEN);
     scanned(FRONTEND, FRONTEND_ID, RepositoryArchetype.FRONTEND, npm("@qits/unscanned"));
 
@@ -471,8 +469,7 @@ class AdoptionApiTest {
         .get(LATEST)
         .then()
         .statusCode(200)
-        .body("repositories.repository", contains("qits-unscanned-jslib"))
-        .body("repositories[0].catalogId", nullValue());
+        .body("repositories", empty());
 
     given()
         .header("Authorization", SuiteBearers.operator())

@@ -1006,7 +1006,7 @@ paths:
         - qits:agent
   /maintenance/api/adoption/latest:
     get:
-      summary: How far each repository's newest release got adopted
+      summary: How far each library's newest release got adopted
       operationId: listLatestAdoption
       parameters:
       - name: project
@@ -1015,7 +1015,7 @@ paths:
           type: string
       responses:
         "200":
-          description: One entry per released repository
+          description: One entry per released library
           content:
             application/json:
               schema:

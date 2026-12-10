@@ -3,9 +3,9 @@ package eu.wohlben.qits.maintenance.dto;
 import java.util.List;
 
 /**
- * <b>How far each repository's newest release got adopted</b>, in one answer (qits-3653).
+ * <b>How far each library's newest release got adopted</b>, in one answer (qits-3653).
  *
- * <p>One entry per repository that released an artifact somebody consumes. The counts are over the
+ * <p>One entry per library that released an artifact somebody consumes. The counts are over the
  * same adopters {@link AdoptionJourneyDto} names for that repository's newest release. A page that
  * shows many libraries reads this once instead of one journey per library.
  *
