@@ -565,8 +565,8 @@ than the run's.
 
 ## API
 
-Under `/maintenance/api`, path-routed on every vhost. Every route takes `qits:admin` (a person, via
-the edge's `X-Qits-User` / `X-Qits-Roles`) or `qits:system` (a machine, via a bearer); `qits:admin-agent`
+Under `/maintenance/api`, on `maintenance.qits.<domain>`. Every route takes `qits:admin` (a person)
+or `qits:system` (a machine, via a bearer); `qits:admin-agent`
 (an ADMIN workspace's coding agent) is admitted too, wherever `qits:admin` is (qits-628 follow-up),
 and so is `qits:desk-admin` (epic qits-1621), wherever `qits:admin-agent` is.
 Every `GET` also takes `qits:agent` (a commissioned agent); no write does. There is no anonymous
@@ -1021,12 +1021,12 @@ and the prefix names the repository row it serves. Moving a row is then a deploy
 **`targets.artifacts-url` deliberately does not**: `/artifacts/sboms/…` and
 `/artifacts/docs/docs/@changelog/…` are qits-artifacts' own API rather than a mount, so the whole path belongs to the caller and lives in the code.
 
-**Every peer is its edge host** (qits-1424, feature qits-1406): `https://<label>.qits.${QITS_DOMAIN}`,
+**Every peer is its own host** (qits-1424, feature qits-1406): `https://<label>.qits.${QITS_DOMAIN}`,
 the label being the peer's published host (`registry` for qits-artifacts). No address names a wire
 alias or an environment, and `QITS_DOMAIN` has no default: the tenant's
 `quarkus.oidc.auth-server-url` (`https://idp.qits.${QITS_DOMAIN}/idp`) expands it at boot, so a
 process without it refuses to start. Every call — the registry and mirror reads included — carries
-the `qits` client's minted `Bearer <jwt>`, which the edge validates offline and forwards; nothing
+the `qits` client's minted `Bearer <jwt>`, which the peer's own gate checks; nothing
 here does the docker token dance or sends Basic. The npmjs cache moved first (qits-533).
 
 **`bump.enabled` stops every write as well as the dispatcher**, which is the point: a platform that
@@ -1167,14 +1167,13 @@ recorded for …`, which is the honest answer rather than a silent success.
 
 ## Direct ingress (qits-3260)
 
-`maintenance.qits.<domain>` is served by the private edge today. With `qits-ingress-core` the service
-takes its callers itself, so the edge can leave. Two switches, one release each:
+The service serves `maintenance.qits.<domain>` itself, with `qits-ingress-core`. No edge sits in
+front of it. `deployments.yml` sets two keys:
 
 | `deployments.yml` | What happens |
 | --- | --- |
-| no `tls` key | Plain HTTP on 8080 behind the edge, no gate. |
-| `tls: wildcard` (now) | The deployer hands over the platform certificate. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. The edge still owns the name and proxies to 8080 with a bearer, which the gate accepts. |
-| `tls: wildcard` and `ingress: direct` | The cutover: qits-dns points the name at the service. Nothing changes inside it. |
+| `tls: wildcard` | The deployer hands over the platform certificate from qits-certificates. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. |
+| `ingress: direct` | qits-dns points the name at the service. This is the only mode. |
 
 **The gate** accepts a `qits-platform` JWT, a `qits_tok_` (as a bearer or a Basic password,
 introspected at idp with this service's own idp client), `Basic oauth2:<JWT>` and a Basic client id
@@ -1184,7 +1183,7 @@ before. Without a credential only `/maintenance/q/health/*` answers, and the pat
 caller holds a `qits:system` JWT.
 
 **No anonymous path; session paths for swagger-ui.** `/maintenance/q/swagger-ui` and
-`/maintenance/q/openapi` open with the `qits-session` cookie alone, as the edge let them.
+`/maintenance/q/openapi` open with the `qits-session` cookie alone.
 
 **Blast radius.** A wrong 401 here stops every pact provider's release build (the deployed-pacts
 fetch is hard) and the release request automations. Such a release can still be rolled back: the

@@ -13,19 +13,11 @@
 application: qits-maintenance
 
 # One route for the whole WIRE segment: the API at /maintenance/api and the document at
-# /maintenance/q. The edge path-routes verbatim by prefix on every vhost, so this one line reaches
-# both from anywhere. The client is no longer under it — it is served at the root of this service's
-# own host, which the edge derives from the application name.
+# /maintenance/q, both on this service's own host. The client is not under it — it is served at the
+# root of that host, which is derived from the application name.
 routes: /maintenance
 
-# WHERE THE EDGE APPEARS THIS APPLICATION IN THE SIDEBAR. One entry per slot: `platform` is the
-# project-scoped group, and this is its second row. The label and the position are the whole
-# statement — the host is derived from the application name (`qits-maintenance` minus its
-# `qits-` prefix is `maintenance`), so there is no `host:` line to keep in step.
-#
-# This replaces `navigation: Maintenance:13`, the flat list every application shared. The old key
-# still parses — a spec is read at the built sha, so it can never become unknown — and maps to
-# `system.Maintenance`, which is the wrong group for pages a project scopes.
+# No sidebar draws navigation entries any more: the navigation left @qits/ui-components (qits-3261).
 navigation-entries: platform.Maintenance:2
 
 # THE STORE, DECLARED RATHER THAN CONFIGURED. The line below is what provisions it: a role and a
@@ -74,8 +66,8 @@ navigation-entries: platform.Maintenance:2
 # Ticket qits-162, epic qits-540 contract C3.
 resources: postgresql:db, postgresql:eventstream:qits_maintenance_eventstream, idp:client
 
-# PRIVATE (qits-1980, task qits-2130): served by qits-edge-private only, reached through the WireGuard
-# tunnel or the qits-private overlay; the public edge answers 404 for maintenance. It moves in the
+# PRIVATE (qits-1980, task qits-2130): on qits-private only, reached directly at its own address
+# through the WireGuard gateway or the overlay. It moves in the
 # release-path window with maintenance, projects, ci, workspaces and deployments (owner ruling
 # 2026-11-13, qits-2174), because they call each other; projects, the orchestrator and the CLI call it.
 # Its databases live on the private Postgres, qits-oci-postgresql-private: a private exposure
@@ -94,19 +86,16 @@ health_path: /maintenance/q/health/ready
 memory: 1024m
 
 # Where the browsable API document lives: swagger-ui under this service's non-application
-# root, which sits under the primary route above. The shell's Api Docs viewer reads it off
-# /main-navigation and frames it for this repository.
+# root, which sits under the primary route above.
 api-docs: /maintenance/q/swagger-ui
 
-# Direct ingress, release A (qits-3260): the deployer hands the service the platform certificate
+# Direct ingress (qits-3260): the deployer hands the service the platform certificate
 # (QITS_TLS_CERT_FILE, QITS_TLS_KEY_FILE, QITS_SERVED_HOSTS), and qits-ingress-core turns on TLS on
-# 443 and the gate on 8080 and 443. The edge still owns the name and proxies to 8080 with a bearer,
-# which the gate accepts. The cutover is a later release with `ingress: direct`. Revert: delete these
-# two lines, or set QITS_INGRESS_TLS_ENABLED=false with `qits deployments settings set`.
+# 443 and the gate on 8080 and 443. Callers reach 443 directly (`ingress: direct`, below). Revert:
+# delete these two lines, or set QITS_INGRESS_TLS_ENABLED=false with `qits deployments settings set`.
 tls: wildcard
 # DIRECT (qits-3289): callers reach this service directly, at its own address on the private
 # network, through the WireGuard gateway or from the overlay. The edges no longer serve the name.
-# Back to the edge: remove this line and release.
 ingress: direct
 # certificate_reload: memory (qits-3258): the service starts from the deployer's files, then
 # qits-certificates-client fetches each new certificate from qits-certificates and serves it from the
