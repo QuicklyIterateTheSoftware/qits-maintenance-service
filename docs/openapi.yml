@@ -445,8 +445,23 @@ components:
         downstream:
           type: array
           items:
-            $ref: "#/components/schemas/EntryDto"
+            $ref: "#/components/schemas/EntryDto1"
     EntryDto:
+      type: object
+      properties:
+        repository:
+          type: string
+        catalogId:
+          type: string
+        version:
+          type: string
+        adopted:
+          type: integer
+          format: int32
+        adopters:
+          type: integer
+          format: int32
+    EntryDto1:
       type: object
       properties:
         repository:
@@ -462,7 +477,7 @@ components:
           type: array
           items:
             type: string
-    EntryDto1:
+    EntryDto2:
       type: object
       properties:
         project:
@@ -557,6 +572,13 @@ components:
           type: array
           items:
             type: string
+    LatestAdoptionDto:
+      type: object
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/EntryDto"
     PackageDto:
       type: object
       properties:
@@ -768,7 +790,7 @@ components:
         entries:
           type: array
           items:
-            $ref: "#/components/schemas/EntryDto1"
+            $ref: "#/components/schemas/EntryDto2"
         warnings:
           type: array
           items:
@@ -968,6 +990,36 @@ paths:
                 $ref: "#/components/schemas/AdoptionJourneyDto"
         "400":
           description: Both repository and version are required
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Adoption Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:system
+        - qits:agent
+  /maintenance/api/adoption/latest:
+    get:
+      summary: How far each repository's newest release got adopted
+      operationId: listLatestAdoption
+      parameters:
+      - name: project
+        in: query
+        schema:
+          type: string
+      responses:
+        "200":
+          description: One entry per released repository
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LatestAdoptionDto"
         "401":
           description: Not Authorized
         "403":
@@ -1909,4 +1961,4 @@ paths:
         - qits:ci-run
 info:
   title: qits-platform-maintenance API
-  version: 2026.1207.111030
+  version: 2026.1210.165312

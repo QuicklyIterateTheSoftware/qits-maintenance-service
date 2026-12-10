@@ -96,6 +96,17 @@ public class ProviderStates {
    */
   public static final String A_RELEASE_NOBODY_CONSUMES = "a release nobody consumes";
 
+  /**
+   * The Components page's library tiles (qits-3653), read through {@code listLatestAdoption} with
+   * {@code project} set to the {@code projectId} param. Two libraries of {@link #PROJECT_ID} whose
+   * newest release somebody consumes: {@code contract-ui-jslib} at {@link #ADOPTION_VERSION}, which
+   * {@code contract-frontend} adopted and {@code contract-admin-frontend} has not (1 of 2), and
+   * {@code contract-events-javalib} at {@code 2026.905.3}, which {@code contract-service} pins and
+   * has not released (0 of 1). Left out: a library nobody pins, a frontend nobody consumes, and a
+   * library of {@link #OTHER_PROJECT_ID}.
+   */
+  public static final String RELEASED_LIBRARIES_SOME_ADOPTED = "released libraries, some adopted";
+
   /** The release the adoption-page states ask about. */
   static final String ADOPTION_VERSION = "2026.905.1";
 
@@ -358,6 +369,7 @@ public class ProviderStates {
     states.put(A_REPOSITORY_WITH_DOWNSTREAM_COMPONENTS, this::downstreamComponents);
     states.put(A_RELEASE_SOME_CONSUMERS_ADOPTED, this::releaseSomeConsumersAdopted);
     states.put(A_RELEASE_NOBODY_CONSUMES, this::releaseNobodyConsumes);
+    states.put(RELEASED_LIBRARIES_SOME_ADOPTED, this::releasedLibrariesSomeAdopted);
     states.put(A_RELEASE_REQUEST_WITH_AUTOMATIONS, this::releaseRequestWithAutomations);
     states.put(A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION, this::releaseRequestToRerun);
     states.put(A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN, this::releaseRequestToRerun);
@@ -903,6 +915,124 @@ public class ProviderStates {
     Map<String, String> params = new TreeMap<>();
     params.put("repoName", library);
     params.put("version", ADOPTION_VERSION);
+    return new Setup(params, List.of());
+  }
+
+  /** See {@link #RELEASED_LIBRARIES_SOME_ADOPTED}. */
+  private Setup releasedLibrariesSomeAdopted() {
+    emptyEstate();
+    String uiLibrary = "contract-ui-jslib";
+    String eventsLibrary = "contract-events-javalib";
+    String frontend = "contract-frontend";
+    ParsedPin uiPin =
+        ParsedPin.of(
+            Ecosystem.NPM,
+            "package.json",
+            "@qits/contract-ui",
+            ADOPTION_VERSION,
+            null,
+            "dependency:@qits/contract-ui");
+    // The ui library released twice; the older release is not the one counted.
+    scannedIn(
+        PROJECT_ID, uiLibrary, "0c0a1d1e-0000-4000-8000-00000000e001", RepositoryArchetype.LIBRARY);
+    store.upsertArtifact(
+        Ecosystem.NPM,
+        "@qits/contract-ui",
+        "2026.904.1",
+        uiLibrary,
+        Instant.parse("2026-09-04T09:00:00Z"));
+    store.upsertArtifact(
+        Ecosystem.NPM,
+        "@qits/contract-ui",
+        ADOPTION_VERSION,
+        uiLibrary,
+        Instant.parse("2026-09-05T09:00:00Z"));
+    // Adopted: the frontend's own release carries it.
+    scannedIn(
+        PROJECT_ID,
+        frontend,
+        "0c0a1d1e-0000-4000-8000-00000000e002",
+        RepositoryArchetype.FRONTEND,
+        uiPin);
+    store.replaceGraph(
+        store.upsertArtifact(
+            Ecosystem.NPM,
+            "@qits/contract-frontend",
+            "2026.905.2",
+            frontend,
+            Instant.parse("2026-09-06T09:00:00Z")),
+        List.of(sbomComponent(Ecosystem.NPM, "@qits/contract-ui", ADOPTION_VERSION, true)),
+        List.of(new ParsedSbom.Edge(-1, 0)),
+        SCANNED);
+    // Pending: pinned, never released.
+    scannedIn(
+        PROJECT_ID,
+        "contract-admin-frontend",
+        "0c0a1d1e-0000-4000-8000-00000000e003",
+        RepositoryArchetype.FRONTEND,
+        uiPin);
+    // The events library, which only the service pins.
+    scannedIn(
+        PROJECT_ID,
+        eventsLibrary,
+        "0c0a1d1e-0000-4000-8000-00000000e004",
+        RepositoryArchetype.LIBRARY);
+    store.upsertArtifact(
+        Ecosystem.MAVEN,
+        "eu.wohlben.qits:contract-events",
+        "2026.905.3",
+        eventsLibrary,
+        Instant.parse("2026-09-05T10:00:00Z"));
+    scannedIn(
+        PROJECT_ID,
+        REPOSITORY,
+        REPOSITORY_ID,
+        RepositoryArchetype.SERVICE,
+        ParsedPin.of(
+            Ecosystem.MAVEN,
+            "pom.xml",
+            "eu.wohlben.qits:contract-events",
+            "2026.905.3",
+            null,
+            "dependency:eu.wohlben.qits:contract-events"));
+    // A library nobody pins.
+    scannedIn(
+        PROJECT_ID,
+        "contract-lonely-jslib",
+        "0c0a1d1e-0000-4000-8000-00000000e005",
+        RepositoryArchetype.LIBRARY);
+    store.upsertArtifact(
+        Ecosystem.NPM,
+        "@qits/contract-lonely",
+        "2026.905.4",
+        "contract-lonely-jslib",
+        Instant.parse("2026-09-05T11:00:00Z"));
+    // Another project's library and its consumer.
+    scannedIn(
+        OTHER_PROJECT_ID,
+        "other-project-jslib",
+        "0c0a1d1e-0000-4000-8000-00000000e006",
+        RepositoryArchetype.LIBRARY);
+    store.upsertArtifact(
+        Ecosystem.NPM,
+        "@qits/other-ui",
+        "2026.905.5",
+        "other-project-jslib",
+        Instant.parse("2026-09-05T12:00:00Z"));
+    scannedIn(
+        OTHER_PROJECT_ID,
+        "other-project-frontend",
+        "0c0a1d1e-0000-4000-8000-00000000e007",
+        RepositoryArchetype.FRONTEND,
+        ParsedPin.of(
+            Ecosystem.NPM,
+            "package.json",
+            "@qits/other-ui",
+            "2026.905.5",
+            null,
+            "dependency:@qits/other-ui"));
+    Map<String, String> params = new TreeMap<>();
+    params.put("projectId", PROJECT_ID);
     return new Setup(params, List.of());
   }
 

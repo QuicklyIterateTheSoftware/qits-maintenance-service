@@ -84,6 +84,7 @@ class AgentReadAccessTest {
   @Test
   void anAgentReadsTheAdoption() {
     readable("/adoption/by-release?repository=qits-ci-service&version=1");
+    agent().get(BASE + "/adoption/latest").then().statusCode(200);
   }
 
   @Test

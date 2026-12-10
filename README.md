@@ -701,6 +701,11 @@ GET  /adoption/by-release?repository=&version=    → {repository, catalogId, ve
                                                                 state: ADOPTED|PENDING,
                                                                 adoptedVersion, adoptedAt}]}
                                                                 400 half a key is not a lookup
+GET  /adoption/latest[?project=]                  → {repositories:[{repository, catalogId,
+                                                     version, adopted, adopters}]}
+                                                     one per repository that released an
+                                                     artifact somebody consumes; its newest
+                                                     release, counted over by-release's adopters
 GET  /sbom-check                                  → {ranAt, filed,
                                                      entries:[{project, repository, ecosystem, name,
                                                                version, reason}],

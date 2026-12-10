@@ -338,6 +338,11 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_RELEASE_NOBODY_CONSUMES);
   }
 
+  @State(ProviderStates.RELEASED_LIBRARIES_SOME_ADOPTED)
+  Map<String, String> releasedLibrariesSomeAdopted() {
+    return states.params(ProviderStates.RELEASED_LIBRARIES_SOME_ADOPTED);
+  }
+
   @State(ProviderStates.A_BUMP_THAT_CHANGED_NOTHING)
   Map<String, String> aBumpThatChangedNothing() {
     return states.params(ProviderStates.A_BUMP_THAT_CHANGED_NOTHING);

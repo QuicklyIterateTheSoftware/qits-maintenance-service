@@ -5,10 +5,19 @@ import eu.wohlben.qits.maintenance.adoption.DownstreamResolver;
 import eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates;
 import eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto;
 import eu.wohlben.qits.maintenance.dto.DownstreamDto;
+import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
+import eu.wohlben.qits.maintenance.entity.MtArtifact;
+import eu.wohlben.qits.maintenance.entity.MtRelease;
+import eu.wohlben.qits.maintenance.entity.MtRepository;
+import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * The read side of "who is downstream, and did they take it", beside {@link Inventory}'s read side
@@ -42,6 +51,8 @@ public class Adoption {
   @Inject DownstreamResolver resolver;
 
   @Inject AdoptionEvaluator evaluator;
+
+  @Inject MaintenanceStore store;
 
   /**
    * <b>Contract A</b> — everything downstream of one repository, ordered upstream first.
@@ -103,5 +114,91 @@ public class Adoption {
         journey.version(),
         List.copyOf(packages),
         List.copyOf(adopters));
+  }
+
+  /**
+   * How far each repository's newest release got adopted (qits-3653).
+   *
+   * <p>A repository is listed when it released an artifact and its newest release has at least one
+   * downstream repository. Its newest release is the newest by {@code occurredAt} of its artifact
+   * rows and its ledger rows: a release that published no changed artifact is still a release, and
+   * {@link #byRelease} counts what it carries through the versions it left unchanged.
+   *
+   * <p>The newest releases are read in two queries for the whole estate. Each listed repository
+   * then costs one journey, the same computation {@link #byRelease} makes.
+   *
+   * @param project only repositories of this project, as {@code mt_repository.project} holds it;
+   *     null for every project
+   */
+  public LatestAdoptionDto latest(String project) {
+    Map<String, MtRepository> byName = new HashMap<>();
+    Map<String, String> nameByCatalogId = new HashMap<>();
+    for (MtRepository row : store.repositories()) {
+      if (row.name == null) {
+        continue;
+      }
+      byName.put(row.name, row);
+      if (row.catalogId != null && !row.catalogId.isBlank()) {
+        nameByCatalogId.put(row.catalogId, row.name);
+      }
+    }
+
+    // Only a repository that released an artifact is a candidate. Older artifact rows may still
+    // name it by its catalog id, so every spelling is read back as the name.
+    Map<String, Newest> newest = new TreeMap<>();
+    for (MtArtifact artifact : store.newestArtifactPerName()) {
+      if (artifact.repository == null || artifact.version == null) {
+        continue;
+      }
+      String name = nameByCatalogId.getOrDefault(artifact.repository, artifact.repository);
+      newest.merge(name, new Newest(artifact.version, artifact.occurredAt), Newest::newer);
+    }
+    for (MtRelease release : store.newestReleasePerRepository()) {
+      newest.computeIfPresent(
+          release.repository,
+          (name, held) -> held.newer(new Newest(release.version, release.occurredAt)));
+    }
+
+    List<LatestAdoptionDto.EntryDto> entries = new ArrayList<>();
+    for (Map.Entry<String, Newest> candidate : newest.entrySet()) {
+      MtRepository row = byName.get(candidate.getKey());
+      if (project != null && (row == null || !project.equals(row.project))) {
+        continue;
+      }
+      AdoptionEvaluator.Journey journey =
+          evaluator.of(candidate.getKey(), candidate.getValue().version());
+      if (journey.adopters().isEmpty()) {
+        continue;
+      }
+      int adopted = 0;
+      for (AdoptionEvaluator.Adopter adopter : journey.adopters()) {
+        if (adopter.state() == AdoptionEvaluator.State.ADOPTED) {
+          adopted++;
+        }
+      }
+      entries.add(
+          new LatestAdoptionDto.EntryDto(
+              journey.repository(),
+              journey.catalogId(),
+              journey.version(),
+              adopted,
+              journey.adopters().size()));
+    }
+    return new LatestAdoptionDto(List.copyOf(entries));
+  }
+
+  /** A release version and its moment, either of which an older row may lack. */
+  private record Newest(String version, Instant occurredAt) {
+
+    /**
+     * The later of the two. A moment beats no moment. A tie takes {@code other}, so a ledger row
+     * wins over an artifact row of the same moment.
+     */
+    Newest newer(Newest other) {
+      if (other.occurredAt() == null) {
+        return this;
+      }
+      return occurredAt == null || !other.occurredAt().isBefore(occurredAt) ? other : this;
+    }
   }
 }

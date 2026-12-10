@@ -65,6 +65,7 @@ class DeskAccessTest {
             .get(BASE + "/dependencies/dependents?ecosystem=maven&name=eu.wohlben.qits:qits-auth-core"));
     allowed(desk().get(BASE + "/pins"));
     allowed(desk().get(BASE + "/adoption/by-release?repository=qits-ci-service&version=1"));
+    desk().get(BASE + "/adoption/latest").then().statusCode(200);
     desk().get(BASE + "/automations/kinds").then().statusCode(200);
     desk().get(BASE + "/bumps").then().statusCode(200);
     desk().get(BASE + "/bumps/pending").then().statusCode(200);

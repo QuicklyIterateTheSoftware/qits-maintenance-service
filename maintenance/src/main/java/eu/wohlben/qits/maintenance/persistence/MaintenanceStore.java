@@ -3727,6 +3727,23 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         });
   }
 
+  /**
+   * The newest release of every repository in the ledger, by {@code occurredAt}, in one read
+   * (qits-3653). Two releases of one repository at the same moment both come back; the caller
+   * picks one.
+   */
+  @ActivateRequestContext
+  public List<MtRelease> newestReleasePerRepository() {
+    return DbRetry.inNewTx(
+        "read the newest release of every repository",
+        () ->
+            MtRelease.<MtRelease>find(
+                    "from MtRelease r where r.occurredAt = (select max(o.occurredAt)"
+                        + " from MtRelease o where o.repository = r.repository)"
+                        + " order by r.repository, r.version")
+                .list());
+  }
+
   /** Whether the ledger already holds this exact release. The backfill's "is there work here". */
   @ActivateRequestContext
   public boolean releaseRecorded(String repository, String version) {

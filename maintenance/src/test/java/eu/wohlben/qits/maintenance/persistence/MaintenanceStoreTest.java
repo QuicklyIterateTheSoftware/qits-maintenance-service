@@ -28,6 +28,7 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -1234,5 +1235,24 @@ class MaintenanceStoreTest {
     assertEquals(java.util.Set.of(repository), facts.repositories());
     assertEquals(List.of("2026.901.1"), facts.finalized());
     assertEquals("2026.900.1", facts.latest());
+  }
+
+  /** One row per repository, its newest by moment, whatever order the releases were recorded in. */
+  @Test
+  void theNewestReleaseOfEveryRepositoryIsOneReadWithOneRowEach() {
+    String first = "newest-" + UUID.randomUUID();
+    String second = "newest-" + UUID.randomUUID();
+    Instant april = Instant.parse("2026-04-01T10:00:00Z");
+    store.recordRelease(first, "2026.402.1", "a".repeat(40), april.plusSeconds(86_400), List.of());
+    store.recordRelease(first, "2026.401.1", "b".repeat(40), april, List.of());
+    store.recordRelease(second, "2026.401.2", "c".repeat(40), april, List.of());
+
+    Map<String, String> newest = new java.util.TreeMap<>();
+    for (var release : store.newestReleasePerRepository()) {
+      if (release.repository.equals(first) || release.repository.equals(second)) {
+        assertNull(newest.put(release.repository, release.version), "one row per repository");
+      }
+    }
+    assertEquals(Map.of(first, "2026.402.1", second, "2026.401.2"), newest);
   }
 }

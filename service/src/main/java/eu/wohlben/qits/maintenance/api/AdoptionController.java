@@ -2,6 +2,7 @@ package eu.wohlben.qits.maintenance.api;
 
 import eu.wohlben.qits.maintenance.control.Adoption;
 import eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto;
+import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
 import eu.wohlben.qits.maintenance.error.BadRequestException;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -74,6 +75,28 @@ public class AdoptionController {
       throw new BadRequestException("a by-release lookup names both a repository and a version");
     }
     return adoption.byRelease(named, released);
+  }
+
+  /**
+   * How far each repository's newest release got adopted, in one read (qits-3653).
+   *
+   * <p>One entry per repository that released an artifact somebody consumes: its newest released
+   * version, how many downstream repositories adopted it and how many there are. The counts are
+   * over the adopters {@link #byRelease} names for that version. A page of library tiles reads this
+   * once rather than one journey per tile.
+   *
+   * <p>{@code project} keeps only the repositories of that project, as {@code listRepositories}
+   * names it. Absent or blank means every project.
+   */
+  @GET
+  @Path("/latest")
+  @Operation(
+      operationId = "listLatestAdoption",
+      summary = "How far each repository's newest release got adopted")
+  @APIResponse(responseCode = "200", description = "One entry per released repository")
+  @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:desk", "qits:system", "qits:agent"})
+  public LatestAdoptionDto latest(@QueryParam("project") String project) {
+    return adoption.latest(trimmed(project));
   }
 
   private static String trimmed(String value) {
