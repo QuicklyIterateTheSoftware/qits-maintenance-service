@@ -1250,7 +1250,7 @@
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto$ArtifactPinDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Inventory.pins()"
+          "site" : "DeployedPacts.pinCarriedImages()"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto$RepositoryStateDto",
@@ -1796,7 +1796,7 @@
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto$ArtifactPinDto",
           "kind" : "assembler",
           "via" : null,
-          "site" : "Inventory.pins()"
+          "site" : "DeployedPacts.pinCarriedImages()"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto$RepositoryStateDto",
