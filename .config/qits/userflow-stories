@@ -1,0 +1,6 @@
+# The stories the release request runs, matching .config/qits/release.yml.
+TokenValidationBootstrapIT
+ScanCycleIT
+InventoryIT
+BumpIT
+MaintenanceRefusalIT
