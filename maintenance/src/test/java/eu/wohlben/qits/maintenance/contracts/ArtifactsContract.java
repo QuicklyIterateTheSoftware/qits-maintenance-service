@@ -35,7 +35,7 @@ import java.util.Optional;
  */
 final class ArtifactsContract {
 
-  static final GoldenMasters ARTIFACTS = GoldenMasters.of("qits-artifacts-service", "qits-artifacts");
+  static final GoldenMasters ARTIFACTS = GoldenMasters.of("qits-artifacts-goservice", "qits-artifacts");
 
   static final String AN_SBOM_PUBLISHED = "an sbom published for the coordinate";
   static final String NO_SBOM_PUBLISHED = "no sbom published for the coordinate";

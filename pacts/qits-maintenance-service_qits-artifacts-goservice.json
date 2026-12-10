@@ -7,7 +7,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getDocsFile"
           },
           "qits-trigger": {
@@ -49,7 +49,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getDocsFile"
           },
           "qits-trigger": {
@@ -91,7 +91,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listDocsVersions"
           },
           "qits-trigger": {
@@ -133,7 +133,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listDocsVersions"
           },
           "qits-trigger": {
@@ -223,7 +223,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenMetadata"
           },
           "qits-trigger": {
@@ -286,7 +286,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenMetadata"
           },
           "qits-trigger": {
@@ -331,7 +331,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getNpmPackument"
           },
           "qits-trigger": {
@@ -480,7 +480,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getNpmPackument"
           },
           "qits-trigger": {
@@ -525,7 +525,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listDaemonVersions"
           },
           "qits-trigger": {
@@ -616,7 +616,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listGoModuleVersions"
           },
           "qits-trigger": {
@@ -658,7 +658,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listGoModuleVersions"
           },
           "qits-trigger": {
@@ -700,7 +700,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listImageTags"
           },
           "qits-trigger": {
@@ -793,7 +793,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listImageTags"
           },
           "qits-trigger": {
@@ -865,7 +865,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenMetadata"
           },
           "qits-trigger": {
@@ -928,7 +928,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenMetadata"
           },
           "qits-trigger": {
@@ -973,7 +973,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getNpmPackument"
           },
           "qits-trigger": {
@@ -1133,7 +1133,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getNpmPackument"
           },
           "qits-trigger": {
@@ -1178,7 +1178,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listGoModuleVersions"
           },
           "qits-trigger": {
@@ -1220,7 +1220,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listGoModuleVersions"
           },
           "qits-trigger": {
@@ -1262,7 +1262,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listImageTags"
           },
           "qits-trigger": {
@@ -1355,7 +1355,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "listImageTags"
           },
           "qits-trigger": {
@@ -1427,7 +1427,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getSbom"
           },
           "qits-trigger": {
@@ -1600,7 +1600,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getSbom"
           },
           "qits-trigger": {
@@ -1774,7 +1774,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getSbom"
           },
           "qits-trigger": {
@@ -1818,7 +1818,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenFile"
           },
           "qits-trigger": {
@@ -1863,7 +1863,7 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-artifacts-service",
+            "app": "qits-artifacts-goservice",
             "operationId": "getMavenFile"
           },
           "qits-trigger": {
@@ -1912,6 +1912,6 @@
     "plugins": []
   },
   "provider": {
-    "name": "qits-artifacts-service"
+    "name": "qits-artifacts-goservice"
   }
 }

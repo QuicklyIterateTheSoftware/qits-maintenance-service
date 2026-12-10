@@ -36,8 +36,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * a changed pact. {@link ClasspathPactLoader} finds them all.
  *
  * <p><b>Pinned today: qits-projects-service</b> ({@code
- * qits-projects-service-pacts-qits-maintenance-service}), <b>qits-artifacts-service</b> ({@code
- * qits-artifacts-service-pacts-qits-maintenance-service}, the pins it reads),
+ * qits-projects-service-pacts-qits-maintenance-service}), <b>qits-artifacts-goservice</b> ({@code
+ * qits-artifacts-goservice-pacts-qits-maintenance-service}, the pins it reads),
  * <b>qits-orchestrator-service</b> ({@code qits-orchestrator-service-pacts-qits-maintenance-service},
  * the pins its GC schedule reads) <b>and the qits CLI</b> ({@code
  * qits-platform-access-monorepo-pacts-qits-maintenance-service}: bumps and release-request automations),

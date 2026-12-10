@@ -47,7 +47,7 @@ class PeerConsumerPactTest {
       Map.of(
           "qits-ci-service", CiContract.CONTRACT,
           "qits-deployments-service", DeploymentsContract.CONTRACT,
-          "qits-artifacts-service", ArtifactsContract.CONTRACT,
+          "qits-artifacts-goservice", ArtifactsContract.CONTRACT,
           "qits-githost-goservice", GitHostContract.CONTRACT,
           "qits-mirror-service", MirrorContract.CONTRACT,
           "qits-system-service", SystemContract.CONTRACT);
