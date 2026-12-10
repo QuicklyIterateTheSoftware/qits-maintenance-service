@@ -1133,6 +1133,14 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
     }
   }
 
+  /**
+   * A value derived from memoized reads, computed once per {@link #memoized} call and shared by
+   * every caller in it, so the caller must not change it. Outside of one, computed every time.
+   */
+  public <T> T remember(Object key, Supplier<T> compute) {
+    return memo(key, compute, held -> held);
+  }
+
   /** {@code query}, through the memo while a {@link #memoized} call runs; {@code copy} per caller. */
   @SuppressWarnings("unchecked")
   private static <T> T memo(Object key, Supplier<T> query, UnaryOperator<T> copy) {
