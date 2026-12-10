@@ -15,6 +15,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -356,24 +358,69 @@ public class AdoptionEvaluator {
       String repository, Coordinate coordinate, String requiredVersion, Names names) {
     Match earliest = null;
     for (MaintenanceStore.Dependent dependent :
-        store.dependents(coordinate.ecosystem(), coordinate.name(), false)) {
+        containingIndex(coordinate, names).getOrDefault(repository, List.of())) {
       MtArtifact artifact = dependent.artifact();
-      if (artifact.occurredAt == null || SbomStatus.of(artifact.sbomStatus) != SbomStatus.INGESTED) {
-        // A row that is PENDING, MISSING or FAILED holds no components, so it is evidence of
-        // nothing — including of a NON-adoption.
-        continue;
-      }
-      // mt_artifact.repository holds whatever the release announced — qits-projects' row id on
-      // everything written before the listener learned to resolve it (V5) — so it is translated.
-      if (!repository.equals(names.of(artifact.repository))) {
-        continue;
-      }
       if (!atLeast(coordinate.ecosystem(), dependent.component().version, requiredVersion)) {
         continue;
       }
       earliest = earlier(earliest, new Match(artifact.version, artifact.occurredAt));
     }
     return earliest;
+  }
+
+  /**
+   * The SBOM evidence of one coordinate, by the repository that released it (qits-3653): only rows
+   * whose document was ingested, since a PENDING, MISSING or FAILED row holds no components and is
+   * evidence of nothing, including of a NON-adoption. {@code mt_artifact.repository} holds whatever
+   * the release announced (qits-projects' row id on everything written before the listener learned
+   * to resolve it, V5), so it is translated.
+   *
+   * <p>Built once per answer ({@link MaintenanceStore#remember}): a journey asks it once per parent
+   * link, and scanning the coordinate's whole archaeology each time was most of its cost.
+   */
+  private Map<String, List<MaintenanceStore.Dependent>> containingIndex(
+      Coordinate coordinate, Names names) {
+    return store.remember(
+        Arrays.asList("adoption.containing", coordinate),
+        () -> {
+          Map<String, List<MaintenanceStore.Dependent>> byRepository = new HashMap<>();
+          for (MaintenanceStore.Dependent dependent :
+              store.dependents(coordinate.ecosystem(), coordinate.name(), false)) {
+            MtArtifact artifact = dependent.artifact();
+            if (artifact.occurredAt == null
+                || SbomStatus.of(artifact.sbomStatus) != SbomStatus.INGESTED) {
+              continue;
+            }
+            byRepository
+                .computeIfAbsent(names.of(artifact.repository), key -> new ArrayList<>())
+                .add(dependent);
+          }
+          return byRepository;
+        });
+  }
+
+  /**
+   * The release-pin evidence of one coordinate, by the repository whose release declared it
+   * ({@link #ours}: {@code mt_release.repository} is the catalog name, and a release with no moment
+   * proves nothing). Built once per answer, as {@link #containingIndex} is.
+   */
+  private Map<String, List<MaintenanceStore.ReleaseCarrier>> carrierIndex(
+      Ecosystem ecosystem, String name) {
+    return store.remember(
+        Arrays.asList("adoption.carriers", ecosystem, name),
+        () -> {
+          Map<String, List<MaintenanceStore.ReleaseCarrier>> byRepository = new HashMap<>();
+          for (MaintenanceStore.ReleaseCarrier carrier :
+              store.releasePinCarriers(ecosystem, name)) {
+            if (carrier.release().occurredAt == null) {
+              continue;
+            }
+            byRepository
+                .computeIfAbsent(carrier.release().repository, key -> new ArrayList<>())
+                .add(carrier);
+          }
+          return byRepository;
+        });
   }
 
   /**
@@ -386,8 +433,9 @@ public class AdoptionEvaluator {
    */
   private Match declaring(String repository, Coordinate coordinate, String requiredVersion) {
     Match earliest = null;
-    for (MaintenanceStore.ReleaseCarrier carrier :
-        store.releasePinCarriers(coordinate.ecosystem(), coordinate.name())) {
+    Map<String, List<MaintenanceStore.ReleaseCarrier>> carriers =
+        carrierIndex(coordinate.ecosystem(), coordinate.name());
+    for (MaintenanceStore.ReleaseCarrier carrier : carriers.getOrDefault(repository, List.of())) {
       if (!ours(repository, carrier)) {
         continue;
       }
@@ -420,7 +468,7 @@ public class AdoptionEvaluator {
     }
     Match earliest = null;
     for (MaintenanceStore.ReleaseCarrier carrier :
-        store.releasePinCarriers(Ecosystem.GITLINK, parent)) {
+        carrierIndex(Ecosystem.GITLINK, parent).getOrDefault(repository, List.of())) {
       if (!ours(repository, carrier)) {
         continue;
       }
