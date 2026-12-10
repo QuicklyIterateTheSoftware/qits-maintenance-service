@@ -7,7 +7,10 @@ import eu.wohlben.qits.maintenance.latest.VersionOrder;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -74,31 +77,119 @@ public class ReleaseCoordinates {
     if (repository == null || version == null) {
       return versions;
     }
-    List<MtArtifact> artifacts = store.artifactsOfRepository(spellings(repository));
+    History history = history(repository);
     boolean known =
-        artifacts.stream().anyMatch(artifact -> version.equals(artifact.version))
+        history.versions().contains(version)
             || store.releasesOf(repository).stream()
                 .anyMatch(release -> version.equals(release.version));
     if (!known) {
       return versions;
     }
-    for (MtArtifact artifact : artifacts) {
-      Optional<Ecosystem> ecosystem =
-          Ecosystem.of(artifact.ecosystem).filter(found -> found != Ecosystem.GITLINK);
-      if (ecosystem.isEmpty() || artifact.version == null || artifact.version.isBlank()) {
+    // Each coordinate at the newest version published at or before this release, in the order the
+    // artifact rows first name an eligible version of it.
+    List<Map.Entry<Integer, Map.Entry<Coordinate, String>>> found = new ArrayList<>();
+    for (Map.Entry<Coordinate, Published> entry : history.published().entrySet()) {
+      Published published = entry.getValue();
+      int at = published.lastAtOrBefore(version);
+      if (at < 0) {
+        // Everything of it was published after this release: not what it carried.
         continue;
       }
-      Comparator<String> order = VersionOrder.comparator(ecosystem.get());
-      if (order.compare(artifact.version, version) > 0) {
-        // Published after this release: not what it carried.
-        continue;
-      }
-      versions.merge(
-          new Coordinate(ecosystem.get(), artifact.name),
-          artifact.version,
-          (held, candidate) -> order.compare(candidate, held) > 0 ? candidate : held);
+      found.add(
+          Map.entry(
+              published.firstSeen()[at],
+              Map.entry(entry.getKey(), published.versions().get(at))));
+    }
+    found.sort(Map.Entry.comparingByKey());
+    for (Map.Entry<Integer, Map.Entry<Coordinate, String>> entry : found) {
+      versions.put(entry.getValue().getKey(), entry.getValue().getValue());
     }
     return versions;
+  }
+
+  /**
+   * What one repository ever published, read once per answer ({@link MaintenanceStore#remember}),
+   * qits-3653. {@link #versionsOf} runs once per adopter of every journey, and scanning the
+   * repository's every artifact row with a version parse per row each time was most of the
+   * adoption answers' cost.
+   *
+   * @param versions every artifact version it published, for "is this a release we know"
+   * @param published each registry coordinate's versions, in its ecosystem's order
+   */
+  private record History(Set<String> versions, Map<Coordinate, Published> published) {}
+
+  /**
+   * One coordinate's published versions, ascending and without versions its order ranks equal (the
+   * first row's spelling stays, as the scan this replaces kept it). {@code firstSeen[i]} is the
+   * earliest artifact row naming any of {@code versions[0..i]}, which orders the coordinates as the
+   * scan inserted them.
+   */
+  private record Published(Comparator<String> order, List<String> versions, int[] firstSeen) {
+
+    /** The index of the newest version at or before {@code release}; -1 when there is none. */
+    int lastAtOrBefore(String release) {
+      int low = 0;
+      int high = versions.size() - 1;
+      int answer = -1;
+      while (low <= high) {
+        int middle = (low + high) >>> 1;
+        if (order.compare(versions.get(middle), release) <= 0) {
+          answer = middle;
+          low = middle + 1;
+        } else {
+          high = middle - 1;
+        }
+      }
+      return answer;
+    }
+  }
+
+  private History history(String repository) {
+    return store.remember(
+        Arrays.asList("coordinates.history", repository),
+        () -> {
+          List<MtArtifact> artifacts = store.artifactsOfRepository(spellings(repository));
+          Set<String> versions = new HashSet<>();
+          Map<Coordinate, List<Map.Entry<String, Integer>>> rows = new LinkedHashMap<>();
+          for (int index = 0; index < artifacts.size(); index++) {
+            MtArtifact artifact = artifacts.get(index);
+            if (artifact.version != null) {
+              versions.add(artifact.version);
+            }
+            Optional<Ecosystem> ecosystem =
+                Ecosystem.of(artifact.ecosystem).filter(found -> found != Ecosystem.GITLINK);
+            if (ecosystem.isEmpty() || artifact.version == null || artifact.version.isBlank()) {
+              continue;
+            }
+            rows.computeIfAbsent(
+                    new Coordinate(ecosystem.get(), artifact.name), key -> new ArrayList<>())
+                .add(Map.entry(artifact.version, index));
+          }
+          Map<Coordinate, Published> published = new LinkedHashMap<>();
+          for (Map.Entry<Coordinate, List<Map.Entry<String, Integer>>> entry : rows.entrySet()) {
+            Comparator<String> order = VersionOrder.comparator(entry.getKey().ecosystem());
+            // A stable sort, so of versions ranked equal the first row's comes first.
+            List<Map.Entry<String, Integer>> sorted = new ArrayList<>(entry.getValue());
+            sorted.sort((left, right) -> order.compare(left.getKey(), right.getKey()));
+            List<String> distinct = new ArrayList<>();
+            List<Integer> first = new ArrayList<>();
+            for (Map.Entry<String, Integer> row : sorted) {
+              int last = distinct.size() - 1;
+              if (last >= 0 && order.compare(distinct.get(last), row.getKey()) == 0) {
+                first.set(last, Math.min(first.get(last), row.getValue()));
+                continue;
+              }
+              distinct.add(row.getKey());
+              first.add(row.getValue());
+            }
+            int[] firstSeen = new int[first.size()];
+            for (int i = 0; i < firstSeen.length; i++) {
+              firstSeen[i] = i == 0 ? first.get(i) : Math.min(firstSeen[i - 1], first.get(i));
+            }
+            published.put(entry.getKey(), new Published(order, List.copyOf(distinct), firstSeen));
+          }
+          return new History(Set.copyOf(versions), published);
+        });
   }
 
   /**

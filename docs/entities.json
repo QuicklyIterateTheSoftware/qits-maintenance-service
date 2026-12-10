@@ -1441,34 +1441,10 @@
       "knownGap" : null,
       "dtos" : [
         {
-          "type" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "ReleaseCoordinates.versionsOf(String, String)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.automation.Plan$Run",
           "kind" : "assembler",
           "via" : null,
           "site" : "EstatePinsAutomation.plan(AutomationSubject)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byReleaseNow(String, String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$AdopterDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byReleaseNow(String, String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto$PackageDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
-          "site" : "Adoption.byReleaseNow(String, String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
@@ -1502,14 +1478,6 @@
         }
       ],
       "operations" : [
-        {
-          "operationId" : "getAdoptionByRelease",
-          "method" : "GET",
-          "path" : "/adoption/by-release",
-          "dto" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
         {
           "operationId" : "getBump",
           "method" : "GET",
