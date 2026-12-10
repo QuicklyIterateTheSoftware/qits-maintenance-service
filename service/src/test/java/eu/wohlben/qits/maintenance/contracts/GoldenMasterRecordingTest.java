@@ -394,6 +394,14 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/adoption/by-release",
               Map.of("repository", "{repoName}", "version", "{version}"),
               null),
+          // The Components page's library tiles (qits-3653): how far each library's newest release
+          // got adopted, one project's.
+          Interaction.read(
+              ProviderStates.RELEASED_LIBRARIES_SOME_ADOPTED,
+              "listLatestAdoption",
+              "/maintenance/api/adoption/latest",
+              Map.of("project", "{projectId}"),
+              null),
           // Every artifact this platform publishes (MaintenanceApi.artifacts); one row per name.
           new Interaction(
               ProviderStates.MANIFESTS_THAT_PIN_ARTIFACTS,

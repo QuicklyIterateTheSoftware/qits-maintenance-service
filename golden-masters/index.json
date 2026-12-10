@@ -1673,6 +1673,34 @@
       ]
     },
     {
+      "name": "released libraries, some adopted",
+      "slug": "released-libraries-some-adopted",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "listLatestAdoption",
+          "method": "GET",
+          "path": "/maintenance/api/adoption/latest",
+          "query": {
+            "project": "{projectId}"
+          },
+          "status": 200,
+          "file": "released-libraries-some-adopted/listLatestAdoption.json",
+          "frozen": {
+            "ids": [
+              "$.repositories[*].catalogId"
+            ],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "the automation kinds catalogue",
       "slug": "the-automation-kinds-catalogue",
       "params": {},

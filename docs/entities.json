@@ -71,6 +71,18 @@
           "site" : "ArtifactGraph.dependents(Ecosystem, String, boolean)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.PublishedEventDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.control.GoldenMasterIndexes$Index",
@@ -165,6 +177,14 @@
           "method" : "GET",
           "path" : "/dependencies/dependents",
           "dto" : "eu.wohlben.qits.maintenance.dto.DependentDto",
+          "kind" : "returns",
+          "cardinality" : "collection"
+        },
+        {
+          "operationId" : "listLatestAdoption",
+          "method" : "GET",
+          "path" : "/adoption/latest",
+          "dto" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -1451,6 +1471,18 @@
           "site" : "Adoption.byRelease(String, String)"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.PinSourceDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.dto.PinSourceDto$ArtifactPinDto",
@@ -1499,6 +1531,14 @@
           "method" : "GET",
           "path" : "/pins",
           "dto" : "eu.wohlben.qits.maintenance.dto.PinSourceDto",
+          "kind" : "returns",
+          "cardinality" : "collection"
+        },
+        {
+          "operationId" : "listLatestAdoption",
+          "method" : "GET",
+          "path" : "/adoption/latest",
+          "dto" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -1775,6 +1815,18 @@
           "site" : "Inventory.images()"
         },
         {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto$EntryDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Adoption.latest(String)"
+        },
+        {
           "type" : "eu.wohlben.qits.maintenance.dto.PendingBumpsDto",
           "kind" : "assembler",
           "via" : null,
@@ -2041,6 +2093,14 @@
           "method" : "GET",
           "path" : "/pins/images",
           "dto" : "eu.wohlben.qits.maintenance.dto.ImagePinDto",
+          "kind" : "returns",
+          "cardinality" : "collection"
+        },
+        {
+          "operationId" : "listLatestAdoption",
+          "method" : "GET",
+          "path" : "/adoption/latest",
+          "dto" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },

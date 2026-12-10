@@ -18,6 +18,7 @@ import eu.wohlben.qits.maintenance.dto.DependentsDto;
 import eu.wohlben.qits.maintenance.dto.FailureDto;
 import eu.wohlben.qits.maintenance.dto.GroupDto;
 import eu.wohlben.qits.maintenance.dto.ImagePinDto;
+import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
 import eu.wohlben.qits.maintenance.dto.PinDto;
 import eu.wohlben.qits.maintenance.dto.DeployedPactInteractionsDto;
 import eu.wohlben.qits.maintenance.dto.DeployedPactsDto;
@@ -137,6 +138,8 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       AdoptionJourneyDto.class,
       AdoptionJourneyDto.PackageDto.class,
       AdoptionJourneyDto.AdopterDto.class,
+      LatestAdoptionDto.class,
+      LatestAdoptionDto.EntryDto.class,
       // The daily SBOM check's report: the POST /sbom-check/runs 202 carries it in a
       // Response.entity, and the same records are read back out of mt_sbom_check_run's JSON.
       SbomCheckReportDto.class,

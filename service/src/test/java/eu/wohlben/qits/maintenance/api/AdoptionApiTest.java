@@ -312,6 +312,189 @@ class AdoptionApiTest {
         .body("adopters", empty());
   }
 
+  // --- the newest release of every repository (qits-3653) ---------------------------------------
+
+  private static final String LATEST = BASE + "/adoption/latest";
+
+  @Test
+  void latestCountsTheAdoptersOfEachRepositorysNewestRelease() {
+    theChain();
+    // An older release of the library, which the answer must not count against.
+    released(LIBRARY, Ecosystem.NPM, LIBRARY_PACKAGE, "2026.904.1", WHEN.minusSeconds(86_400));
+    theFrontendShippedIt();
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        // By name: the frontend released too, and the service downstream of it has not.
+        .body("repositories.repository", contains(FRONTEND, LIBRARY))
+        .body("repositories[0].catalogId", equalTo(FRONTEND_ID))
+        .body("repositories[0].version", equalTo(FRONTEND_VERSION))
+        .body("repositories[0].adopted", equalTo(0))
+        .body("repositories[0].adopters", equalTo(1))
+        // The same two adopters the library's journey names: the frontend took it, the service
+        // has not shipped that frontend.
+        .body("repositories[1].catalogId", equalTo(LIBRARY_ID))
+        .body("repositories[1].version", equalTo(VERSION))
+        .body("repositories[1].adopted", equalTo(1))
+        .body("repositories[1].adopters", equalTo(2));
+  }
+
+  /**
+   * A release that published no changed artifact is still the newest release. The ledger says so,
+   * and the frontend still carries what it shipped of the library.
+   */
+  @Test
+  void latestTakesANewerLedgerReleaseOverTheNewestArtifact() {
+    theChain();
+    theFrontendShippedIt();
+    store.recordRelease(
+        LIBRARY,
+        "2026.907.1",
+        "0123456789abcdef0123456789abcdef01234567",
+        LATER.plusSeconds(86_400),
+        List.of());
+    // An older ledger row of the frontend does not replace its newer artifact.
+    store.recordRelease(
+        FRONTEND,
+        "2026.904.9",
+        "1123456789abcdef0123456789abcdef01234567",
+        WHEN.minusSeconds(86_400),
+        List.of());
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains(FRONTEND, LIBRARY))
+        .body("repositories[0].version", equalTo(FRONTEND_VERSION))
+        .body("repositories[1].version", equalTo("2026.907.1"))
+        .body("repositories[1].adopted", equalTo(1))
+        .body("repositories[1].adopters", equalTo(2));
+  }
+
+  /**
+   * Only a repository that released an artifact somebody consumes is listed: not one nobody pins,
+   * and not one that is only in the ledger.
+   */
+  @Test
+  void latestLeavesOutWhatNobodyConsumesAndWhatPublishedNothing() {
+    theChain();
+    scanned("qits-lonely-jslib", "r-lonely", RepositoryArchetype.LIBRARY);
+    released("qits-lonely-jslib", Ecosystem.NPM, "@qits/lonely", "2026.905.7", WHEN);
+    store.recordRelease(
+        "qits-tags-only-frontend",
+        "2026.905.8",
+        "2123456789abcdef0123456789abcdef01234567",
+        WHEN,
+        List.of());
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains(LIBRARY))
+        .body("repositories[0].adopted", equalTo(0))
+        .body("repositories[0].adopters", equalTo(2));
+  }
+
+  /** An artifact row written before V5 names its repository by catalog id; it is read as the name. */
+  @Test
+  void latestReadsAnArtifactNamedByCatalogIdAsTheRepository() {
+    scanned(LIBRARY, LIBRARY_ID, RepositoryArchetype.LIBRARY);
+    released(LIBRARY_ID, Ecosystem.NPM, LIBRARY_PACKAGE, VERSION, WHEN);
+    scanned(FRONTEND, FRONTEND_ID, RepositoryArchetype.FRONTEND, npm(LIBRARY_PACKAGE));
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains(LIBRARY))
+        .body("repositories[0].catalogId", equalTo(LIBRARY_ID))
+        .body("repositories[0].version", equalTo(VERSION))
+        .body("repositories[0].adopters", equalTo(1));
+  }
+
+  @Test
+  void latestKeepsOnlyTheProjectAsked() {
+    theChain();
+    theFrontendShippedIt();
+
+    // Every fixture repository is in project `qits`.
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .queryParam("project", "qits")
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains(FRONTEND, LIBRARY));
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .queryParam("project", "another-project")
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories", empty());
+
+    // A blank project is no filter.
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .queryParam("project", " ")
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains(FRONTEND, LIBRARY));
+  }
+
+  /** A repository the inventory has no row for has no project, so a project filter leaves it out. */
+  @Test
+  void latestLeavesAnUnscannedRepositoryOutOfAProjectFilter() {
+    released("qits-unscanned-jslib", Ecosystem.NPM, "@qits/unscanned", "2026.905.9", WHEN);
+    scanned(FRONTEND, FRONTEND_ID, RepositoryArchetype.FRONTEND, npm("@qits/unscanned"));
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories.repository", contains("qits-unscanned-jslib"))
+        .body("repositories[0].catalogId", nullValue());
+
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .queryParam("project", "qits")
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories", empty());
+  }
+
+  @Test
+  void latestOfAnEmptyEstateIsAnEmptyList() {
+    given()
+        .header("Authorization", SuiteBearers.operator())
+        .when()
+        .get(LATEST)
+        .then()
+        .statusCode(200)
+        .body("repositories", empty());
+  }
+
   // --- the one refusal ----------------------------------------------------------------------------
 
   /**
