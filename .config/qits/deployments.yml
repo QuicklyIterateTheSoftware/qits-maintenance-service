@@ -13,19 +13,11 @@
 application: qits-maintenance
 
 # One route for the whole WIRE segment: the API at /maintenance/api and the document at
-# /maintenance/q. The edge path-routes verbatim by prefix on every vhost, so this one line reaches
-# both from anywhere. The client is no longer under it — it is served at the root of this service's
-# own host, which the edge derives from the application name.
+# /maintenance/q, both on this service's own host. The client is not under it — it is served at the
+# root of that host, which is derived from the application name.
 routes: /maintenance
 
-# WHERE THE EDGE APPEARS THIS APPLICATION IN THE SIDEBAR. One entry per slot: `platform` is the
-# project-scoped group, and this is its second row. The label and the position are the whole
-# statement — the host is derived from the application name (`qits-maintenance` minus its
-# `qits-` prefix is `maintenance`), so there is no `host:` line to keep in step.
-#
-# This replaces `navigation: Maintenance:13`, the flat list every application shared. The old key
-# still parses — a spec is read at the built sha, so it can never become unknown — and maps to
-# `system.Maintenance`, which is the wrong group for pages a project scopes.
+# No sidebar draws navigation entries any more: the navigation left @qits/ui-components (qits-3261).
 navigation-entries: platform.Maintenance:2
 
 # THE STORE, DECLARED RATHER THAN CONFIGURED. The line below is what provisions it: a role and a
@@ -94,8 +86,7 @@ health_path: /maintenance/q/health/ready
 memory: 1024m
 
 # Where the browsable API document lives: swagger-ui under this service's non-application
-# root, which sits under the primary route above. The shell's Api Docs viewer reads it off
-# /main-navigation and frames it for this repository.
+# root, which sits under the primary route above.
 api-docs: /maintenance/q/swagger-ui
 
 # Direct ingress, release A (qits-3260): the deployer hands the service the platform certificate
@@ -105,7 +96,6 @@ api-docs: /maintenance/q/swagger-ui
 tls: wildcard
 # DIRECT (qits-3289): callers reach this service directly, at its own address on the private
 # network, through the WireGuard gateway or from the overlay. The edges no longer serve the name.
-# Back to the edge: remove this line and release.
 ingress: direct
 # certificate_reload: memory (qits-3258): the service starts from the deployer's files, then
 # qits-certificates-client fetches each new certificate from qits-certificates and serves it from the
