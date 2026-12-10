@@ -78,9 +78,9 @@ public class AdoptionController {
   }
 
   /**
-   * How far each repository's newest release got adopted, in one read (qits-3653).
+   * How far each library's newest release got adopted, in one read (qits-3653).
    *
-   * <p>One entry per repository that released an artifact somebody consumes: its newest released
+   * <p>One entry per library that released an artifact somebody consumes: its newest released
    * version, how many downstream repositories adopted it and how many there are. The counts are
    * over the adopters {@link #byRelease} names for that version. A page of library tiles reads this
    * once rather than one journey per tile.
@@ -92,8 +92,8 @@ public class AdoptionController {
   @Path("/latest")
   @Operation(
       operationId = "listLatestAdoption",
-      summary = "How far each repository's newest release got adopted")
-  @APIResponse(responseCode = "200", description = "One entry per released repository")
+      summary = "How far each library's newest release got adopted")
+  @APIResponse(responseCode = "200", description = "One entry per released library")
   @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:desk", "qits:system", "qits:agent"})
   public LatestAdoptionDto latest(@QueryParam("project") String project) {
     return adoption.latest(trimmed(project));

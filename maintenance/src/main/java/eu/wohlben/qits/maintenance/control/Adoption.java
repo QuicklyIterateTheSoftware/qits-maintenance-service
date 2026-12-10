@@ -9,6 +9,7 @@ import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
 import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
+import eu.wohlben.qits.maintenance.model.RepositoryArchetype;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -125,12 +126,17 @@ public class Adoption {
   }
 
   /**
-   * How far each repository's newest release got adopted (qits-3653).
+   * How far each library's newest release got adopted (qits-3653).
    *
-   * <p>A repository is listed when it released an artifact and its newest release has at least one
-   * downstream repository. Its newest release is the newest by {@code occurredAt} of its artifact
-   * rows and its ledger rows: a release that published no changed artifact is still a release, and
-   * {@link #byRelease} counts what it carries through the versions it left unchanged.
+   * <p>A library is listed when it released an artifact and its newest release has at least one
+   * downstream repository. Only libraries: a library's tile is the one place this is shown, and
+   * every other repository of this estate would quadruple the answer's cost for nothing. A
+   * repository is a library when its inventory row says so ({@code LIBRARY}); one the inventory has
+   * no row for is not listed.
+   *
+   * <p>Its newest release is the newest by {@code occurredAt} of its artifact rows and its ledger
+   * rows: a release that published no changed artifact is still a release, and {@link #byRelease}
+   * counts what it carries through the versions it left unchanged.
    *
    * <p>The newest releases are read in two queries for the whole estate. Each listed repository
    * then costs one journey, the same computation {@link #byRelease} makes. All journeys share one
@@ -176,7 +182,10 @@ public class Adoption {
     List<LatestAdoptionDto.EntryDto> entries = new ArrayList<>();
     for (Map.Entry<String, Newest> candidate : newest.entrySet()) {
       MtRepository row = byName.get(candidate.getKey());
-      if (project != null && (row == null || !project.equals(row.project))) {
+      if (row == null || !RepositoryArchetype.LIBRARY.name().equals(row.archetype)) {
+        continue;
+      }
+      if (project != null && !project.equals(row.project)) {
         continue;
       }
       AdoptionEvaluator.Journey journey =
