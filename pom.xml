@@ -78,7 +78,7 @@
         <qits.certificates-client.version>2026.1210.90327</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1210.35900</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
-        <qits.system-golden-masters.version>2026.1210.195944</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1210.232024</qits.system-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
