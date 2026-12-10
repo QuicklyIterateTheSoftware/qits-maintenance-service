@@ -12,9 +12,6 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import jakarta.inject.Inject;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
@@ -29,7 +26,9 @@ import org.junit.jupiter.api.Test;
  * what the mock answered.
  *
  * <p>A {@code @QuarkusTest}, unlike the peer rows: the mint is the oidc client's, configured from
- * config at boot, so the mock runs on a port this profile picks before the application starts.
+ * config at boot, so this profile points it at a {@link PactMockRelay} held from before the
+ * application starts, and the mock server binds a port of its own that the relay forwards to
+ * (qits-3703).
  *
  * <p>The committed {@code pacts/qits-maintenance-service_qits-idp-service.json} is compared here
  * too, or rewritten under {@code -Dgolden.update=true} — every row of {@link IdpContract#PACT},
@@ -44,14 +43,8 @@ class IdpTokenMintPactTest {
     System.setProperty("pact_do_not_track", "true");
   }
 
-  /**
-   * The port the pact mock server listens on, chosen free once per JVM and kept in a system
-   * property: the test profile is instantiated in Quarkus' own class loader, where a static field
-   * of this class is a second copy with a second free port.
-   */
-  static final String PORT_PROPERTY = "qits.contracts.mock-idp-port";
-
-  static final int PORT = port();
+  /** The {@link PactMockRelay} the application calls the mock idp through. */
+  static final String RELAY = "qits.contracts.mock-idp";
 
   @Test
   void theCommittedPactIsWhatTheRowWrites() {
@@ -70,7 +63,7 @@ class IdpTokenMintPactTest {
           new String(Base64.getDecoder().decode(basic), StandardCharsets.UTF_8).split(":", 2);
       return Map.of(
           "quarkus.oidc-client.qits.client-enabled", "true",
-          "quarkus.oidc-client.qits.auth-server-url", "http://127.0.0.1:" + PORT + "/idp",
+          "quarkus.oidc-client.qits.auth-server-url", "http://127.0.0.1:" + port() + "/idp",
           "quarkus.oidc-client.qits.client-id", pair[0],
           "quarkus.oidc-client.qits.credentials.secret", pair[1],
           "quarkus.oidc-client.qits.grant-options.client.audience", params.get("audience"));
@@ -87,28 +80,20 @@ class IdpTokenMintPactTest {
     PactVerificationResult result =
         ConsumerPactRunnerKt.runConsumerTest(
             IdpContract.PACT.pact(List.of(IdpContract.MINT)),
-            MockProviderConfig.Companion.httpConfig("127.0.0.1", PORT, PactSpecVersion.V4),
+            MockProviderConfig.Companion.httpConfig("127.0.0.1", 0, PactSpecVersion.V4),
             (mockServer, context) -> {
+              PactMockRelay.target(RELAY, mockServer.getPort());
               assertEquals(Optional.of(minted), tokens.token());
               return null;
             });
     assertInstanceOf(PactVerificationResult.Ok.class, result, String.valueOf(result));
   }
 
-  private static synchronized int port() {
-    String chosen = System.getProperty(PORT_PROPERTY);
-    if (chosen == null) {
-      chosen = String.valueOf(freePort());
-      System.setProperty(PORT_PROPERTY, chosen);
-    }
-    return Integer.parseInt(chosen);
-  }
-
-  private static int freePort() {
-    try (ServerSocket socket = new ServerSocket(0)) {
-      return socket.getLocalPort();
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
+  /**
+   * The port the application calls the mock idp on: a {@link PactMockRelay} held for the JVM's
+   * life, forwarding to whichever port the running test's mock server bound (qits-3703).
+   */
+  static int port() {
+    return PactMockRelay.port(RELAY);
   }
 }
