@@ -30,7 +30,9 @@ import java.util.function.Function;
  * contracts and let them lag for weeks, so counting such a pin as a carrier kept every old image
  * of every provider alive: live on 2026-11-28, 783 of 828 served docker rows. The carrier lookup is
  * therefore {@link ArtifactGraph#carrierProducers}, which leaves contracts out by the section the
- * {@code SoftwareRelease} frame announced, never by a name pattern.
+ * {@code SoftwareRelease} frame announced — and a pact jar by its name as well, since not every
+ * release announces its pacts under {@code contracts:} (qits-3769; see {@link
+ * ArtifactGraph#isContract}).
  *
  * <p>What is NOT shared is the reasoning, and that is deliberate: each caller's javadoc says which
  * hole in the keep-set it closes and what was measured, because those are different facts about

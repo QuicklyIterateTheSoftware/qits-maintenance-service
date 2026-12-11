@@ -807,7 +807,7 @@ POST /sbom-check/runs                             → 202 the report above, once
   version another repository pins — qits-mirror-node-daemon, whose image qits-system-service pins
   as `eu.wohlben.qits:qits-mirror-node-image`. The rule is the GC keep-set's
   (`control/CarriedArtifacts`): an INTERNAL maven or npm `mt_pin`, the repository that released
-  that coordinate outside `contracts:` (a pact pin carries nothing), and the pinned version counts
+  that coordinate outside `contracts:` and not itself a pact jar (a pact pin carries nothing), and the pinned version counts
   when that release also published a docker artifact. It reads main's pin, not the one inside the
   pinner's deployed version, so it can run one version ahead until the pinner deploys — verifying
   one pact more costs a run, one less ships a break. The logic is `control/DeployedPacts`.
@@ -891,8 +891,12 @@ POST /sbom-check/runs                             → 202 the report above, once
   — a pact package or a golden-master package, `mt_artifact.section = 'contracts'` off the
   `SoftwareRelease` frame — keeps itself and no image or daemon. Consumers pin their providers'
   contracts and let them lag for weeks; counted as carriers, those pins kept 783 of 828 served docker
-  rows alive on 2026-11-28. The rule reads the release's own section (`ArtifactGraph.carrierProducers`),
-  never a name pattern.
+  rows alive on 2026-11-28. The rule reads the release's own section (`ArtifactGraph.carrierProducers`)
+  — and, because qits-landing-app and qits-projects-service announce their pact jars under
+  `artifacts`, also the pact NAME, `eu.wohlben.qits:<consumer>-pacts-<provider>` (qits-3769): a
+  provider's pin on its consumer's pact jar was being read as the consumer's image at that version,
+  which `/deployed-pacts` then served as running and floored to pacts the registry never held. The
+  `deployed pact of` rows are added after the carried derivation, so they cannot feed it either.
 - **The same rule one artifact type over: the `daemon` rows.** `control/CarriedDaemons` is
   `control/CarriedImages` with the platform's binary store in place of the registry — for every
   internal maven or npm pin, the repository that released that coordinate, and every **daemon**

@@ -327,11 +327,6 @@ public class Inventory {
         DeployedVersions.union(deployedByApplication.values());
     List<MtRelease> kept = requireComplete(rows, mainPins, deployedByApplication);
     pins.addAll(releasePins(kept, deployedVersions));
-    // …and the pact jar every deployed, rollback or pin-carried consumer version was built against
-    // (qits-3748): a provider's release gate verifies exactly those (GET /deployed-pacts), and a
-    // pact is published only when it changes, so the jar is usually older than anything a manifest
-    // still names — held by retention alone until the GC deleted it under a gate that needed it.
-    pins.addAll(deployedPactPins(deployedByApplication));
     pins = new ArrayList<>(new java.util.LinkedHashSet<>(pins));
     // …and the images and daemon binaries those maven and npm pins name without spelling out.
     // Derived from the STORED rows — snapshotted here, so the second derivation cannot read the
@@ -341,6 +336,15 @@ public class Inventory {
     List<PinSourceDto.ArtifactPinDto> stored = List.copyOf(pins);
     pins.addAll(carried.resolve(stored));
     pins.addAll(carriedDaemons.resolve(stored));
+    // …and the pact jar every deployed, rollback or pin-carried consumer version was built against
+    // (qits-3748): a provider's release gate verifies exactly those (GET /deployed-pacts), and a
+    // pact is published only when it changes, so the jar is usually older than anything a manifest
+    // still names — held by retention alone until the GC deleted it under a gate that needed it.
+    // Added AFTER the carried derivation (qits-3769): a pact jar carries nothing anyway (see
+    // ArtifactGraph.isContract), and these rows are themselves derived, so they must never be read
+    // as a manifest line that could carry — that let one phantom served version amplify itself.
+    pins.addAll(deployedPactPins(deployedByApplication));
+    pins = new ArrayList<>(new java.util.LinkedHashSet<>(pins));
     pins.sort(PIN_ORDER);
     return new PinSourceDto(Instant.now(), List.copyOf(repositories), List.copyOf(pins));
   }

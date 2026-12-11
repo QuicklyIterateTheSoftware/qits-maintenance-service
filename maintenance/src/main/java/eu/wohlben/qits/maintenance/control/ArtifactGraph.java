@@ -395,7 +395,8 @@ public class ArtifactGraph {
    * <p>The section is the release's own word, off the {@code SoftwareRelease} frame into {@code
    * mt_artifact.section} (V14; V15 filled it for rows announced before the frame carried it). A null
    * section counts as {@code artifacts}, as everywhere else it is read. The newest row per coordinate
-   * decides, as in {@link #producers}.
+   * decides, as in {@link #producers}. A pact jar is left out whatever its section — see {@link
+   * #isContract} (qits-3769).
    */
   public Map<String, String> carrierProducers() {
     return producers(true);
@@ -409,7 +410,7 @@ public class ArtifactGraph {
       if (repository == null || repository.isBlank() || artifact.name == null) {
         continue;
       }
-      if (withoutContracts && CONTRACTS_SECTION.equalsIgnoreCase(artifact.section)) {
+      if (withoutContracts && isContract(artifact)) {
         continue;
       }
       byCoordinate.putIfAbsent(producerKey(artifact.ecosystem, artifact.name), repository);
@@ -419,6 +420,24 @@ public class ArtifactGraph {
 
   /** The release.yml section a contract artifact (pact, golden master) is announced under. */
   static final String CONTRACTS_SECTION = "contracts";
+
+  /**
+   * Whether a released coordinate is a contract, which carries nothing: announced under {@code
+   * contracts:}, or — whatever section it came under — a pact jar, {@code
+   * eu.wohlben.qits:<consumer>-pacts-<provider>} (qits-3769). Not every release declares its pacts
+   * under {@code contracts:}: qits-landing-app and qits-projects-service announce theirs as plain
+   * {@code artifacts}, so a PROVIDER's pom pin on the consumer's pact jar was read as carrying the
+   * consumer's image at that version, which {@code DeployedPacts} then counted as a served consumer
+   * version — and floored to pact versions the registry never held (qrels-rr-60, 2026-12-11). The
+   * name is the publish convention {@link DeployedPacts} itself recognises a pact by.
+   */
+  static boolean isContract(MtArtifact artifact) {
+    if (CONTRACTS_SECTION.equalsIgnoreCase(artifact.section)) {
+      return true;
+    }
+    return Ecosystem.of(artifact.ecosystem).orElse(null) == Ecosystem.MAVEN
+        && DeployedPacts.isPactArtifact(artifact.name);
+  }
 
   /**
    * <b>WHICH REPOSITORY A DEPLOYED APPLICATION IS BUILT FROM</b> — application name to the catalog

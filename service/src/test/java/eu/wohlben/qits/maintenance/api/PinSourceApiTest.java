@@ -334,6 +334,23 @@ class PinSourceApiTest {
         dockerRows(), not(hasItem(coordinate(PROVIDER_IMAGE, CONTRACT_VERSION))));
   }
 
+  /**
+   * qits-3769: a pact jar is no carrier even when its release announced it under {@code artifacts}
+   * rather than {@code contracts:} — qits-landing-app and qits-projects-service do — because the
+   * name says what it is. Live, qits-system-service's pin on qits-landing-app's pact against it
+   * kept, and served as running, a {@code qits/qits-landing} nobody deployed.
+   */
+  @Test
+  void aPactPinAnnouncedAsAnArtifactDerivesNoImageRow() {
+    String pact = "eu.wohlben.qits:qits-projects-service-pacts-qits-ci";
+    theProviderRelease(pact, "artifacts");
+    Fixture.scriptRootPomAlsoPinning(peers, "qits-projects-service-pacts-qits-ci", CONTRACT_VERSION);
+    scan();
+
+    assertThat(
+        dockerRows(), not(hasItem(coordinate(PROVIDER_IMAGE, CONTRACT_VERSION))));
+  }
+
   /** The same for a provider's golden-master package. */
   @Test
   void aGoldenMasterPinDerivesNoImageRow() {

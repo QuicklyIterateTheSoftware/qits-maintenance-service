@@ -338,6 +338,108 @@ class DeployedPactsApiTest {
         .body("pacts", empty());
   }
 
+  /**
+   * qits-3769: the PROVIDER's pom pins the consumer's pact jar, announced under {@code artifacts}
+   * (as qits-landing-app's are) beside an image at that version. The pact jar still carries nothing:
+   * no version of the consumer serves on its account, and {@code /pins} keeps no image for it.
+   */
+  @Test
+  void aPinOfAPactJarAnnouncedAsAnArtifactCarriesNoVersion() {
+    repository(PINNER);
+    pactOf(PINNED_CONSUMER, "2026.1201.100", "artifacts");
+    pactOf(PINNED_CONSUMER, PINNED_VERSION, "artifacts");
+    store.upsertArtifact(
+        Ecosystem.DOCKER,
+        "qits/qits-mirror-node",
+        PINNED_VERSION,
+        PINNED_CONSUMER,
+        Instant.parse("2026-12-01T00:02:00Z"),
+        new ReleaseOrigin(null, "artifacts", null));
+    pin(PINNER, "eu.wohlben.qits:" + PINNED_CONSUMER + "-pacts-" + PROVIDER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pins().stream().noneMatch(pin -> "qits/qits-mirror-node".equals(pin.get("name"))));
+  }
+
+  /**
+   * qits-3769: the {@code deployed pact of} rows {@code /pins} adds are derived, and a pact jar —
+   * so they carry nothing either. The consumer serves at {@link #PINNED_VERSION} through a real
+   * carrier and floors to pact 100, whose release also put an image at 100: that image is NOT kept,
+   * and the served set stays the one version.
+   */
+  @Test
+  void aDeployedPactPinCarriesNoImage() {
+    repository(PINNER);
+    pactOf(PINNED_CONSUMER, "2026.1201.100", null);
+    store.upsertArtifact(
+        Ecosystem.DOCKER,
+        "qits/qits-mirror-node",
+        "2026.1201.100",
+        PINNED_CONSUMER,
+        Instant.parse("2026-12-01T00:00:00Z"),
+        new ReleaseOrigin(null, "artifacts", null));
+    carrierRelease(PINNED_VERSION, true);
+    pin(PINNER, CARRIER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    List<Map<String, Object>> pins = pins();
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pins.stream()
+            .anyMatch(
+                pin ->
+                    String.valueOf(pin.get("name")).contains("-pacts-")
+                        && "2026.1201.100".equals(pin.get("version"))));
+    org.junit.jupiter.api.Assertions.assertEquals(
+        List.of(PINNED_VERSION),
+        pins.stream()
+            .filter(pin -> "qits/qits-mirror-node".equals(pin.get("name")))
+            .map(pin -> String.valueOf(pin.get("version")))
+            .distinct()
+            .toList());
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", hasSize(1))
+        .body("pacts[0].pactVersion", equalTo("2026.1201.100"))
+        .body("pacts[0].deployedVersions", contains(PINNED_VERSION));
+  }
+
+  /**
+   * qits-3769, the incident's shape: pacts exist only from 1210 on. A served version older than the
+   * first pact names nothing; one between two pacts floors to the older of the two that exist —
+   * never to its own version, which has no pact row.
+   */
+  @Test
+  void onlyPublishedPactVersionsAreNamed() {
+    pact(CONSUMER, "2026.1210.213236");
+    pact(CONSUMER, "2026.1211.135839");
+    deployed(APPLICATION, "2026.1209.204355", "2026.1211.151320");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", hasSize(1))
+        .body("pacts[0].pactVersion", equalTo("2026.1211.135839"))
+        .body("pacts[0].deployedVersions", contains("2026.1211.151320"));
+  }
+
   /** A carrier whose release put no image in the registry at the pinned version adds nothing. */
   @Test
   void aPinWhoseReleaseHasNoImageAddsNothing() {

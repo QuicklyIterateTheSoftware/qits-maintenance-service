@@ -88,6 +88,22 @@ public class DeployedPacts {
   /** Between the consumer and the provider in a pact artifactId. */
   static final String INFIX = "-pacts-";
 
+  /**
+   * Whether a maven coordinate ({@code groupId:artifactId}) is a pact jar of ours, {@code
+   * eu.wohlben.qits:<consumer>-pacts-<provider>} with both halves non-empty. {@link
+   * ArtifactGraph#carrierProducers} reads it so a pin of a pact jar never carries its consumer's
+   * image or daemon (qits-3769).
+   */
+  public static boolean isPactArtifact(String name) {
+    String prefix = GROUP_ID + ":";
+    if (name == null || !name.startsWith(prefix)) {
+      return false;
+    }
+    String artifactId = name.substring(prefix.length());
+    int at = artifactId.indexOf(INFIX);
+    return at > 0 && at + INFIX.length() < artifactId.length();
+  }
+
   @Inject MaintenanceStore store;
 
   @Inject DeployedVersions deployed;
