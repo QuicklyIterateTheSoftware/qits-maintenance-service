@@ -3,6 +3,7 @@ package eu.wohlben.qits.maintenance.automation;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
 import eu.wohlben.qits.maintenance.bump.CiClient;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.control.ArtifactGraph;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.githost.FileLookup;
@@ -55,16 +56,17 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  * and not at all for a fold with no three-part pact; each library's {@code release.yml} is read at
  * most once per plan, and only for a pin the producers do not know.
  *
- * <h2>Two kinds, split by build shape</h2>
+ * <h2>Three kinds, split by build shape</h2>
  *
  * <p>The consumer tests that record a pact are run by the repository's own build, and qits-ci's
- * kind file differs per build — so there are two kinds, {@link GoldenRecordingsMavenAutomation} and
- * {@link GoldenRecordingsNpmAutomation}, and they are <b>mutually exclusive per repository</b>: the
- * maven kind owns a fold with a root {@code pom.xml}, the npm kind one with a root {@code
- * package.json} and NO root {@code pom.xml}. No repository on the estate carries both at its root
- * (a maven service's webui is a submodule of its own, with no pacts), and the split is what keeps
- * the two kinds' per-subject paths disjoint: they name the same {@code pacts/*.json}, and at most
- * one of them names it for any one fold.
+ * kind file differs per build — so there are three kinds, {@link GoldenRecordingsMavenAutomation},
+ * {@link GoldenRecordingsNpmAutomation} and qits-3737's {@link PactsGoAutomation}, and they are
+ * <b>mutually exclusive per repository</b>: the maven kind owns a fold with a root {@code pom.xml},
+ * the npm kind one with a root {@code package.json} and NO root {@code pom.xml}, and the go kind one
+ * with a root {@code go.mod} and neither of the other two. No repository on the estate carries two
+ * of them at its root (a maven service's webui is a submodule of its own, with no pacts), and the
+ * split is what keeps the kinds' per-subject paths disjoint: they name the same {@code
+ * pacts/*.json}, and at most one of them names it for any one fold.
  *
  * <h2>Applies, plans, writes</h2>
  *
@@ -160,25 +162,43 @@ public abstract class GoldenRecordingsAutomation implements ReleaseRequestAutoma
       List.of(":(glob)**/src/main/**", ":(glob)**/src/test/**");
 
   /**
-   * What either kind reads, for the static {@link #inputPaths()}: the manifests and both build
-   * shapes' sources. The npm exclusions apply to the whole list, which takes nothing a maven
+   * A Go consumer's recording sources (qits-3737): every Go file — its clients and the {@code
+   * TestOwnPacts} that record them sit beside each other in a package — and the module files.
+   */
+  static final List<String> GO_SOURCES =
+      List.of(
+          ":(glob)**/*.go",
+          ":(glob)**/" + ManifestScanner.GO_MOD,
+          ":(glob)**/" + ManifestScanner.GO_SUM);
+
+  /**
+   * What any of the kinds reads, for the static {@link #inputPaths()}: the manifests and every build
+   * shape's sources. The npm exclusions apply to the whole list, which takes nothing a maven or go
    * recording reads.
    */
   static final List<String> INPUTS =
-      concat(DependencyBumpAutomation.MANIFESTS, concat(MAVEN_SOURCES, NPM_SOURCES));
+      concat(
+          DependencyBumpAutomation.MANIFESTS,
+          concat(GO_SOURCES, concat(MAVEN_SOURCES, NPM_SOURCES)));
 
   static final String POM = "pom.xml";
 
   static final String PACKAGE_JSON = "package.json";
+
+  static final String GO_MOD = ManifestScanner.GO_MOD;
 
   /** The directory the recorded pacts sit in, flat at the root. */
   static final String PACTS_DIRECTORY = "pacts";
 
   private static final Logger LOG = Logger.getLogger(GoldenRecordingsAutomation.class);
 
-  /** The {@code artifacts:} types a library-kit pin can be: this service's two ecosystems. */
+  /**
+   * The {@code artifacts:} types a library-kit pin can be: the three ecosystems a kind records in.
+   * A {@code go} entry names the module BELOW the platform's module prefix (qits-3737) — see {@link
+   * #declaredKey}.
+   */
   private static final Set<String> KIT_TYPES =
-      Set.of(Ecosystem.MAVEN.wireName(), Ecosystem.NPM.wireName());
+      Set.of(Ecosystem.MAVEN.wireName(), Ecosystem.NPM.wireName(), Ecosystem.GO.wireName());
 
   @Inject ManifestScanner scanner;
 
@@ -193,6 +213,9 @@ public abstract class GoldenRecordingsAutomation implements ReleaseRequestAutoma
    * target's {@code main} tree the fold's sources are compared with (qits-1957).
    */
   @Inject GitHostReader gitHost;
+
+  /** The Go module prefix a {@code go} {@code artifacts:} entry is declared below (qits-3737). */
+  @Inject MaintenanceConfig config;
 
   /** The ecosystem whose golden-masters pins this kind follows. */
   abstract Ecosystem ecosystem();
@@ -420,10 +443,11 @@ public abstract class GoldenRecordingsAutomation implements ReleaseRequestAutoma
   }
 
   /**
-   * What a library repository says it publishes: every maven and npm entry of the {@code
+   * What a library repository says it publishes: every maven, npm and go entry of the {@code
    * artifacts:} list in its {@code .config/qits/release.yml} at its {@code main}, keyed as {@link
    * ArtifactGraph#producerKey} keys a pin — a maven {@code name} is {@code groupId:artifactId}, the
-   * spelling a maven pin carries, and an npm {@code name} is the package's. Other types ({@code
+   * spelling a maven pin carries, an npm {@code name} is the package's, and a go {@code name} is
+   * the module below the platform's prefix ({@link #declaredKey}). Other types ({@code
    * docker}, {@code docs}, ...) are no pin of a library kit. A repository the inventory does not
    * hold, a file that cannot be read or parsed, or one listing no artifacts declares nothing, so it
    * claims no pin.
@@ -459,15 +483,34 @@ public abstract class GoldenRecordingsAutomation implements ReleaseRequestAutoma
             && KIT_TYPES.contains(type.trim())
             && fields.get("name") instanceof String name
             && !name.isBlank()) {
-          out.add(ArtifactGraph.producerKey(type.trim(), name.trim()));
+          out.add(declaredKey(type.trim(), name.trim()));
         }
       }
     }
     if (out.isEmpty()) {
-      LOG.debugf("%s: %s lists no maven or npm artifacts; it claims no library-kit pin", library,
+      LOG.debugf("%s: %s lists no maven, npm or go artifacts; it claims no library-kit pin", library,
           path);
     }
     return out;
+  }
+
+  /**
+   * The producer key a declared {@code artifacts:} entry stands for. Maven and npm are keyed as
+   * written. A {@code go} entry is declared by its bare name ({@code qits-integrations-golib})
+   * because no declaration may spell the platform's domain, while a consumer's {@code go.mod} — and
+   * the {@code mt_artifact} row the release left (qits-3180) — name the full module path, {@code
+   * <go module prefix>/<name>} ({@code qits.wohlben.eu/qits-integrations-golib}); so the configured
+   * prefix is put in front, exactly as the release listener does. A name already holding a slash, or
+   * one read with no prefix configured, is keyed as written.
+   */
+  String declaredKey(String type, String name) {
+    if (Ecosystem.GO.wireName().equals(type) && !name.contains("/") && config != null) {
+      Optional<String> prefix = config.goModulePrefix();
+      if (prefix.isPresent()) {
+        return ArtifactGraph.producerKey(type, prefix.get() + "/" + name);
+      }
+    }
+    return ArtifactGraph.producerKey(type, name);
   }
 
   /**

@@ -39,6 +39,7 @@ class AutomationKindsApiTest {
                 "estate-pins",
                 "golden-recordings-maven",
                 "golden-recordings-npm",
+                "pacts-go",
                 "screenshot-baselines"))
         .body("kinds.find { it.kind == 'screenshot-baselines' }.label", org.hamcrest.Matchers.is("Screenshot baselines"))
         .body(
@@ -77,6 +78,10 @@ class AutomationKindsApiTest {
         .body("kinds.find { it.kind == 'golden-recordings-maven' }.approvalRoles", empty())
         .body("kinds.find { it.kind == 'golden-recordings-npm' }.committablePaths", empty())
         .body("kinds.find { it.kind == 'golden-recordings-npm' }.approvalRoles", empty())
+        .body(
+            "kinds.find { it.kind == 'pacts-go' }.label", org.hamcrest.Matchers.is("Pacts (Go)"))
+        .body("kinds.find { it.kind == 'pacts-go' }.committablePaths", empty())
+        .body("kinds.find { it.kind == 'pacts-go' }.approvalRoles", empty())
         .body(
             "kinds.find { it.kind == 'dependency-bump' }.committablePaths",
             containsInAnyOrder(

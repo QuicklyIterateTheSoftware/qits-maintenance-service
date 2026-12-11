@@ -334,8 +334,8 @@ to the pool, and a settle that fails within the budget rethrows its own exceptio
 
 **THE PRE-RUN HAS TWO STAGES (qits-1133), AND `dependency-bump` IS THE FOURTH KIND.** Every kind
 says its `Stage`: SOURCE (`estate-pins`, `dependency-bump` — build inputs) is settled first, DERIVED
-(`screenshot-baselines`, `entity-diagram`, qits-881's `cli-tapes`, qits-1516's `golden-recordings-*`, qits-1958's
-`entity-exposure` — built from those inputs) is neither planned nor stored
+(`screenshot-baselines`, `entity-diagram`, qits-881's `cli-tapes`, qits-1516's `golden-recordings-*`, qits-3737's
+`pacts-go`, qits-1958's `entity-exposure` — built from those inputs) is neither planned nor stored
 until every applicable SOURCE kind is FRESH at the fold, and answers WAITING until then. Carry-over is
 per stage: a DERIVED kind's union is its own stage's paths, so a SOURCE commit (a pom the bump moved)
 re-runs it, and a kind that declares `inputPaths()` (`entity-diagram`: `**/*.java`, `**/pom.xml`;
@@ -382,6 +382,15 @@ repository's name. It commits exactly that declared path (`docs/entities.json` b
 `checkedByQa()` is false, as for `golden-recordings-*`: the gate's own `EntityExposureTest.map`
 fails a stale map as a test failure, so the kind runs before QA instead of being DEFERRED. Its
 other rules still fail in update mode on an unmarked entity, so that run fails and commits nothing.
+
+**`pacts-go` (qits-3737) is the Go member of the golden-recordings family**, and its
+`checkedByQa()` is false although the go-service QA declares `check-outputs: [pacts-go]`: that
+declaration only makes a stale pact a stale-outputs report naming the kind, while true here would
+DEFER it and a `qits-integrations-golib` bump would reach QA with stale pacts again. It owns a root
+`go.mod` with neither a root `pom.xml` nor a root `package.json`. A `go` `artifacts:` entry in a
+library's `release.yml` names the module below `goModulePrefix()` (`qits-integrations-golib`), so
+the library-kit lookup keys it as `<prefix>/<name>` — the spelling the go.mod require and the
+release's `mt_artifact` row (qits-3180) carry.
 
 **GROUP BUMPS ARE RETIRED (qits-1133: switched off in R2, removed in R5).** Nothing writes a
 `maintenance/<group>` branch, and there is no code left that could: no `BumpService.request`, no

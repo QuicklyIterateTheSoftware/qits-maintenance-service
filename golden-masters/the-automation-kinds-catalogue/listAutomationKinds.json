@@ -69,6 +69,12 @@
       "approvalRoles": []
     },
     {
+      "kind": "pacts-go",
+      "label": "Pacts (Go)",
+      "committablePaths": [],
+      "approvalRoles": []
+    },
+    {
       "kind": "screenshot-baselines",
       "label": "Screenshot baselines",
       "committablePaths": [
