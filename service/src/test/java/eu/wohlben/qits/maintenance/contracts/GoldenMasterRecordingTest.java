@@ -106,14 +106,10 @@ class GoldenMasterRecordingTest {
     }
   }
 
-  private static final String AUTOMATIONS =
-      "/maintenance/api/release-requests/{requestId}/automations";
-
   /**
    * The pending bumps as the bumps menu asks for them: the newest 20, of every repository, filtered
    * to the state's own bumps; one of them in full; the estate reads qits-artifacts,
-   * qits-orchestrator and qits-projects make; and a release request's automations as qits-projects
-   * and the CLI settle, read and re-run them; and every other operation the landing app SDK and
+   * qits-orchestrator and qits-projects make; and every other operation the landing app SDK and
    * qits-maintenance-frontend call, so each one has a golden master (qits-1930).
    */
   static final List<Interaction> INTERACTIONS =
@@ -307,58 +303,6 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/repositories/{repositoryId}/downstream",
               Map.of(),
               null),
-          // What qits-projects posts on every fold (HttpReleaseRequestAutomations.request).
-          Interaction.write(
-              ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS,
-              "triggerReleaseRequestAutomations",
-              AUTOMATIONS,
-              200,
-              "{\"repository\":\"{repoName}\",\"foldSha\":\"{foldSha}\","
-                  + "\"previousFoldSha\":null,\"changedSincePrevious\":null,"
-                  + "\"sourceBranches\":[\"{branch}\"],\"workItem\":null,"
-                  + "\"backingBranch\":\"{backingBranch}\",\"qualifiedId\":\"{qualifiedId}\"}"),
-          Interaction.read(
-              ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS,
-              "listReleaseRequestAutomations",
-              AUTOMATIONS,
-              Map.of("foldSha", "{foldSha}"),
-              null),
-          // qits-projects' re-run names the repository (HttpReleaseRequestAutomations.rerun)…
-          Interaction.write(
-              ProviderStates.A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION,
-              "runReleaseRequestAutomation",
-              AUTOMATIONS + "/{kind}/runs",
-              202,
-              "{\"workItem\":null,\"repository\":\"{repoName}\"}"),
-          // …the CLI's names nothing: the repository is the one the request's rows name…
-          Interaction.write(
-              ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN,
-              "runReleaseRequestAutomation",
-              AUTOMATIONS + "/{kind}/runs",
-              202,
-              "{}"),
-          // …or only the work item, under --work-item (MaintenanceApi.runAutomation).
-          Interaction.write(
-              ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN_FOR_A_WORK_ITEM,
-              "runReleaseRequestAutomation",
-              AUTOMATIONS + "/{kind}/runs",
-              202,
-              "{\"workItem\":\"{workItem}\"}"),
-          // The CLI's `qits maintenance automations` without --fold: the newest fold, no query.
-          Interaction.read(
-              ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS_AT_ITS_NEWEST_FOLD,
-              "listReleaseRequestAutomations",
-              AUTOMATIONS,
-              Map.of(),
-              null),
-          // The automation kinds catalogue (epic qits-1038): qits-projects' AutomationContentSource
-          // reads it to open approval requirements from a kind's own declaration.
-          Interaction.read(
-              ProviderStates.THE_AUTOMATION_KINDS_CATALOGUE,
-              "listAutomationKinds",
-              "/maintenance/api/automations/kinds",
-              Map.of(),
-              null),
           // The CLI's provider release gate (qits-1765): which consumer pact versions the
           // deployed and rollback versions of each consumer were built against.
           Interaction.read(
@@ -460,13 +404,6 @@ class GoldenMasterRecordingTest {
               "listDependencyDependents",
               "/maintenance/api/dependencies/dependents",
               Map.of("ecosystem", "maven", "name", "eu.wohlben.qits:qits-eventstream"),
-              null),
-          // What this service remembers about a release request it opened (qits-1954).
-          Interaction.read(
-              ProviderStates.A_RELEASE_REQUEST_THIS_SERVICE_OPENED,
-              "getReleaseRequestMemory",
-              "/maintenance/api/release-requests/{requestId}",
-              Map.of(),
               null),
           // The repositories page (MaintenanceApi.repositories); one row per name.
           new Interaction(

@@ -406,7 +406,6 @@ public class TokenValidationBootstrapIT {
     ReportAssertions.assertEdgeCount(CATEGORY, ACCEPTED_SLUG, 4);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.PROJECTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.GITHOST);
-    ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.CI);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.ARTIFACTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.MIRROR);
     ReportAssertions.assertOnlyEdgesFrom(

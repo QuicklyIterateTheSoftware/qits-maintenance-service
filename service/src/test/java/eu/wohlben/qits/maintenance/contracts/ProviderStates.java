@@ -8,9 +8,6 @@ import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.api.PactJarFixture;
 import eu.wohlben.qits.maintenance.api.UserflowTraceFixture;
-import eu.wohlben.qits.maintenance.automation.AutomationService;
-import eu.wohlben.qits.maintenance.automation.ReleaseRequestAutomation;
-import eu.wohlben.qits.maintenance.automation.ScreenshotBaselinesAutomation;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.dto.SkippedVersionDto;
 import eu.wohlben.qits.maintenance.latest.LatestLookup;
@@ -110,17 +107,6 @@ public class ProviderStates {
   /** The release the adoption-page states ask about. */
   static final String ADOPTION_VERSION = "2026.905.1";
 
-  public static final String A_RELEASE_REQUEST_WITH_AUTOMATIONS =
-      "a release request with automations";
-  public static final String A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION =
-      "a release request with a failed automation";
-  public static final String A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN =
-      "a release request with an automation to re-run";
-  public static final String A_RELEASE_REQUEST_WITH_AUTOMATIONS_AT_ITS_NEWEST_FOLD =
-      "a release request with automations at its newest fold";
-  public static final String A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN_FOR_A_WORK_ITEM =
-      "a release request with an automation to re-run for a work item";
-  public static final String THE_AUTOMATION_KINDS_CATALOGUE = "the automation kinds catalogue";
   public static final String A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_PUBLISH_PACTS =
       "a provider whose deployed consumers publish pacts";
   /**
@@ -140,8 +126,6 @@ public class ProviderStates {
       "a consumer whose ui interaction reaches two providers and an event";
 
   public static final String BUMPS_OWED_TO_A_REPOSITORY = "bumps owed to a repository";
-  public static final String A_RELEASE_REQUEST_THIS_SERVICE_OPENED =
-      "a release request this service opened";
   public static final String A_STORED_SBOM_CHECK_REPORT = "a stored SBOM check report";
   public static final String A_FINISHED_SCAN = "a finished scan";
 
@@ -365,9 +349,9 @@ public class ProviderStates {
 
   @Inject FakePeers peers;
 
-  @Inject AutomationService automations;
-
   @Inject SbomCheckService sbomCheck;
+
+  private static final String AUTOMATION_BRANCH_PREFIX = "maintenance/automations/";
 
   public ProviderStates() {
     states.put(PENDING_BUMPS, this::pendingBumps);
@@ -379,15 +363,6 @@ public class ProviderStates {
     states.put(A_RELEASE_SOME_CONSUMERS_ADOPTED, this::releaseSomeConsumersAdopted);
     states.put(A_RELEASE_NOBODY_CONSUMES, this::releaseNobodyConsumes);
     states.put(RELEASED_LIBRARIES_SOME_ADOPTED, this::releasedLibrariesSomeAdopted);
-    states.put(A_RELEASE_REQUEST_WITH_AUTOMATIONS, this::releaseRequestWithAutomations);
-    states.put(A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION, this::releaseRequestToRerun);
-    states.put(A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN, this::releaseRequestToRerun);
-    states.put(
-        A_RELEASE_REQUEST_WITH_AUTOMATIONS_AT_ITS_NEWEST_FOLD, this::releaseRequestWithAutomations);
-    states.put(
-        A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN_FOR_A_WORK_ITEM,
-        this::releaseRequestToRerunForAWorkItem);
-    states.put(THE_AUTOMATION_KINDS_CATALOGUE, ProviderStates::automationKindsCatalogue);
     states.put(
         A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_PUBLISH_PACTS, this::deployedConsumersPublishingPacts);
     states.put(A_PROVIDER_WHOSE_DEPLOYED_CONSUMERS_CALL_IT, this::deployedConsumersCallingIt);
@@ -395,7 +370,6 @@ public class ProviderStates {
         A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT,
         this::consumerWhoseUiInteractionReachesTwoProvidersAndAnEvent);
     states.put(BUMPS_OWED_TO_A_REPOSITORY, this::bumpsOwedToARepository);
-    states.put(A_RELEASE_REQUEST_THIS_SERVICE_OPENED, this::releaseRequestThisServiceOpened);
     states.put(A_STORED_SBOM_CHECK_REPORT, this::storedSbomCheckReport);
     states.put(A_FINISHED_SCAN, this::finishedScan);
     states.put(A_CATALOGUE_WIDE_SCAN, this::catalogueWideScan);
@@ -571,7 +545,7 @@ public class ProviderStates {
    */
   private Setup bumpThatChangedNothing() {
     String kind = "entity-diagram";
-    String branch = AutomationService.BRANCH_PREFIX + kind + "/" + REQUEST_ID;
+    String branch = AUTOMATION_BRANCH_PREFIX + kind + "/" + REQUEST_ID;
     UUID id =
         automationBump(
             kind,
@@ -597,7 +571,7 @@ public class ProviderStates {
     UUID id =
         automationBump(
             kind,
-            AutomationService.BRANCH_PREFIX + kind + "/" + REQUEST_ID,
+            AUTOMATION_BRANCH_PREFIX + kind + "/" + REQUEST_ID,
             "FAILED",
             "run-contract-1,run-contract-2",
             "FAILED",
@@ -616,7 +590,7 @@ public class ProviderStates {
     UUID id =
         automationBump(
             kind,
-            AutomationService.BRANCH_PREFIX + kind + "/" + REQUEST_ID,
+            AUTOMATION_BRANCH_PREFIX + kind + "/" + REQUEST_ID,
             "SUCCEEDED",
             "run-contract-1",
             "SUCCESS",
@@ -659,14 +633,6 @@ public class ProviderStates {
   /** No row: {@link #UNKNOWN_BUMP_ID} is a uuid no state seeds, so {@code getBump} answers 404. */
   private static Setup noSuchBump() {
     return new Setup(Map.of("bumpId", UNKNOWN_BUMP_ID), List.of());
-  }
-
-  /**
-   * Nothing of this state's own either: the catalogue is the registered {@code
-   * ReleaseRequestAutomation} beans this build offers, read from the code rather than seeded.
-   */
-  private static Setup automationKindsCatalogue() {
-    return new Setup(Map.of(), List.of());
   }
 
   // --- the estate states -----------------------------------------------------------------------
@@ -1186,27 +1152,6 @@ public class ProviderStates {
   }
 
   /**
-   * One main-only release request this service opened for {@code contract-service}, carrying the
-   * pending set it was opened for — the {@code mt_release_request} row {@code
-   * getReleaseRequestMemory} answers (qits-1954). An estate state, so {@link #cleanUp()} forgets
-   * the row again.
-   */
-  private Setup releaseRequestThisServiceOpened() {
-    emptyEstate();
-    Map<String, String> change = new LinkedHashMap<>();
-    change.put("ecosystem", "maven");
-    change.put("name", "eu.wohlben.qits:qits-eventstream");
-    change.put("from", "2026.811.1");
-    change.put("to", "2026.821.3");
-    store.recordOpenedRequest(
-        REQUEST_ID, REPOSITORY, "main", MtReleaseRequest.MAIN_ONLY, List.of(change), SCANNED);
-    Map<String, String> params = new TreeMap<>();
-    params.put("repoName", REPOSITORY);
-    params.put("requestId", REQUEST_ID);
-    return new Setup(params, List.of());
-  }
-
-  /**
    * One released maven jar of {@code contract-service}'s, still in qits-artifacts but with its
    * SBOM MISSING, and one SBOM check run over it already stored (report-only, as the test module
    * configures it): {@code getSbomCheckReport} answers that report, and {@code runSbomCheck} runs
@@ -1690,7 +1635,7 @@ public class ProviderStates {
         "SUCCESS",
         "committed the dependency bump",
         "0123456789abcdef0123456789abcdef01234567");
-    String diagramBranch = AutomationService.BRANCH_PREFIX + "entity-diagram/" + REQUEST_ID;
+    String diagramBranch = AUTOMATION_BRANCH_PREFIX + "entity-diagram/" + REQUEST_ID;
     repositoryAutomation(
         "entity-diagram",
         "NOTHING_TO_DO",
@@ -1899,142 +1844,6 @@ public class ProviderStates {
         "gitlink:service/src/main/webui");
   }
 
-  /**
-   * The kinds {@link #releaseRequestWithAutomations} seeds a row for: the four registered before
-   * qits-1516, and deliberately not every kind this build offers. qits-projects-service's and
-   * qits-platform-access-cli's pacts of this state pin {@code $.automations} at these four entries
-   * (a max length of 4), so a row for each of the {@code golden-recordings-*} kinds would fail their
-   * verification here although neither consumer cares which kinds it is told about. The catalogue
-   * state is where every registered kind is answered.
-   */
-  private static final Set<String> SEEDED_KINDS =
-      Set.of("dependency-bump", "entity-diagram", "estate-pins", "screenshot-baselines");
-
-  /**
-   * One release request at one fold, with a row for each of the {@link #SEEDED_KINDS}: screenshot
-   * baselines FAILED (with its failing step and two CI runs), every other kind alternately FRESH and
-   * COMMITTED. The trigger at that fold answers from those rows and asks no peer for them; the
-   * kinds with no row are asked about a fold whose root holds neither a pom nor a package.json, so
-   * they answer NOT_APPLICABLE and are left out of the answer.
-   */
-  private Setup releaseRequestWithAutomations() {
-    emptyEstate();
-    scanned(REPOSITORY, REPOSITORY_ID, RepositoryArchetype.SERVICE);
-    peers.answer(
-        PeerTarget.GITHOST,
-        "/git/qits/" + REPOSITORY + "/tree/" + FOLD_SHA,
-        FakePeers.Scripted.ok("{\"entries\":[]}", Map.of("Git-Commit-Sha", FOLD_SHA)));
-    int other = 0;
-    int second = 0;
-    for (ReleaseRequestAutomation kind : automations.kinds()) {
-      if (!SEEDED_KINDS.contains(kind.kind())) {
-        continue;
-      }
-      String branch = AutomationService.BRANCH_PREFIX + kind.kind() + "/" + REQUEST_ID;
-      Instant at = FUTURE.plusSeconds(++second);
-      if (ScreenshotBaselinesAutomation.KIND.equals(kind.kind())) {
-        automation(kind.kind(), branch, "FAILED", at, "run-contract-1,run-contract-2",
-            "the screenshot baselines run failed at step 2 (exit 1): 3 screenshots differ", null,
-            true);
-      } else if (other++ % 2 == 0) {
-        automation(kind.kind(), branch, "NOTHING_TO_DO", at, null,
-            "fresh: nothing to regenerate at this fold", null, false);
-      } else {
-        automation(kind.kind(), branch, "SUCCEEDED", at, "run-contract-3",
-            "committed the regenerated output", "0123456789abcdef0123456789abcdef01234567", false);
-      }
-    }
-    return new Setup(automationParams(), List.of());
-  }
-
-  /**
-   * {@link #releaseRequestWithAutomations}, and qits-projects answering the request open at that
-   * fold — what the re-run door asks before it opens a row. The run it opens is dispatched in the
-   * background against the scripted peers; {@link #cleanUp()} waits for it.
-   */
-  private Setup releaseRequestToRerun() {
-    Setup setup = releaseRequestWithAutomations();
-    peers.answer(
-        PeerTarget.PROJECTS,
-        ReleaseRequestClient.REQUESTS_PATH_PREFIX
-            + REPOSITORY_ID
-            + ReleaseRequestClient.REQUESTS_PATH_SUFFIX
-            + "/"
-            + REQUEST_ID,
-        FakePeers.Scripted.ok(
-            "{\"request\":{\"id\":\"" + REQUEST_ID + "\",\"repoId\":\"" + REPOSITORY_ID
-                + "\",\"state\":\"PENDING\",\"mergedSha\":\"" + FOLD_SHA + "\","
-                + "\"sources\":[{\"kind\":\"BRANCH\",\"name\":\"main\"},"
-                + "{\"kind\":\"BRANCH\",\"name\":\"" + BRANCH + "\"}]}}"));
-    return setup;
-  }
-
-  /**
-   * {@link #releaseRequestToRerun}, with the work item the re-run's commit names as a param — the
-   * CLI's {@code --work-item}, sent as the body's only key.
-   */
-  private Setup releaseRequestToRerunForAWorkItem() {
-    Setup setup = releaseRequestToRerun();
-    Map<String, String> params = new TreeMap<>(setup.params());
-    params.put("workItem", WORK_ITEM);
-    return new Setup(params, setup.uniqueTokens());
-  }
-
-  private static Map<String, String> automationParams() {
-    Map<String, String> params = new TreeMap<>();
-    // What qits-projects names the request with since qits-1158.
-    params.put("backingBranch", "release/" + REPOSITORY + "-rr-1");
-    params.put("branch", BRANCH);
-    params.put("foldSha", FOLD_SHA);
-    params.put("kind", ScreenshotBaselinesAutomation.KIND);
-    params.put("qualifiedId", REPOSITORY + "-rr-1");
-    params.put("repoName", REPOSITORY);
-    params.put("repositoryId", REPOSITORY_ID);
-    params.put("requestId", REQUEST_ID);
-    return params;
-  }
-
-  private void automation(
-      String kind,
-      String branch,
-      String status,
-      Instant startedAt,
-      String runIds,
-      String message,
-      String resultSha,
-      boolean failedStep) {
-    QuarkusTransaction.requiringNew()
-        .run(
-            () -> {
-              MtBump row = new MtBump();
-              row.id = UUID.randomUUID();
-              row.repository = REPOSITORY;
-              row.groupName = kind;
-              row.mode = BumpMode.AUTOMATION.name();
-              row.automationKind = kind;
-              row.branch = branch;
-              row.environment = "dev";
-              row.trigger = "FOLD";
-              row.status = status;
-              row.changes = "[]";
-              row.releaseRequestId = REQUEST_ID;
-              row.foldSha = FOLD_SHA;
-              row.ciRunId = runIds;
-              row.message = message;
-              row.resultSha = resultSha;
-              row.startedAt = startedAt;
-              row.finishedAt = startedAt.plusSeconds(60);
-              if (failedStep) {
-                row.ciRunStatus = "FAILED";
-                row.failedStepIndex = 2;
-                row.failedStepImage = "qits/build-images/node-docker-base:2026.1.1";
-                row.failedStepExit = 1;
-                row.failureExcerpt = "3 screenshots differ from their baselines";
-              }
-              row.persist();
-            });
-  }
-
   /** One FOLD automation row of {@link #REPOSITORY}, ended at {@link #FUTURE} plus a minute. */
   private UUID automationBump(
       String kind,
@@ -2104,7 +1913,7 @@ public class ProviderStates {
               row.groupName = kind;
               row.mode = BumpMode.AUTOMATION.name();
               row.automationKind = kind;
-              row.branch = AutomationService.BRANCH_PREFIX + kind + "/" + REQUEST_ID;
+              row.branch = AUTOMATION_BRANCH_PREFIX + kind + "/" + REQUEST_ID;
               row.environment = "dev";
               row.trigger = "FOLD";
               row.status = status;

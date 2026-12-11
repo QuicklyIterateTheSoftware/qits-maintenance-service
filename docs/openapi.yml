@@ -122,40 +122,6 @@ components:
           type: string
         ingestedAt:
           $ref: "#/components/schemas/Instant"
-    AutomationDto:
-      type: object
-      properties:
-        kind:
-          type: string
-        label:
-          type: string
-        state:
-          type: string
-        detail:
-          type: string
-        bumpId:
-          type: string
-        runIds:
-          type: array
-          items:
-            type: string
-        branch:
-          type: string
-        resultSha:
-          type: string
-        updatedAt:
-          $ref: "#/components/schemas/Instant"
-        failure:
-          $ref: "#/components/schemas/FailureDto"
-        reason:
-          type: string
-    AutomationKindsDto:
-      type: object
-      properties:
-        kinds:
-          type: array
-          items:
-            $ref: "#/components/schemas/KindDto"
     BlockerDto:
       type: object
       properties:
@@ -579,21 +545,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ProviderStateDto"
-    KindDto:
-      type: object
-      properties:
-        kind:
-          type: string
-        label:
-          type: string
-        committablePaths:
-          type: array
-          items:
-            type: string
-        approvalRoles:
-          type: array
-          items:
-            type: string
     LatestAdoptionDto:
       type: object
       properties:
@@ -675,50 +626,6 @@ components:
             $ref: "#/components/schemas/CallDto"
         cycle:
           type: boolean
-    ReleaseRequestAutomationsDto:
-      type: object
-      properties:
-        requestId:
-          type: string
-        foldSha:
-          type: string
-        automations:
-          type: array
-          items:
-            $ref: "#/components/schemas/AutomationDto"
-    ReleaseRequestMemoryDto:
-      type: object
-      properties:
-        requestId:
-          type: string
-        repository:
-          type: string
-        opened:
-          type: boolean
-        purpose:
-          type: string
-        branch:
-          type: string
-        changes:
-          type: array
-          items:
-            type: object
-            additionalProperties: {}
-        openedAt:
-          $ref: "#/components/schemas/Instant"
-        upstreamRestarts:
-          type: integer
-          format: int32
-        upstreamRestartedAt:
-          $ref: "#/components/schemas/Instant"
-        starved:
-          type: boolean
-        withdrawnAt:
-          $ref: "#/components/schemas/Instant"
-        withdrawnReason:
-          type: string
-        updatedAt:
-          $ref: "#/components/schemas/Instant"
     RepositoryDependentsDto:
       type: object
       properties:
@@ -794,13 +701,6 @@ components:
         lastScanAt:
           $ref: "#/components/schemas/Instant"
         headSha:
-          type: string
-    RunRequest:
-      type: object
-      properties:
-        workItem:
-          type: string
-        repository:
           type: string
     SbomCheckReportDto:
       type: object
@@ -940,33 +840,6 @@ components:
           type: string
         behind:
           type: boolean
-    TriggerRequest:
-      type: object
-      properties:
-        repository:
-          type: string
-        foldSha:
-          type: string
-        previousFoldSha:
-          type: string
-        changedSincePrevious:
-          type: array
-          items:
-            type: string
-        sourceBranches:
-          type: array
-          items:
-            type: string
-        workItem:
-          type: string
-        accepts:
-          type: array
-          items:
-            type: string
-        backingBranch:
-          type: string
-        qualifiedId:
-          type: string
     UUID:
       type: string
       format: uuid
@@ -1141,31 +1014,6 @@ paths:
           description: Not Allowed
       tags:
       - Artifact Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:desk
-        - qits:system
-        - qits:agent
-  /maintenance/api/automations/kinds:
-    get:
-      summary: Every release-request automation kind this build offers
-      operationId: listAutomationKinds
-      responses:
-        "200":
-          description: "Every registered, switched-on kind, by id"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AutomationKindsDto"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      tags:
-      - Automation Kinds Controller
       security:
       - SecurityScheme:
         - qits:admin
@@ -1551,164 +1399,6 @@ paths:
         - qits:desk
         - qits:system
         - qits:agent
-  /maintenance/api/release-requests/{requestId}:
-    get:
-      summary: What qits-maintenance remembers about one release request
-      operationId: getReleaseRequestMemory
-      parameters:
-      - name: requestId
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: "Whether it opened the request and why, its upstream restarts,\
-            \ its withdrawal"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReleaseRequestMemoryDto"
-        "400":
-          description: Not a request id
-        "404":
-          description: "Nothing remembered about the request: never opened, restarted\
-            \ or withdrawn here"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      tags:
-      - Release Request Automation Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:desk
-        - qits:system
-        - qits:agent
-  /maintenance/api/release-requests/{requestId}/automations:
-    post:
-      summary: Settle a release request's automations at one fold
-      operationId: triggerReleaseRequestAutomations
-      parameters:
-      - name: requestId
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TriggerRequest"
-        required: true
-      responses:
-        "200":
-          description: Every applicable kind's state at the fold; UNKNOWN "settling"
-            for a kind still being decided when the settle outlasts its budget
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReleaseRequestAutomationsDto"
-        "400":
-          description: "Not a request id, not a sha, or not a work item"
-        "404":
-          description: No such repository in the inventory yet; a scan of it is queued
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      tags:
-      - Release Request Automation Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:system
-        - qits:agent
-    get:
-      summary: A release request's automations at one fold
-      operationId: listReleaseRequestAutomations
-      parameters:
-      - name: requestId
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: foldSha
-        in: query
-        schema:
-          type: string
-      responses:
-        "200":
-          description: Every kind with a row or a deferral at the fold
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReleaseRequestAutomationsDto"
-        "400":
-          description: "Not a request id, or not a sha"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      tags:
-      - Release Request Automation Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:desk
-        - qits:system
-        - qits:agent
-  /maintenance/api/release-requests/{requestId}/automations/{kind}/runs:
-    post:
-      summary: Re-run one automation on a release request's current fold
-      operationId: runReleaseRequestAutomation
-      parameters:
-      - name: kind
-        in: path
-        required: true
-        schema:
-          type: string
-      - name: requestId
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RunRequest"
-        required: true
-      responses:
-        "202":
-          description: "Requested; poll GET /bumps/{id}"
-        "400":
-          description: "Not a request id, or not a work item"
-        "404":
-          description: "No such kind, or no such repository"
-        "409":
-          description: "The request takes no branch or has no fold, one is already\
-            \ active for (request, kind), or bumping is disabled"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-      tags:
-      - Release Request Automation Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:system
-        - qits:agent
   /maintenance/api/repositories:
     get:
       summary: "Every repository in the inventory, with its groups and what is pending"
@@ -2015,4 +1705,4 @@ paths:
         - qits:ci-run
 info:
   title: qits-platform-maintenance API
-  version: 2026.1211.115350
+  version: 2026.1211.163630

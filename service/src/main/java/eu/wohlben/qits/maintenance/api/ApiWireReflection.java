@@ -4,7 +4,6 @@ import eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto;
 import eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactVersionDto;
-import eu.wohlben.qits.maintenance.dto.AutomationKindsDto;
 import eu.wohlben.qits.maintenance.dto.BumpDto;
 import eu.wohlben.qits.maintenance.dto.CallDto;
 import eu.wohlben.qits.maintenance.dto.BumpStandingDto;
@@ -24,8 +23,6 @@ import eu.wohlben.qits.maintenance.dto.PinDto;
 import eu.wohlben.qits.maintenance.dto.DeployedPactInteractionsDto;
 import eu.wohlben.qits.maintenance.dto.DeployedPactsDto;
 import eu.wohlben.qits.maintenance.dto.PinSourceDto;
-import eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto;
-import eu.wohlben.qits.maintenance.dto.ReleaseRequestMemoryDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDependentsDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDetailDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDto;
@@ -57,19 +54,7 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
 @RegisterForReflection(
     targets = {
       RepositoryController.AcceptedResponse.class,
-      // The release-request automations' three doors (qits-978). The two request bodies are
-      // deserialized, the 202 rides in a Response.entity, and the answer is the wire contract
-      // qits-projects' gate reads — a 500 in the binary there would hold every release request.
-      ReleaseRequestAutomationController.TriggerRequest.class,
-      ReleaseRequestAutomationController.RunRequest.class,
-      ReleaseRequestAutomationsDto.class,
-      ReleaseRequestAutomationsDto.AutomationDto.class,
-      ReleaseRequestMemoryDto.class,
-      // The automation kinds catalogue (epic qits-1038): qits-projects' AutomationContentSource
-      // reads it to open approval requirements from a kind's own declaration.
-      AutomationKindsDto.class,
-      AutomationKindsDto.KindDto.class,
-      // Why a run went red (qits-1116), on an automation entry and on a bump.
+      // Why a run went red (qits-1116), on a historical bump.
       FailureDto.class,
       ScanController.StartScanRequest.class,
       ScanController.StartScanRequest.Response.class,

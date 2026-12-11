@@ -68,7 +68,6 @@
              (maintenance/src/test/.../contracts/*Contract, PeerConsumerPactTest). Each moves like
              every internal pin: a qits-maintenance bump on its property, gated here. Do not
              hand-edit one to chase a release. -->
-        <qits.ci-golden-masters.version>2026.1210.142431</qits.ci-golden-masters.version>
         <qits.deployments-golden-masters.version>2026.1211.125436</qits.deployments-golden-masters.version>
         <qits.artifacts-goservice-golden-masters.version>2026.1211.110532</qits.artifacts-goservice-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1210.192612</qits.githost-golden-masters.version>
@@ -242,12 +241,6 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-projects-golden-masters</artifactId>
                 <version>${qits.projects-golden-masters.version}</version>
-            </dependency>
-            <dependency>
-                <!-- Test scope at every declaration site: recordings a test reads, never code. -->
-                <groupId>${project.groupId}</groupId>
-                <artifactId>qits-ci-golden-masters</artifactId>
-                <version>${qits.ci-golden-masters.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site: recordings a test reads, never code. -->

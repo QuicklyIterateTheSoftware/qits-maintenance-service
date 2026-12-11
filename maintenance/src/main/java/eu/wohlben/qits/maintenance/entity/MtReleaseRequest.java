@@ -1,5 +1,6 @@
 package eu.wohlben.qits.maintenance.entity;
 
+import eu.wohlben.qits.db.exposure.Technical;
 import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,11 @@ import java.time.Instant;
  * why, and how often an upstream release restarted its pre-run. See {@code
  * V21__release_request_memory.sql} for why each column exists.
  */
+@Technical(
+    reason =
+        "Internal dispatcher deduplication memo recording which main-only release requests"
+            + " BumpDispatcher opened and for which pending change set; read only by"
+            + " BumpDispatcher#held.")
 @Entity
 @Table(name = "mt_release_request")
 public class MtReleaseRequest extends PanacheEntityBase {

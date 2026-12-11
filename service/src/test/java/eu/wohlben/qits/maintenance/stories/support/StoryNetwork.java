@@ -109,7 +109,6 @@ public final class StoryNetwork {
     NetworkTaps.restAssured(StoryTarget.SERVICE);
     farSide(StoryTarget.PROJECTS);
     farSide(StoryTarget.GITHOST);
-    farSide(StoryTarget.CI);
     farSide(StoryTarget.ARTIFACTS);
     farSide(StoryTarget.MIRROR);
     idp();

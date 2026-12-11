@@ -191,37 +191,6 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.A_REPOSITORY_WITH_DOWNSTREAM_COMPONENTS);
   }
 
-  @State(ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS)
-  Map<String, String> aReleaseRequestWithAutomations() {
-    return states.params(ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS);
-  }
-
-  @State(ProviderStates.A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION)
-  Map<String, String> aReleaseRequestWithAFailedAutomation() {
-    return states.params(ProviderStates.A_RELEASE_REQUEST_WITH_A_FAILED_AUTOMATION);
-  }
-
-  @State(ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN)
-  Map<String, String> aReleaseRequestWithAnAutomationToRerun() {
-    return states.params(ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN);
-  }
-
-  @State(ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS_AT_ITS_NEWEST_FOLD)
-  Map<String, String> aReleaseRequestWithAutomationsAtItsNewestFold() {
-    return states.params(ProviderStates.A_RELEASE_REQUEST_WITH_AUTOMATIONS_AT_ITS_NEWEST_FOLD);
-  }
-
-  @State(ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN_FOR_A_WORK_ITEM)
-  Map<String, String> aReleaseRequestWithAnAutomationToRerunForAWorkItem() {
-    return states.params(
-        ProviderStates.A_RELEASE_REQUEST_WITH_AN_AUTOMATION_TO_RERUN_FOR_A_WORK_ITEM);
-  }
-
-  @State(ProviderStates.THE_AUTOMATION_KINDS_CATALOGUE)
-  Map<String, String> theAutomationKindsCatalogue() {
-    return states.params(ProviderStates.THE_AUTOMATION_KINDS_CATALOGUE);
-  }
-
   @State(ProviderStates.A_REPOSITORY_WHOSE_MANIFESTS_PIN_GOLDEN_MASTERS)
   Map<String, String> aRepositoryWhoseManifestsPinGoldenMasters() {
     return states.params(ProviderStates.A_REPOSITORY_WHOSE_MANIFESTS_PIN_GOLDEN_MASTERS);
@@ -246,11 +215,6 @@ class ConsumerPactVerificationTest {
   @State(ProviderStates.BUMPS_OWED_TO_A_REPOSITORY)
   Map<String, String> bumpsOwedToARepository() {
     return states.params(ProviderStates.BUMPS_OWED_TO_A_REPOSITORY);
-  }
-
-  @State(ProviderStates.A_RELEASE_REQUEST_THIS_SERVICE_OPENED)
-  Map<String, String> aReleaseRequestThisServiceOpened() {
-    return states.params(ProviderStates.A_RELEASE_REQUEST_THIS_SERVICE_OPENED);
   }
 
   @State(ProviderStates.A_STORED_SBOM_CHECK_REPORT)

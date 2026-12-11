@@ -3,7 +3,6 @@ package eu.wohlben.qits.maintenance.control;
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.maintenance.adoption.ReleaseLedger;
 import eu.wohlben.qits.maintenance.adoption.ReleaseLedgerHeal;
-import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.dto.BumpDto;
 import eu.wohlben.qits.maintenance.dto.DependencyDto;
 import eu.wohlben.qits.maintenance.dto.FailureDto;
@@ -34,8 +33,10 @@ import eu.wohlben.qits.maintenance.error.UnrecordedDeploymentException;
 import eu.wohlben.qits.maintenance.latest.GitlinkSha;
 import eu.wohlben.qits.maintenance.manifest.Globs;
 import eu.wohlben.qits.maintenance.model.BranchState;
+import eu.wohlben.qits.maintenance.model.BumpMode;
 import eu.wohlben.qits.maintenance.model.PinKind;
 import eu.wohlben.qits.maintenance.model.RepositoryStatus;
+import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.maintenance.pending.PactAdoptions;
 import eu.wohlben.qits.maintenance.pending.PendingChanges;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
@@ -67,10 +68,6 @@ public class Inventory {
   private static final Logger LOG = Logger.getLogger(Inventory.class);
 
   @Inject MaintenanceStore store;
-
-  @Inject BumpService bumps;
-
-  @Inject eu.wohlben.qits.maintenance.automation.AutomationService automations;
 
   /** The other half of the dependency picture — what the releases CONTAIN. See {@link ArtifactGraph}. */
   @Inject ArtifactGraph graph;
@@ -784,11 +781,17 @@ public class Inventory {
         row.message);
   }
 
+  private static final String LEGACY_BRANCH_PREFIX = "maintenance/";
+  private static final String LEGACY_BUMP_CONFIG_PATH =
+      "ci/src/main/resources/platform-pipelines/maintenance-bump.yml";
+  private static final String LEGACY_AUTOMATION_CONFIG_DIR =
+      "ci/src/main/resources/platform-pipelines/automations/";
+
   private List<GroupDto> groups(
       String repository, List<MtPin> pins, Map<String, MtLatest> latest, List<MtGroup> groups) {
     Map<String, Integer> counts = PendingChanges.countByGroup(pins, latest, groups);
     Map<String, MtBranch> branches = new LinkedHashMap<>();
-    for (MtBranch branch : bumps.branches(repository)) {
+    for (MtBranch branch : store.branches(repository)) {
       branches.put(branch.groupName, branch);
     }
     List<GroupDto> listing = new ArrayList<>();
@@ -799,7 +802,7 @@ public class Inventory {
               group.name,
               group.source,
               group.kind,
-              branch == null ? BumpService.BRANCH_PREFIX + group.name : branch.branch,
+              branch == null ? LEGACY_BRANCH_PREFIX + group.name : branch.branch,
               branch == null ? BranchState.NONE.name() : branch.state,
               branch == null ? null : branch.headSha,
               counts.getOrDefault(group.name, 0)));
@@ -827,13 +830,18 @@ public class Inventory {
   }
 
   private BumpDto bump(MtBump row) {
+    BumpMode mode = BumpMode.of(row.mode);
+    String configPath =
+        mode == BumpMode.AUTOMATION && row.automationKind != null && !row.automationKind.isBlank()
+            ? LEGACY_AUTOMATION_CONFIG_DIR + row.automationKind + ".yml"
+            : LEGACY_BUMP_CONFIG_PATH;
     return new BumpDto(
         row.id,
         row.repository,
         row.groupName,
         // Read through the enum rather than passed straight out: a row written before the column
         // existed carries null, and GROUP is what it is rather than a gap in the answer.
-        eu.wohlben.qits.maintenance.model.BumpMode.of(row.mode).name(),
+        mode.name(),
         row.branch,
         row.environment,
         row.trigger,
@@ -843,12 +851,7 @@ public class Inventory {
         row.ciRunId == null || row.ciRunId.isBlank()
             ? List.of()
             : List.of(row.ciRunId.split(",")),
-        // An automation runs the kind file qits-ci's shared core composes, or the bump pipeline —
-        // which of the two is the kind's to say.
-        eu.wohlben.qits.maintenance.model.BumpMode.of(row.mode)
-                == eu.wohlben.qits.maintenance.model.BumpMode.AUTOMATION
-            ? automations.configPath(row)
-            : eu.wohlben.qits.maintenance.bump.CiClient.CONFIG_PATH,
+        configPath,
         row.ciRunStatus,
         row.startedAt,
         row.finishedAt,
@@ -860,8 +863,29 @@ public class Inventory {
         row.releaseStateAt,
         row.baseRef,
         row.replaceHead,
-        BumpService.changes(row),
+        storedChanges(row),
         FailureDto.of(
             row.failedStepIndex, row.failedStepImage, row.failedStepExit, row.failureExcerpt));
+  }
+
+  /** The stored changes of one historical bump row, back as the records they went out as. */
+  private static List<Change> storedChanges(MtBump bump) {
+    List<Change> changes = new ArrayList<>();
+    for (Map<String, Object> row : MaintenanceStore.readObjects(bump.changes)) {
+      changes.add(
+          new Change(
+              string(row, "ecosystem"),
+              string(row, "manifestPath"),
+              string(row, "name"),
+              string(row, "from"),
+              string(row, "to"),
+              string(row, "location")));
+    }
+    return changes;
+  }
+
+  private static String string(Map<String, Object> row, String key) {
+    Object value = row.get(key);
+    return value == null ? null : value.toString();
   }
 }

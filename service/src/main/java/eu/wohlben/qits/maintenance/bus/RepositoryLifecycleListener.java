@@ -3,13 +3,11 @@ package eu.wohlben.qits.maintenance.bus;
 import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.control.CanonicalJson;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.maintenance.automation.UndeclaredRequestWithdrawal;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.model.ScanScope;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.scan.ScanService;
 import eu.wohlben.qits.maintenance.scan.ScanTrigger;
-import eu.wohlben.qits.maintenance.work.WorkQueue;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -83,10 +81,6 @@ public class RepositoryLifecycleListener implements QitsDurableEventListener {
 
   @Inject ScanService scans;
 
-  @Inject UndeclaredRequestWithdrawal withdrawals;
-
-  @Inject WorkQueue queue;
-
   @Override
   public String consumerId() {
     return CONSUMER_ID;
@@ -136,12 +130,8 @@ public class RepositoryLifecycleListener implements QitsDurableEventListener {
     if (archived.isPresent()) {
       MtRepository row = archived.get();
       LOG.infof(
-          "%s %s archived %s (was %s, id %s); cleared cached pins/pacts and queued withdrawal",
+          "%s %s archived %s (was %s, id %s); cleared cached pins/pacts",
           frame.name(), frame.id(), row.name, oldName, repositoryId);
-      // Queued off the claim transaction: never hold a durable claim open across an HTTP call.
-      queue.submit(
-          "withdraw main-only requests of archived " + row.name,
-          () -> withdrawals.withdrawArchived(row));
     }
   }
 

@@ -464,11 +464,6 @@ public final class StoryCatalog {
     StoryPeers githost = StoryPeers.named(StoryTarget.GITHOST);
     StoryPeers artifacts = StoryPeers.named(StoryTarget.ARTIFACTS);
     StoryPeers mirror = StoryPeers.named(StoryTarget.MIRROR);
-    // qits-ci is started here too, so its address is in the launch command; what it ANSWERS is armed
-    // by the bump stories, because a trigger's answer is the thing those stories move. The release
-    // ask is armed there too, by the one story whose branch moved — and it lands on qits-projects,
-    // which is already started above.
-    StoryPeers.named(StoryTarget.CI);
 
     // THE CATALOG, on the githost (qits-3387), with a row that has no name. The githost lists rows whose alias is unset, every
     // read this service makes is name-addressed, and a scan must skip such a row rather than fail on

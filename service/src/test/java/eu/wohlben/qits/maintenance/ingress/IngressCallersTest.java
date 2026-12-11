@@ -58,7 +58,6 @@ class IngressCallersTest extends IngressCallers {
   @Test
   void thePeerServicesJwtsReachTheirRoutes() throws Exception {
     Map<String, String> peer = bearer(jwt("qits:system"));
-    String request = "qits-qits-rr-" + UUID.randomUUID();
     for (boolean ssl : PORTS) {
       routeAnswered(
           send(
@@ -69,12 +68,12 @@ class IngressCallersTest extends IngressCallers {
           ssl);
       // The pins are read from qits-deployments, which is not there in this test: the route's 503.
       routeAnswered(send(ssl, HttpMethod.GET, API + "/pins", peer), ssl);
-      routeAnswered(
-          send(ssl, HttpMethod.GET, API + "/release-requests/" + request + "/automations", peer),
-          ssl);
       routeAnswered(send(ssl, HttpMethod.GET, API + "/scans/" + UUID.randomUUID(), peer), ssl);
       assertEquals(
-          200, send(ssl, HttpMethod.GET, API + "/automations/kinds", peer).status(), port(ssl));
+          200,
+          send(ssl, HttpMethod.GET, API + "/repositories/qits-ci-service/downstream", peer)
+              .status(),
+          port(ssl));
     }
   }
 

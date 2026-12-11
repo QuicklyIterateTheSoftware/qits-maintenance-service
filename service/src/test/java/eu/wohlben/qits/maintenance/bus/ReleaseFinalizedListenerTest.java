@@ -50,15 +50,12 @@ class ReleaseFinalizedListenerTest {
 
   private ReleaseFinalizedListener listener;
   private RecordingStore store;
-  private SoftwareReleaseListenerTest.RecordingUpstream upstream;
 
   @BeforeEach
   void setUp() {
     store = new RecordingStore();
-    upstream = new SoftwareReleaseListenerTest.RecordingUpstream();
     listener = new ReleaseFinalizedListener();
     listener.store = store;
-    listener.upstream = upstream;
   }
 
   @Test
@@ -82,22 +79,6 @@ class ReleaseFinalizedListenerTest {
         "the row id is the join key, never translated to a catalog name");
   }
 
-  /** Only a column that MOVED is a re-plan; an adoption the forward-only rule refused is not. */
-  @Test
-  void theUpstreamHookIsToldOnlyAboutTheColumnsThatMoved() {
-    store.answer =
-        List.of(
-            new MaintenanceStore.Adoption(Ecosystem.MAVEN, "eu.wohlben.qits:a", "2026.901.1", true),
-            new MaintenanceStore.Adoption(Ecosystem.NPM, "@qits/b", "2026.901.1", false));
-
-    listener.onFrame(
-        frame(
-            "ReleaseRequestStateChanged",
-            releaseRequestStateChangedPayload(REPO_ID, "FINALIZED", "2026.901.1")));
-
-    assertEquals(List.of("maven:eu.wohlben.qits:a"), upstream.moved);
-  }
-
   /** Every other state is ordinary traffic and settles without a store call. */
   @Test
   void aStateOtherThanFinalizedAdoptsNothing() {
@@ -112,7 +93,6 @@ class ReleaseFinalizedListenerTest {
     }
 
     assertTrue(store.asked.isEmpty());
-    assertTrue(upstream.moved.isEmpty());
   }
 
   @Test

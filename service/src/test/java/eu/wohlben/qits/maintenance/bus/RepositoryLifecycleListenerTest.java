@@ -82,39 +82,10 @@ class RepositoryLifecycleListenerTest {
   }
 
   @Test
-  void repositoryArchivedMarksArchivedRenamesDeletesCachesAndWithdrawsMainOnlyRequest() {
+  void repositoryArchivedMarksArchivedRenamesAndDeletesCaches() {
     seedActiveRepository(REPO, REPO_ID);
     store.replacePactEdges(REPO, List.of(PROVIDER));
     store.replacePactEdges(ARCHIVED_NAME, List.of(PROVIDER));
-    String requests = "/projects/api/repositories/" + REPO_ID + "/release-requests";
-    String ours = "rr-ours-" + UUID.randomUUID();
-    String shared = "rr-shared-" + UUID.randomUUID();
-    store.recordOpenedRequest(ours, REPO, "main", MtReleaseRequest.MAIN_ONLY, null, Instant.now());
-    store.recordOpenedRequest(
-        shared, REPO, "main", MtReleaseRequest.MAIN_ONLY, null, Instant.now());
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests,
-        FakePeers.Scripted.ok(
-            "{\"requests\":[{\"id\":\"" + ours + "\",\"state\":\"PENDING\"},"
-                + "{\"id\":\"" + shared + "\",\"state\":\"PENDING\"}]}"));
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + ours,
-        FakePeers.Scripted.ok(
-            "{\"request\":{\"id\":\"" + ours + "\",\"state\":\"PENDING\","
-                + "\"sources\":[{\"kind\":\"BRANCH\",\"name\":\"main\"}]}}"));
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + shared,
-        FakePeers.Scripted.ok(
-            "{\"request\":{\"id\":\"" + shared + "\",\"state\":\"PENDING\","
-                + "\"sources\":[{\"kind\":\"BRANCH\",\"name\":\"main\"},"
-                + "{\"kind\":\"BRANCH\",\"name\":\"feature/human\"}]}}"));
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + ours + "/withdraw",
-        FakePeers.Scripted.ok("{\"request\":{\"id\":\"" + ours + "\",\"state\":\"WITHDRAWN\"}}"));
 
     listener.onFrame(
         frame(
@@ -134,10 +105,6 @@ class RepositoryLifecycleListenerTest {
     assertTrue(
         store.pactConsumers(PROVIDER).isEmpty(),
         "consumer pact edges deleted for both oldName and newName");
-    assertEquals(1, peers.bodiesFor(requests + "/" + ours + "/withdraw").size());
-    assertNotNull(store.releaseRequest(ours).orElseThrow().withdrawnAt);
-    assertFalse(peers.called(PeerTarget.PROJECTS, requests + "/" + shared + "/withdraw"));
-    assertNull(store.releaseRequest(shared).orElseThrow().withdrawnAt);
   }
 
   @Test

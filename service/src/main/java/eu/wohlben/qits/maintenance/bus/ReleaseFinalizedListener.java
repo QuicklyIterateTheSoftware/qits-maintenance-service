@@ -3,7 +3,6 @@ package eu.wohlben.qits.maintenance.bus;
 import eu.wohlben.qits.eventstream.QitsDurableEventListener;
 import eu.wohlben.qits.eventstream.control.CanonicalJson;
 import eu.wohlben.qits.eventstream.control.EventFrame;
-import eu.wohlben.qits.maintenance.automation.UpstreamReplan;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -93,8 +92,6 @@ public class ReleaseFinalizedListener implements QitsDurableEventListener {
 
   @Inject MaintenanceStore store;
 
-  @Inject UpstreamReplan upstream;
-
   @Override
   public String consumerId() {
     return CONSUMER_ID;
@@ -150,8 +147,6 @@ public class ReleaseFinalizedListener implements QitsDurableEventListener {
             adoption.ecosystem(),
             adoption.name(),
             adoption.version());
-        // A queue submit, never a call: the claim transaction holds no HTTP open (qits-1133).
-        upstream.latestMoved(adoption.ecosystem(), adoption.name());
       } else {
         LOG.debugf(
             "%s %s finalized %s %s at %s, which is not newer than what is recorded; nothing moved",

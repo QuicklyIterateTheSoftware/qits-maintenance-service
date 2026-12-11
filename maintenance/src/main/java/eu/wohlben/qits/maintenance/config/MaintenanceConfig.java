@@ -117,17 +117,6 @@ public class MaintenanceConfig {
     return Optional.empty();
   }
 
-  /**
-   * The git host project of the repository that holds qits-ci's packaged release recipes, which
-   * {@code automation.QaChecks} reads (qits-1178).
-   */
-  @ConfigProperty(name = "qits.maintenance.automations.packaged-recipes.project")
-  String packagedRecipesProject;
-
-  /** That repository's name. */
-  @ConfigProperty(name = "qits.maintenance.automations.packaged-recipes.repository")
-  String packagedRecipesRepository;
-
   /** Which environment's qits-ci applies a bump. Recorded on every bump row. */
   public String environment() {
     return environment;
@@ -142,16 +131,6 @@ public class MaintenanceConfig {
    */
   public boolean bumpEnabled() {
     return bumpEnabled;
-  }
-
-  /** The git host project of the repository holding qits-ci's packaged release recipes. */
-  public String packagedRecipesProject() {
-    return packagedRecipesProject;
-  }
-
-  /** The repository holding qits-ci's packaged release recipes. */
-  public String packagedRecipesRepository() {
-    return packagedRecipesRepository;
   }
 
   /**

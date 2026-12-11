@@ -95,8 +95,6 @@ public class ScanService {
 
   @Inject CatalogReader catalog;
 
-  @Inject eu.wohlben.qits.maintenance.automation.UpstreamReplan upstream;
-
   @Inject ManifestScanner manifests;
 
   @Inject LatestResolver resolver;
@@ -119,12 +117,6 @@ public class ScanService {
    * read at all.
    */
   @Inject MainHeadLatest mainHead;
-
-  /**
-   * The main-only requests this service opened on an UNDECLARED row (qits-1695), or on one whose
-   * dependency bumps are off (qits-1784), withdrawn.
-   */
-  @Inject eu.wohlben.qits.maintenance.automation.UndeclaredRequestWithdrawal undeclaredRequests;
 
   /**
    * Opens a scan row, queues the work and answers at once.
@@ -229,7 +221,6 @@ public class ScanService {
     // gone by the time refreshLatest reads the inventory back out of the store.
     retireRenamed(read, what, now);
     reconcile(read, repository, what, now);
-    withdrawBumpsOff(repository, scanned, what);
     refreshLatest(scope, repository);
 
     LOG.infof("%s finished over %d repositories", what, scanned);
@@ -374,8 +365,7 @@ public class ScanService {
     }
     try {
       for (String provider : store.replacePactEdges(repository, read.pactProviders())) {
-        LOG.infof("%s declares a pact against %s; the provider is re-planned", repository, provider);
-        upstream.pactDeclared(repository, provider);
+        LOG.infof("%s declares a pact against %s", repository, provider);
       }
     } catch (RuntimeException e) {
       LOG.warnf("The pact edges of %s could not be stored: %s", repository, e.toString());
@@ -596,47 +586,6 @@ public class ScanService {
           "%s marked %d repositories their project no longer declares: %s",
           what, newly.size(), newly);
     }
-    // Every UNDECLARED and ARCHIVED row, not only the newly marked: a request opened before the
-    // mark, or a withdrawal qits-projects did not take, is caught by the next full scan. It never
-    // fails this one — the sweep logs and swallows its own failures, and this is the belt to that
-    // brace.
-    try {
-      undeclaredRequests.sweep();
-      undeclaredRequests.sweepArchived();
-    } catch (RuntimeException e) {
-      LOG.warnf(
-          "%s could not withdraw the requests of undeclared or archived repositories: %s",
-          what, e.toString());
-    }
-  }
-
-  /**
-   * <b>The main-only requests of every repository whose bumps are off, withdrawn</b> (qits-1784).
-   *
-   * <p>A full scan sweeps every such row, a scan of one repository only that one — and only once it
-   * actually read it, because a skipped repository's row says nothing new. That is what makes a
-   * push to main that archives a repository withdraw its open bump within minutes: the push queues
-   * a scan of exactly that repository, the scan writes the row off, and this runs on the same
-   * worker. The sweep filters the rows itself (OK, bumps off), so a repository whose bumps are on is
-   * a store read and nothing else.
-   *
-   * <p>It never fails the scan: the sweep logs and swallows its own failures, and this is the belt
-   * to that brace, as it is for the undeclared sweep.
-   */
-  private void withdrawBumpsOff(String repository, int scanned, String what) {
-    if (scanned == 0) {
-      return;
-    }
-    try {
-      List<String> withdrawn = undeclaredRequests.sweepBumpsOff(repository);
-      if (!withdrawn.isEmpty()) {
-        LOG.infof("%s withdrew %d requests of repositories whose bumps are off: %s", what,
-            withdrawn.size(), withdrawn);
-      }
-    } catch (RuntimeException e) {
-      LOG.warnf("%s could not withdraw the requests of repositories whose bumps are off: %s", what,
-          e.toString());
-    }
   }
 
   /**
@@ -672,11 +621,7 @@ public class ScanService {
         latest = LatestLookup.failed(null, "the lookup failed: " + e);
       }
       try {
-        if (store.recordLatest(lookup.ecosystem(), lookup.name(), latest, Instant.now())) {
-          // The poll is one of the three places mt_latest advances (qits-1133); a no-op while the
-          // dependency-bump automation is switched off.
-          upstream.latestMoved(lookup.ecosystem(), lookup.name());
-        }
+        store.recordLatest(lookup.ecosystem(), lookup.name(), latest, Instant.now());
       } catch (RuntimeException e) {
         LOG.warnf("The latest of %s could not be written: %s", lookup.name(), e.toString());
       }

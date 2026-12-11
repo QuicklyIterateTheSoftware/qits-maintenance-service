@@ -45,7 +45,6 @@ class PeerConsumerPactTest {
   /** Every peer contract this service has, by provider. */
   static final Map<String, PeerRow.Contract> CONTRACTS =
       Map.of(
-          "qits-ci-service", CiContract.CONTRACT,
           "qits-deployments-service", DeploymentsContract.CONTRACT,
           "qits-artifacts-goservice", ArtifactsContract.CONTRACT,
           "qits-githost-goservice", GitHostContract.CONTRACT,

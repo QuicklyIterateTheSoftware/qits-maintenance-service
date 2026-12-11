@@ -1,6 +1,5 @@
 package eu.wohlben.qits.maintenance.work;
 
-import eu.wohlben.qits.maintenance.bump.BumpService;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import eu.wohlben.qits.maintenance.sbom.SbomIngestService;
 import io.quarkus.runtime.StartupEvent;
@@ -59,8 +58,6 @@ public class RestartRecovery {
 
   @Inject MaintenanceStore store;
 
-  @Inject BumpService bumps;
-
   @Inject SbomIngestService sboms;
 
   void onStart(@Observes StartupEvent event) {
@@ -71,13 +68,6 @@ public class RestartRecovery {
       }
     } catch (RuntimeException e) {
       LOG.error("The scans left open by a previous process could not be closed.", e);
-    }
-    try {
-      // Queued, not run: the sweep only puts work on the single worker thread, so this returns at
-      // once and the boot is not held by a peer that will never answer.
-      bumps.sweep();
-    } catch (RuntimeException e) {
-      LOG.error("The bumps left open by a previous process could not be resumed.", e);
     }
     try {
       // AND THE SBOMS, WHICH ARE A THIRD SHAPE AGAIN. A PENDING artifact row is a fetch that was

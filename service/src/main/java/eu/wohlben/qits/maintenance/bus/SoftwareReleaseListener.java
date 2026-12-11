@@ -234,8 +234,6 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
 
   @Inject MaintenanceStore store;
 
-  @Inject eu.wohlben.qits.maintenance.automation.UpstreamReplan upstream;
-
   /** Where the platform's Go module prefix is read from — see {@link #goRelease}. */
   @Inject MaintenanceConfig config;
 
@@ -417,8 +415,6 @@ public class SoftwareReleaseListener implements QitsDurableEventListener {
       LOG.infof(
           "%s %s moved the latest %s %s to %s, its release having finalized already",
           frame.name(), frame.id(), ecosystem, name, version);
-      // A queue submit, never a call: the claim transaction holds no HTTP open (qits-1133).
-      upstream.latestMoved(ecosystem, name);
     } else {
       LOG.debugf(
           "%s %s announced %s %s at %s, which is not newer than what is recorded; nothing moved",

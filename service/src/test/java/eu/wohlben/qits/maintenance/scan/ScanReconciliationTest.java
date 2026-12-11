@@ -179,74 +179,15 @@ class ScanReconciliationTest {
   }
 
   /**
-   * <b>THE REQUESTS THIS SERVICE OPENED ON IT ARE WITHDRAWN, and nobody else's.</b> Both are main-only
-   * requests remembered as opened here; the one that carries a person's branch beside main is left
-   * alone, exactly as {@code withdrawIfNothingToBump} leaves it.
-   */
-  @Test
-  void aFullScanWithdrawsTheMaintenanceOnlyRequestsOfAnUndeclaredRowAndLeavesAPersonsBranch() {
-    seedTheGhost("2026.811.1");
-    String requests = "/projects/api/repositories/r-" + GHOST + "/release-requests";
-    String ours = "rr-ours-" + UUID.randomUUID();
-    String shared = "rr-shared-" + UUID.randomUUID();
-    java.time.Instant now = java.time.Instant.now();
-    store.recordOpenedRequest(ours, GHOST, "main", MtReleaseRequest.MAIN_ONLY, null, now);
-    store.recordOpenedRequest(shared, GHOST, "main", MtReleaseRequest.MAIN_ONLY, null, now);
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests,
-        FakePeers.Scripted.ok(
-            "{\"requests\":[{\"id\":\"" + ours + "\",\"state\":\"REJECTED\"},"
-                + "{\"id\":\"" + shared + "\",\"state\":\"PENDING\"}]}"));
-    requestCarries(requests, ours, "main", "maintenance/automations/dependency-bump");
-    requestCarries(requests, shared, "main", "feature/somebodys-work");
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + ours + "/withdraw",
-        FakePeers.Scripted.ok("{\"request\":{\"id\":\"" + ours + "\",\"state\":\"WITHDRAWN\"}}"));
-
-    catalogListingUndeclaring(GHOST, Fixture.REPOSITORY);
-    fullScan(ScanStatus.SUCCEEDED);
-
-    assertEquals(1, peers.bodiesFor(requests + "/" + ours + "/withdraw").size(), "ours withdrawn");
-    assertTrue(
-        peers.bodiesFor(requests + "/" + ours + "/withdraw").getFirst().contains("qits-1695"));
-    assertNotNull(store.releaseRequest(ours).orElseThrow().withdrawnAt);
-    assertFalse(
-        peers.called(PeerTarget.PROJECTS, requests + "/" + shared + "/withdraw"),
-        "a request carrying a person's branch is left alone");
-    assertNull(store.releaseRequest(shared).orElseThrow().withdrawnAt);
-  }
-
-  /**
    * <b>CATALOG-LEVEL ARCHIVED</b> (qits-3743): a full scan marks a row with {@code archived:true}
    * as {@link RepositoryStatus#ARCHIVED} (even when {@code declared:false} too), drops its pins,
-   * groups, gitlink pins, main pins and consumer pact edges, never reads its repository, and
-   * withdraws any open maintenance-only request (while leaving a person's branch alone).
+   * groups, gitlink pins, main pins and consumer pact edges, and never reads its repository.
    */
   @Test
-  void aFullScanMarksAnArchivedRowDropsItsCachesAndWithdrawsItsMaintenanceOnlyRequest() {
+  void aFullScanMarksAnArchivedRowAndDropsItsCaches() {
     seedTheGhost("2026.811.1");
     store.replacePactEdges(GHOST, java.util.List.of(Fixture.REPOSITORY));
     long readsBefore = treeReadsOfTheGhost();
-    String requests = "/projects/api/repositories/r-" + GHOST + "/release-requests";
-    String ours = "rr-ours-" + UUID.randomUUID();
-    String shared = "rr-shared-" + UUID.randomUUID();
-    java.time.Instant now = java.time.Instant.now();
-    store.recordOpenedRequest(ours, GHOST, "main", MtReleaseRequest.MAIN_ONLY, null, now);
-    store.recordOpenedRequest(shared, GHOST, "main", MtReleaseRequest.MAIN_ONLY, null, now);
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests,
-        FakePeers.Scripted.ok(
-            "{\"requests\":[{\"id\":\"" + ours + "\",\"state\":\"PENDING\"},"
-                + "{\"id\":\"" + shared + "\",\"state\":\"PENDING\"}]}"));
-    requestCarries(requests, ours, "main", "maintenance/automations/dependency-bump");
-    requestCarries(requests, shared, "main", "feature/somebodys-work");
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + ours + "/withdraw",
-        FakePeers.Scripted.ok("{\"request\":{\"id\":\"" + ours + "\",\"state\":\"WITHDRAWN\"}}"));
 
     catalogListingArchiving(GHOST, Fixture.REPOSITORY);
     fullScan(ScanStatus.SUCCEEDED);
@@ -264,41 +205,18 @@ class ScanReconciliationTest {
         store.pactConsumers(Fixture.REPOSITORY).isEmpty(),
         "consumer pact edges deleted");
     assertEquals(readsBefore, treeReadsOfTheGhost(), "its repository was not read");
-    assertEquals(1, peers.bodiesFor(requests + "/" + ours + "/withdraw").size(), "ours withdrawn");
-    String reason = peers.bodiesFor(requests + "/" + ours + "/withdraw").getFirst();
-    assertTrue(reason.contains("qits-3743") && reason.contains("archived"), reason);
-    assertNotNull(store.releaseRequest(ours).orElseThrow().withdrawnAt);
-    assertFalse(
-        peers.called(PeerTarget.PROJECTS, requests + "/" + shared + "/withdraw"),
-        "a request carrying a person's branch is left alone");
   }
 
-  /** A full scan sweeps every row whose switch is off, and the reason names the switch. */
+  /** A full scan records when a repository switches its dependency bumps off. */
   @Test
-  void aFullScanWithdrawsTheRequestOfARowThatSwitchedItsBumpsOff() {
+  void aFullScanRecordsWhenARowSwitchedItsBumpsOff() {
     seedTheGhost("2026.811.1");
-    String requests = "/projects/api/repositories/r-" + GHOST + "/release-requests";
-    String ours = "rr-ours-" + UUID.randomUUID();
-    store.recordOpenedRequest(
-        ours, GHOST, "main", MtReleaseRequest.MAIN_ONLY, null, java.time.Instant.now());
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests,
-        FakePeers.Scripted.ok(
-            "{\"requests\":[{\"id\":\"" + ours + "\",\"state\":\"PENDING\"}]}"));
-    requestCarries(requests, ours, "main");
-    peers.answer(
-        PeerTarget.PROJECTS,
-        requests + "/" + ours + "/withdraw",
-        FakePeers.Scripted.ok("{\"request\":{\"id\":\"" + ours + "\",\"state\":\"WITHDRAWN\"}}"));
 
     scriptTheGhostsFile(
         eu.wohlben.qits.maintenance.manifest.GroupConfig.PATH, "dependency-bumps: false\n");
     fullScan(ScanStatus.SUCCEEDED);
 
     assertFalse(row(GHOST).dependencyBumps);
-    String reason = peers.bodiesFor(requests + "/" + ours + "/withdraw").getFirst();
-    assertTrue(reason.contains("qits-1784") && reason.contains("dependency-bumps: false"), reason);
   }
 
   /**

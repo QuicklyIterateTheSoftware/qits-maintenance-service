@@ -149,11 +149,6 @@
                  calls besides qits-projects, read by qits-pact-consumer for the contracts/*Contract
                  tables and PeerConsumerPactTest. Pinned in the root pom. -->
             <groupId>${project.groupId}</groupId>
-            <artifactId>qits-ci-golden-masters</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>${project.groupId}</groupId>
             <artifactId>qits-deployments-golden-masters</artifactId>
             <scope>test</scope>
         </dependency>

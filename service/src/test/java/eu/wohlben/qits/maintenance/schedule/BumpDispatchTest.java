@@ -15,12 +15,8 @@ import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
 import eu.wohlben.qits.maintenance.api.Fixture;
 import eu.wohlben.qits.maintenance.api.InventoryReset;
 import eu.wohlben.qits.maintenance.api.SuiteBearers;
-import eu.wohlben.qits.maintenance.automation.DependencyBumpAutomation;
-import eu.wohlben.qits.maintenance.automation.EstatePinsAutomation;
-import eu.wohlben.qits.maintenance.automation.UpstreamReplan;
 import eu.wohlben.qits.maintenance.bump.BumpDispatcher;
 import eu.wohlben.qits.maintenance.bump.BumpOrder;
-import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.bump.SystemClient;
 import eu.wohlben.qits.maintenance.dto.BumpStandingDto;
@@ -88,8 +84,6 @@ class BumpDispatchTest {
   @Inject InventoryReset inventory;
 
   @Inject WorkQueue queue;
-
-  @Inject UpstreamReplan upstream;
 
   @BeforeEach
   void scriptThePeers() {
@@ -193,7 +187,6 @@ class BumpDispatchTest {
     assertTrue(opened.opened);
     assertTrue(opened.changes.contains("qits-eventstream"), opened.changes);
     assertTrue(store.bumps(Fixture.REPOSITORY, 50).isEmpty(), "no bump row, no group branch");
-    assertFalse(peers.called(PeerTarget.CI, CiClient.TRIGGER_PATH), "nothing went to qits-ci");
   }
 
   /** Nothing owed is nothing opened. */
@@ -419,7 +412,7 @@ class BumpDispatchTest {
     store.openAutomation(
         new MaintenanceStore.AutomationOpening(
             Fixture.REPOSITORY,
-            DependencyBumpAutomation.KIND,
+            "dependency-bump",
             id.toString(),
             null,
             null,
@@ -437,7 +430,7 @@ class BumpDispatchTest {
     store.openAutomation(
         new MaintenanceStore.AutomationOpening(
             Fixture.REPOSITORY,
-            DependencyBumpAutomation.KIND,
+            "dependency-bump",
             id.toString(),
             null,
             null,
@@ -661,7 +654,6 @@ class BumpDispatchTest {
   @Test
   void eightRunningRunsAndATargetWithTwoFreeSlotsDispatchTwo() {
     fiveReady();
-    Fixture.scriptCiQueue(peers, 8, 0);
     Fixture.scriptTargets(
         peers,
         Fixture.target(
@@ -697,22 +689,6 @@ class BumpDispatchTest {
     assertEquals(1, dispatcher.tick().size());
   }
 
-  /** <b>A QUEUED RUN CLAIMS THE ROOM FIRST.</b> Two free slots and one run queued: one bump goes. */
-  @Test
-  void twoFreeSlotsAndOneQueuedRunOpenOne() {
-    fiveReady();
-    Fixture.scriptCiQueue(peers, 2, 1);
-    Fixture.scriptTargets(
-        peers,
-        Fixture.target(
-            "workstation", 4, Fixture.slots(0, 0, 0), Fixture.slots(2, 0, 0), true, false));
-
-    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
-    assertEquals(1, decision.ciQueued());
-    assertEquals(1, decision.free());
-    assertEquals(List.of("qits-r1"), repositoriesOf(dispatcher.tick()));
-  }
-
   /**
    * <b>AN AUTOMATION ROW OF OURS STILL REQUESTED COUNTS AGAINST THE ROOM.</b> It is a build this
    * service asked for that qits-ci has not accepted yet, so it is in no listing either peer answers.
@@ -724,7 +700,7 @@ class BumpDispatchTest {
         store.openAutomation(
             new MaintenanceStore.AutomationOpening(
                 "qits-other-service",
-                EstatePinsAutomation.KIND,
+                "estate-pins",
                 null,
                 null,
                 null,
@@ -791,7 +767,6 @@ class BumpDispatchTest {
    */
   @Test
   void aQuarantinedOrDisconnectedTargetIsIgnored() {
-    Fixture.scriptCiQueue(peers, 4, 0);
     Fixture.scriptTargets(
         peers,
         Fixture.target("quarantined", 8, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), true, true),
@@ -813,7 +788,6 @@ class BumpDispatchTest {
    */
   @Test
   void aTargetAtItsCiMaximumIsBusy() {
-    Fixture.scriptCiQueue(peers, 2, 0);
     Fixture.scriptTargets(
         peers,
         Fixture.target(
@@ -835,7 +809,6 @@ class BumpDispatchTest {
   @Test
   void aCiMaximumCapsTheRoomAndATargetWithoutOneIsReadAsBefore() {
     fiveReady();
-    Fixture.scriptCiQueue(peers, 1, 0);
     Fixture.scriptTargets(
         peers,
         Fixture.target(
@@ -861,7 +834,6 @@ class BumpDispatchTest {
   @Test
   void reservationsAboveTheTotalAreIgnored() {
     fiveReady();
-    Fixture.scriptCiQueue(peers, 0, 0);
     // Σr = 0 + 2 + 1 = 3 ≤ 4: the three unused workspace/desk reservations leave one slot for CI.
     Fixture.scriptTargets(
         peers,
@@ -887,7 +859,6 @@ class BumpDispatchTest {
    */
   @Test
   void noTargetThatCanHostCiIsNoSlots() {
-    Fixture.scriptCiQueue(peers, 0, 0);
     Fixture.scriptTargets(
         peers,
         Fixture.target("away", 6, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), false, false),
@@ -938,32 +909,6 @@ class BumpDispatchTest {
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_UNREADABLE", decision.outcome());
     assertTrue(decision.summary().contains("lab"), decision.summary());
-    assertTrue(dispatcher.tick().isEmpty());
-  }
-
-  /** <b>UNREADABLE IS BUSY</b> for qits-ci's queue too. Nothing is opened blind. */
-  @Test
-  void aQueueThatCannotBeReadIsTreatedAsBusy() {
-    Fixture.scriptCiQueueEmpty(peers);
-    peers.answer(
-        PeerTarget.CI, CiClient.QUEUE_PATH, FakePeers.Scripted.unreachable("connection refused"));
-
-    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
-    assertEquals("CI_UNREADABLE", decision.outcome());
-    assertTrue(decision.summary().contains("qits-ci's queue"), decision.summary());
-    assertTrue(dispatcher.tick().isEmpty());
-    assertEquals(0, asks(Fixture.CATALOG_ID));
-  }
-
-  /** A snapshot missing either half is unreadable, not empty. */
-  @Test
-  void aSnapshotMissingEitherHalfIsUnreadableNotEmpty() {
-    Fixture.scriptCiQueueEmpty(peers);
-    peers.answer(PeerTarget.CI, CiClient.QUEUE_PATH, FakePeers.Scripted.ok("{\"running\":[]}"));
-
-    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
-    assertEquals("CI_UNREADABLE", decision.outcome());
-    assertTrue(decision.summary().contains("queued"), decision.summary());
     assertTrue(dispatcher.tick().isEmpty());
   }
 
@@ -1254,8 +1199,7 @@ class BumpDispatchTest {
         List.of("qits-aaa-service", "qits-bbb-service", "qits-ccc-service", "qits-system-service"),
         dispatcher.assess().candidates().stream().map(BumpOrder.Candidate::repository).toList());
 
-    upstream.replanConsumers(Ecosystem.GITLINK, "qits-system-frontend");
-    queue.awaitIdle(Duration.ofSeconds(30));
+    store.markReofferOwed("qits-system-service", Instant.now());
 
     assertNotNull(store.repository("qits-system-service").orElseThrow().reofferOwedAt);
     assertEquals(

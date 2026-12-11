@@ -2,7 +2,6 @@ package eu.wohlben.qits.maintenance.api;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.GitmodulesParser;
-import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.SystemClient;
 import eu.wohlben.qits.maintenance.peer.FakePeers;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
@@ -384,29 +383,15 @@ public final class Fixture {
   /** The docs store's changelog listing route, up to the repository name. */
   public static final String CHANGELOG_PATH = "/artifacts/docs/docs/@changelog/";
 
-  /** qits-ci accepts the trigger and names one run. */
-  public static void scriptCiAccepts(FakePeers peers, String runId) {
-    // An automation starts only while a CI lease is free (qits-3233); a test that means "qits-ci
-    // takes the run" means room for it too. A test about the room scripts its own after this.
-    scriptCiQueueEmpty(peers);
-    peers.answer(
-        PeerTarget.CI,
-        "/ci/api/events/trigger",
-        FakePeers.Scripted.ok(
-            "{\"eventId\":\"e1\",\"runIds\":[\"" + runId + "\"],\"repositoriesRead\":1,"
-                + "\"repositoriesSkipped\":[]}"));
-  }
-
   /** The slots of the one target {@link #scriptCiRoom} scripts: the room a tick can fill at most. */
   public static final int POOL_SLOTS = 4;
 
   /**
-   * Room on CI for every bump a tick could send: qits-ci has nothing queued and nothing running, and
-   * qits-system's one target has all {@link #POOL_SLOTS} slots free — the state the dispatch gate
-   * waits for.
+   * Room on CI for every bump a tick could send: qits-system's one target has all {@link
+   * #POOL_SLOTS} slots free — the state the dispatch gate waits for.
    *
    * <p>Every test that expects the clock to hand a bump out has to say this: an UNSCRIPTED read is
-   * a 404, and the gate reads either read it could not make as BUSY.
+   * a 404, and the gate reads an unreadable target listing as BUSY.
    */
   public static void scriptCiQueueEmpty(FakePeers peers) {
     scriptCiRoom(peers, POOL_SLOTS);
@@ -414,47 +399,12 @@ public final class Fixture {
 
   /**
    * {@code free} CI slots for bumps (qits-1769): one connected, unquarantined target of {@link
-   * #POOL_SLOTS} slots and no reservations, with the rest used by RUNNING CI leases — which qits-ci
-   * lists as {@code running}, and the gate must not subtract a second time — and nothing queued.
+   * #POOL_SLOTS} slots and no reservations, with the rest used by RUNNING CI leases.
    */
   public static void scriptCiRoom(FakePeers peers, int free) {
     int running = POOL_SLOTS - free;
-    scriptCiQueue(peers, running, 0);
     scriptTargets(
         peers, target("workstation", POOL_SLOTS, slots(0, 0, 0), slots(running, 0, 0), true, false));
-  }
-
-  /**
-   * qits-ci's queue snapshot — {@code GET /ci/api/runs/queue} — with {@code running} and {@code
-   * queued} runs. <b>There is no {@code runners} field any more</b> (epic qits-1481): the room is
-   * read from qits-system (qits-1769, {@link #scriptTargets}), and of this snapshot the gate counts
-   * only the queued half.
-   */
-  public static void scriptCiQueue(FakePeers peers, int running, int queued) {
-    peers.answer(
-        PeerTarget.CI,
-        CiClient.QUEUE_PATH,
-        FakePeers.Scripted.ok(
-            "{\"generatedAt\":\"2026-10-03T12:00:00Z\",\"running\":["
-                + runs("running", running, "RUNNING")
-                + "],\"queued\":["
-                + runs("queued", queued, "QUEUED")
-                + "]}"));
-  }
-
-  private static String runs(String prefix, int count, String status) {
-    StringBuilder runs = new StringBuilder();
-    for (int index = 0; index < count; index++) {
-      runs.append(index == 0 ? "" : ",")
-          .append("{\"id\":\"")
-          .append(prefix)
-          .append('-')
-          .append(index)
-          .append("\",\"status\":\"")
-          .append(status)
-          .append("\"}");
-    }
-    return runs.toString();
   }
 
   /** qits-system's {@code GET /system/api/targets}, answering exactly these {@link #target}s. */
@@ -526,13 +476,6 @@ public final class Fixture {
         + ",\"desk\":"
         + counts[2]
         + "}";
-  }
-
-  public static void scriptRun(FakePeers peers, String runId, String status) {
-    peers.answer(
-        PeerTarget.CI,
-        "/ci/api/runs/" + runId,
-        FakePeers.Scripted.ok("{\"id\":\"" + runId + "\",\"status\":\"" + status + "\"}"));
   }
 
   /**

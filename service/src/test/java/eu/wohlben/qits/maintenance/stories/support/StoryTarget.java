@@ -46,9 +46,6 @@ public final class StoryTarget {
   /** Where the manifests are, read at one revision per repository, and the catalog (qits-3387). */
   public static final String GITHOST = "qits-githost";
 
-  /** One of the two peers this service WRITES to — and it writes a trigger, never a commit. */
-  public static final String CI = "qits-ci";
-
   /** The internal registries: maven, npm and OCI behind three path prefixes of one service. */
   public static final String ARTIFACTS = "qits-artifacts";
 

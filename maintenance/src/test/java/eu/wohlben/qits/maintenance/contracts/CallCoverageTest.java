@@ -81,7 +81,6 @@ class CallCoverageTest {
     return switch (target) {
       case PROJECTS -> GoldenMasters.PROVIDER;
       case GITHOST -> GitHostContract.GITHOST.repository();
-      case CI -> CiContract.CI.repository();
       case DEPLOYMENTS -> DeploymentsContract.DEPLOYMENTS.repository();
       case SYSTEM -> SystemContract.SYSTEM.repository();
       case MAVEN_REGISTRY, NPM_REGISTRY, OCI_REGISTRY, GO_REGISTRY, ARTIFACTS_SBOM, ARTIFACTS_DOCS ->

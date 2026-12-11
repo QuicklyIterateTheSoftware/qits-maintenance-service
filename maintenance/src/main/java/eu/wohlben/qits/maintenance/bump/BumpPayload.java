@@ -1,10 +1,8 @@
 package eu.wohlben.qits.maintenance.bump;
 
-import eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange;
 import eu.wohlben.qits.maintenance.pending.Change;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -134,60 +132,6 @@ public final class BumpPayload {
             "the manifest path of " + change.name() + " must be relative and free of '..': " + path);
       }
     }
-    return List.copyOf(problems);
-  }
-
-  /**
-   * Every reason the {@code changelog} fields of a payload cannot be sent, or an empty list (epic
-   * qits-893).
-   *
-   * <p><b>A separate check rather than a parameter of {@link #problems}</b>, because the two are
-   * asked at different moments: the payload's own fields are checked before anything is read, and
-   * the ranges only exist after the docs store has been asked. Pure, like the other — it is handed
-   * the ranges and reads nothing.
-   *
-   * <p>The step's CLI turns each repository into a docs-site path and a {@code ## } heading, and
-   * each version into a path segment and a {@code # } heading, so both are held to the shapes the
-   * platform actually cuts: a catalog name, and a calver. An empty version list is a range that
-   * says nothing, and {@code ChangelogRanges} never builds one.
-   */
-  public static List<String> changelogProblems(Map<Change, ChangelogRange> changelogs) {
-    List<String> problems = new ArrayList<>();
-    if (changelogs == null) {
-      return List.of();
-    }
-    changelogs.forEach(
-        (change, range) -> {
-          String name = change == null ? null : change.name();
-          if (range == null) {
-            problems.add("the changelog of " + name + " is empty");
-            return;
-          }
-          if (range.repository() == null
-              || !CHANGELOG_REPOSITORY.matcher(range.repository()).matches()) {
-            problems.add(
-                "the changelog repository of "
-                    + name
-                    + " '"
-                    + range.repository()
-                    + "' is not "
-                    + CHANGELOG_REPOSITORY.pattern());
-          }
-          if (range.versions().isEmpty()) {
-            problems.add("the changelog of " + name + " names no version");
-          }
-          for (String version : range.versions()) {
-            if (version == null || !CHANGELOG_VERSION.matcher(version).matches()) {
-              problems.add(
-                  "the changelog version '"
-                      + version
-                      + "' of "
-                      + name
-                      + " is not "
-                      + CHANGELOG_VERSION.pattern());
-            }
-          }
-        });
     return List.copyOf(problems);
   }
 }

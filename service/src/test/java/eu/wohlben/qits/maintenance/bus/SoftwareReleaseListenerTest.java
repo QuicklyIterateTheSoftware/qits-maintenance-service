@@ -186,23 +186,12 @@ class SoftwareReleaseListenerTest {
   }
 
 
-  /** The upstream hook, recording what it was told instead of queueing a re-plan (qits-1133). */
-  static final class RecordingUpstream extends eu.wohlben.qits.maintenance.automation.UpstreamReplan {
-    final List<String> moved = new java.util.ArrayList<>();
-
-    @Override
-    public void latestMoved(eu.wohlben.qits.bootstrap.graph.Ecosystem ecosystem, String name) {
-      moved.add(ecosystem.wireName() + ":" + name);
-    }
-  }
-
   private SoftwareReleaseListener listener;
 
   /** What {@code qits.maintenance.internal.go-prefixes} resolves to; null for none configured. */
   private String goPrefix;
   private RecordingStore store;
   private RecordingIngest sboms;
-  private RecordingUpstream upstream;
 
   @BeforeEach
   void setUp() {
@@ -211,8 +200,6 @@ class SoftwareReleaseListenerTest {
     listener = new SoftwareReleaseListener();
     listener.store = store;
     listener.sboms = sboms;
-    upstream = new RecordingUpstream();
-    listener.upstream = upstream;
     goPrefix = "qits.wohlben.eu";
     listener.config =
         new eu.wohlben.qits.maintenance.config.MaintenanceConfig() {
@@ -279,10 +266,6 @@ class SoftwareReleaseListenerTest {
         "event:" + published.id(),
         store.sourceUrls.get("maven:eu.wohlben.qits:qits-eventstream"),
         "a row a registry never answered has to say so, so a surprising value can be traced");
-    assertEquals(
-        List.of("maven:eu.wohlben.qits:qits-eventstream"),
-        upstream.moved,
-        "and the upstream hook is told the latest moved (qits-1133)");
   }
 
   /**
@@ -296,7 +279,6 @@ class SoftwareReleaseListenerTest {
 
     assertEquals("2026.901.5", store.latest.get("maven:eu.wohlben.qits:qits-eventstream"));
     assertEquals(1, store.writes.size(), "the caught-up frame must write nothing at all");
-    assertEquals(1, upstream.moved.size(), "and a frame that moved nothing tells the hook nothing");
   }
 
   /** The ordinary redelivery: the same release offered twice is a read and a return. */
@@ -347,7 +329,6 @@ class SoftwareReleaseListenerTest {
     assertEquals(
         Set.of(REPOSITORY + "|go:qits.wohlben.eu/qits-eventstream-golib@v0.20261204.201138"),
         store.published);
-    assertEquals(List.of("go:qits.wohlben.eu/qits-eventstream-golib"), upstream.moved);
     RecordingIngest.Announced row = sboms.announced.get(0);
     assertEquals(Ecosystem.GO, row.ecosystem());
     assertEquals(
@@ -774,7 +755,6 @@ class SoftwareReleaseListenerTest {
     releaseOf(UNFINALIZED, "maven", "eu.wohlben.qits:qits-eventstream", "2026.901.1");
 
     assertTrue(store.writes.isEmpty(), "published is not usable");
-    assertTrue(upstream.moved.isEmpty(), "and nobody is re-planned onto it");
     assertEquals(
         Set.of(UNFINALIZED + "|maven:eu.wohlben.qits:qits-eventstream@2026.901.1"),
         store.published,
@@ -790,7 +770,6 @@ class SoftwareReleaseListenerTest {
     releaseOf(UNFINALIZED, "docker", "qits/qits-ci", "2026.902.1");
 
     assertTrue(store.writes.isEmpty());
-    assertTrue(upstream.moved.isEmpty());
   }
 
   /** FINALIZED, then the release: adopted at once, and the hook is told. */
@@ -801,7 +780,6 @@ class SoftwareReleaseListenerTest {
     releaseOf(UNFINALIZED, "docker", "qits/qits-ci", "2026.901.1");
 
     assertEquals(List.of("docker:qits/qits-ci=2026.901.1"), store.writes);
-    assertEquals(List.of("docker:qits/qits-ci"), upstream.moved);
   }
 
   /** The daemon arm has no column to gate and records no published row either. */

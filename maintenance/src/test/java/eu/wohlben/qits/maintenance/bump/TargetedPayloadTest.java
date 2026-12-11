@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
-import eu.wohlben.qits.maintenance.automation.EstatePinsAutomation;
 import eu.wohlben.qits.maintenance.model.BumpMode;
 import eu.wohlben.qits.maintenance.pending.Change;
 import java.util.List;
@@ -20,6 +19,8 @@ import org.junit.jupiter.api.Test;
  * branch treated as this service's own.
  */
 class TargetedPayloadTest {
+
+  private static final String TARGETED_GROUP = "targeted";
 
   private static final List<Change> GITLINK =
       List.of(
@@ -41,8 +42,8 @@ class TargetedPayloadTest {
   @Test
   void theTargetedSentinelIsSomethingTheStepWouldAccept() {
     assertTrue(
-        BumpPayload.GROUP.matcher(EstatePinsAutomation.TARGETED_GROUP).matches(),
-        EstatePinsAutomation.TARGETED_GROUP + " reaches the step as the payload's group");
+        BumpPayload.GROUP.matcher(TARGETED_GROUP).matches(),
+        TARGETED_GROUP + " reaches the step as the payload's group");
   }
 
   /** A caller's branch is a plain ref like any other, slash and all. */
@@ -50,11 +51,11 @@ class TargetedPayloadTest {
   void aWorkspaceBranchIsAValidTarget() {
     assertEquals(
         List.of(),
-        BumpPayload.problems(EstatePinsAutomation.TARGETED_GROUP, "workspace/ws-7", "main", GITLINK));
+        BumpPayload.problems(TARGETED_GROUP, "workspace/ws-7", "main", GITLINK));
     assertEquals(
         List.of(),
         BumpPayload.problems(
-            EstatePinsAutomation.TARGETED_GROUP, "release/2026.910.180413", "main", GITLINK));
+            TARGETED_GROUP, "release/2026.910.180413", "main", GITLINK));
   }
 
   /**
@@ -64,13 +65,13 @@ class TargetedPayloadTest {
   @Test
   void anImplausibleBranchOrPathIsRefusedOnThisSide() {
     assertFalse(
-        BumpPayload.problems(EstatePinsAutomation.TARGETED_GROUP, "--force", "main", GITLINK).isEmpty(),
+        BumpPayload.problems(TARGETED_GROUP, "--force", "main", GITLINK).isEmpty(),
         "a leading dash is an argument, not a branch");
     assertFalse(
-        BumpPayload.problems(EstatePinsAutomation.TARGETED_GROUP, "ws 7", "main", GITLINK).isEmpty());
+        BumpPayload.problems(TARGETED_GROUP, "ws 7", "main", GITLINK).isEmpty());
     assertFalse(
         BumpPayload.problems(
-                EstatePinsAutomation.TARGETED_GROUP,
+                TARGETED_GROUP,
                 "workspace/ws-7",
                 "main",
                 List.of(

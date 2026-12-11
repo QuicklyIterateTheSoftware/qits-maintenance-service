@@ -532,9 +532,6 @@ public class ScanCycleIT {
     // A person's identity arrives in a header the edge asserted, so nothing here re-asks the idp
     // who they are — not once, not on a cache miss, not at all.
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, READ_SLUG, "qits-platform-idp");
-    // AND NOTHING WAS ASKED OF qits-ci. A scan finds out what is out of date; asking for a branch
-    // is a release request's pre-run, and the dispatcher's own is a different schedule.
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, READ_SLUG, StoryTarget.CI);
 
     // --- the outage -----------------------------------------------------------------------------
     ReportAssertions.assertComplete(CATEGORY_SLUG, OUTAGE_SLUG, UserflowReport.PASSED);
@@ -600,7 +597,6 @@ public class ScanCycleIT {
     // not asked at all. An arrow to the mirror would be the scope not being honoured, and no
     // presence check could see its absence.
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.MIRROR);
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.CI);
     ReportAssertions.assertEdgeCount(CATEGORY_SLUG, OUTAGE_SLUG, 20);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG, OUTAGE_SLUG, List.of(StoryIdentities.OPERATOR, StoryTarget.SERVICE));

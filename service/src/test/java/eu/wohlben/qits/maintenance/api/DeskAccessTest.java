@@ -67,12 +67,10 @@ class DeskAccessTest {
     allowed(desk().get(BASE + "/pins"));
     allowed(desk().get(BASE + "/adoption/by-release?repository=qits-ci-service&version=1"));
     desk().get(BASE + "/adoption/latest").then().statusCode(200);
-    desk().get(BASE + "/automations/kinds").then().statusCode(200);
     desk().get(BASE + "/bumps").then().statusCode(200);
     desk().get(BASE + "/bumps/pending").then().statusCode(200);
     desk().get(BASE + "/bumps/standing").then().statusCode(200);
     allowed(desk().get(BASE + "/bumps/" + UUID.randomUUID()));
-    allowed(desk().get(BASE + "/release-requests/" + UUID.randomUUID() + "/automations"));
   }
 
   /**
@@ -94,53 +92,5 @@ class DeskAccessTest {
             .contentType(ContentType.JSON)
             .body("{\"ecosystem\":\"maven\",\"name\":\"x\",\"version\":\"1\"}")
             .post(BASE + "/artifacts/ingest"));
-  }
-
-  /**
-   * <b>The one place the desk does NOT follow the coordinator.</b> Both doors dispatch a bump row
-   * through {@code CiClient}, which is what pushes a branch into a repository on qits-ci's side —
-   * exactly the write qits-1596 forbids handing to the desk, so {@code qits:admin-agent} still
-   * opens both and {@code qits:desk} opens neither.
-   */
-  @Test
-  void aDeskCallerCannotTriggerOrReRunAnAutomation() {
-    String requestId = UUID.randomUUID().toString();
-    desk()
-        .contentType(ContentType.JSON)
-        .body(
-            "{\"repository\":\"qits-ci-service\",\"foldSha\":\"deadbeef\","
-                + "\"previousFoldSha\":null,\"changedSincePrevious\":null,"
-                + "\"sourceBranches\":[\"main\"],\"workItem\":null}")
-        .post(BASE + "/release-requests/" + requestId + "/automations")
-        .then()
-        .statusCode(403);
-    desk()
-        .contentType(ContentType.JSON)
-        .body("{\"repository\":\"qits-ci-service\"}")
-        .post(BASE + "/release-requests/" + requestId + "/automations/screenshot-baselines/runs")
-        .then()
-        .statusCode(403);
-  }
-
-  /**
-   * {@code qits:desk-admin} is admitted everywhere {@code qits:admin-agent} is (epic qits-1621),
-   * the trigger and the re-run included — the one place {@code qits:desk} is refused above.
-   */
-  @Test
-  void aDeskAdminCallerTriggersAndReRunsJustLikeTheCoordinator() {
-    String requestId = UUID.randomUUID().toString();
-    allowed(
-        as("qits:desk-admin")
-            .contentType(ContentType.JSON)
-            .body(
-                "{\"repository\":\"qits-ci-service\",\"foldSha\":\"deadbeef\","
-                    + "\"previousFoldSha\":null,\"changedSincePrevious\":null,"
-                    + "\"sourceBranches\":[\"main\"],\"workItem\":null}")
-            .post(BASE + "/release-requests/" + requestId + "/automations"));
-    allowed(
-        as("qits:desk-admin")
-            .contentType(ContentType.JSON)
-            .body("{\"repository\":\"qits-ci-service\"}")
-            .post(BASE + "/release-requests/" + requestId + "/automations/screenshot-baselines/runs"));
   }
 }

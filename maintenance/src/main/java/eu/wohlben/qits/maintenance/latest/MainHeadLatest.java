@@ -1,7 +1,6 @@
 package eu.wohlben.qits.maintenance.latest;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
-import eu.wohlben.qits.maintenance.automation.UpstreamReplan;
 import eu.wohlben.qits.maintenance.entity.MtLatest;
 import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
@@ -119,8 +118,6 @@ public class MainHeadLatest {
 
   @Inject public MaintenanceStore store;
 
-  @Inject public UpstreamReplan upstream;
-
   @Inject public GitHostReader gitHost;
 
   @Inject public WorkQueue work;
@@ -182,9 +179,6 @@ public class MainHeadLatest {
     LOG.infof(
         "The gitlink latest of %s is now %s (%s), the release its main head carries",
         repository, version, headSha);
-    // Both are queue submits, never calls: a bus caller is inside a claim transaction (qits-1133).
-    upstream.latestMoved(Ecosystem.GITLINK, repository);
-    upstream.released(repository);
     return Outcome.MOVED;
   }
 

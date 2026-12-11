@@ -259,26 +259,8 @@ class ScmEventListenerTest {
   }
 
 
-  /** The upstream hook, recording what it was told instead of queueing a re-plan (qits-1133). */
-  static final class RecordingUpstream extends eu.wohlben.qits.maintenance.automation.UpstreamReplan {
-    final List<String> moved = new java.util.ArrayList<>();
-
-    @Override
-    public void latestMoved(eu.wohlben.qits.bootstrap.graph.Ecosystem ecosystem, String name) {
-      moved.add(ecosystem.wireName() + ":" + name);
-    }
-
-    final List<String> released = new java.util.ArrayList<>();
-
-    @Override
-    public void released(String repository) {
-      released.add(repository);
-    }
-  }
-
   private ScmEventListener listener;
   private RecordingStore store;
-  private RecordingUpstream upstream;
   private RecordingScans scans;
   private RecordingGitHost gitHost;
   private RecordingLedger ledger;
@@ -295,11 +277,9 @@ class ScmEventListenerTest {
     listener.scans = scans;
     listener.gitHost = gitHost;
     listener.ledger = ledger;
-    upstream = new RecordingUpstream();
     // The real rule over the stand-ins: which release a head carries is the decision under test.
     MainHeadLatest mainHead = new MainHeadLatest();
     mainHead.store = store;
-    mainHead.upstream = upstream;
     listener.mainHead = mainHead;
     store.repository(REPOSITORY, MAIN, GROUP, "external");
   }
@@ -409,8 +389,6 @@ class ScmEventListenerTest {
         gitHost.asked,
         "the tag is spelled in full, so no branch of that name can answer for it");
     assertNull(store.latestRow(Ecosystem.GITLINK, FRONTEND), "a cut release is not finalized");
-    assertTrue(upstream.moved.isEmpty(), "no gitlink consumer is re-planned on a cut tag");
-    assertTrue(upstream.released.isEmpty(), "and no wrapper's estate either");
   }
 
   /**
@@ -438,7 +416,6 @@ class ScmEventListenerTest {
 
     assertTrue(ledger.recorded.isEmpty());
     assertNull(store.latestRow(Ecosystem.GITLINK, FRONTEND));
-    assertTrue(upstream.released.isEmpty());
   }
 
   /** A git host that cannot be ASKED is retryable: the release stays owed until its row is written. */
@@ -494,7 +471,6 @@ class ScmEventListenerTest {
     ledger.failWith = new IllegalStateException("the git host could not be asked");
 
     assertThrows(IllegalStateException.class, () -> released(FRONTEND, MAIN, VERSION));
-    assertTrue(upstream.released.isEmpty(), "no estate re-plan against a row never written");
   }
 
   // --- main's head is the gitlink latest (qits-1257) --------------------------------------------
@@ -521,9 +497,6 @@ class ScmEventListenerTest {
     assertEquals(FINALIZED_SHA, GitlinkSha.read(row.sourceUrl).orElseThrow());
     assertEquals(
         List.of("qits/" + REPOSITORY + " " + MAIN), gitHost.asked, "main's head, read now");
-    assertEquals(List.of("gitlink:" + REPOSITORY), upstream.moved);
-    assertEquals(
-        List.of(REPOSITORY), upstream.released, "open wrapper requests re-plan their estate pins");
   }
 
   /**
@@ -536,8 +509,6 @@ class ScmEventListenerTest {
     released(REPOSITORY, MAIN, FINALIZED);
     gitHost.holds(REPOSITORY, MAIN, FINALIZED_SHA);
     pushed(REPOSITORY, MAIN, FINALIZED_SHA);
-    upstream.moved.clear();
-    upstream.released.clear();
 
     gitHost.holds(REPOSITORY, MAIN, "dddddddddddddddddddddddddddddddddddddddd");
     pushed(REPOSITORY, MAIN, "dddddddddddddddddddddddddddddddddddddddd");
@@ -545,13 +516,11 @@ class ScmEventListenerTest {
     MtLatest row = store.latestRow(Ecosystem.GITLINK, REPOSITORY);
     assertEquals(FINALIZED, row.latest);
     assertEquals(FINALIZED_SHA, GitlinkSha.read(row.sourceUrl).orElseThrow());
-    assertTrue(upstream.moved.isEmpty());
-    assertTrue(upstream.released.isEmpty());
   }
 
-  /** A push whose head is the row's already — a redelivery, a burst — writes and re-plans nothing. */
+  /** A push whose head is the row's already — a redelivery, a burst — leaves the row unchanged. */
   @Test
-  void aSecondPushAtTheSameHeadReplansNothing() {
+  void aSecondPushAtTheSameHeadLeavesRowUnchanged() {
     gitHost.holds(REPOSITORY, "refs/tags/" + FINALIZED, FINALIZED_SHA);
     released(REPOSITORY, MAIN, FINALIZED);
     gitHost.holds(REPOSITORY, MAIN, FINALIZED_SHA);
@@ -559,8 +528,7 @@ class ScmEventListenerTest {
     pushed(REPOSITORY, MAIN, FINALIZED_SHA);
     pushed(REPOSITORY, MAIN, FINALIZED_SHA);
 
-    assertEquals(List.of("gitlink:" + REPOSITORY), upstream.moved);
-    assertEquals(List.of(REPOSITORY), upstream.released);
+    assertEquals(FINALIZED, store.latestRow(Ecosystem.GITLINK, REPOSITORY).latest);
   }
 
   /**
@@ -596,7 +564,6 @@ class ScmEventListenerTest {
 
     assertEquals(VERSION, store.latestRow(Ecosystem.GITLINK, FRONTEND).latest);
     assertTrue(scans.requested.isEmpty());
-    assertEquals(List.of(FRONTEND), upstream.released);
   }
 
   /** A git host that cannot be asked for main's head is retryable, so the push stays owed. */

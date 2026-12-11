@@ -1,10 +1,8 @@
 package eu.wohlben.qits.maintenance.api;
 
-import eu.wohlben.qits.maintenance.automation.SettleGate;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
 import eu.wohlben.qits.maintenance.entity.MtArtifactComponent;
 import eu.wohlben.qits.maintenance.entity.MtArtifactEdge;
-import eu.wohlben.qits.maintenance.entity.MtAutomationDeferral;
 import eu.wohlben.qits.maintenance.entity.MtBranch;
 import eu.wohlben.qits.maintenance.entity.MtBump;
 import eu.wohlben.qits.maintenance.entity.MtBumpDependency;
@@ -29,9 +27,7 @@ import eu.wohlben.qits.maintenance.entity.MtSbomTicketVersion;
 import eu.wohlben.qits.maintenance.entity.MtScan;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import java.time.Duration;
 
 /**
  * Empties the store between test methods.
@@ -47,17 +43,7 @@ import java.time.Duration;
 @ApplicationScoped
 public class InventoryReset {
 
-  @Inject SettleGate settles;
-
-  /**
-   * The settle gate's memory first (qits-1892), then the store. A settle still in flight from the
-   * previous test is waited out — it would write its rows after the delete — and every answer the
-   * gate keeps is forgotten: it is keyed by request id alone, and every automation suite and the
-   * provider states use the same request and fold, so a kept answer from one class was served as
-   * the next class's trigger answer instead of the rows that class had just seeded.
-   */
   public void clear() {
-    settles.awaitQuiet(Duration.ofSeconds(30));
     QuarkusTransaction.joiningExisting().run(this::deleteAll);
   }
 
@@ -73,7 +59,6 @@ public class InventoryReset {
     MtArtifactEdge.deleteAll();
     MtArtifactComponent.deleteAll();
     MtArtifact.deleteAll();
-    MtAutomationDeferral.deleteAll();
     // What a bump moved (V34) points at its bump; the cascade would take it, but say so.
     MtBumpDependency.deleteAll();
     MtBump.deleteAll();

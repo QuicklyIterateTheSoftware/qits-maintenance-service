@@ -1,6 +1,5 @@
 package eu.wohlben.qits.maintenance.bump;
 
-import eu.wohlben.qits.maintenance.automation.DependencyBumpAutomation;
 import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.config.QuietHours;
 import eu.wohlben.qits.maintenance.control.ArtifactGraph;
@@ -184,9 +183,6 @@ public class BumpDispatcher {
   /** The version lists a shared maven property is decided against (qits-1206). */
   @Inject LatestResolver resolver;
 
-  /** The kind that writes the bump a main-only request is opened for. */
-  @Inject DependencyBumpAutomation dependencyBump;
-
   /**
    * Repositories whose request was REFUSED, and when — not asked for again for {@link
    * MaintenanceConfig#bumpRefusalTtl()}.
@@ -345,11 +341,6 @@ public class BumpDispatcher {
     }
     if (!config.bumpInternalAuto()) {
       return Decision.of("DISABLED", "qits.maintenance.bump.internal.auto is false");
-    }
-    if (!dependencyBump.enabled()) {
-      return Decision.of(
-          "DISABLED",
-          DependencyBumpAutomation.SWITCH + " is false, so nothing would write the bump");
     }
 
     List<MtBump> active = store.activeBumps();
@@ -633,7 +624,7 @@ public class BumpDispatcher {
     String requestId = newest.get().requestId;
     if (newest.get().withdrawnAt != null) {
       if (MaintenanceStore.wroteABump(
-          store.automationHistory(requestId, DependencyBumpAutomation.KIND))) {
+          store.automationHistory(requestId, "dependency-bump"))) {
         return false;
       }
       // qits-1696: "found nothing to write" is a report from the dependency-bump step, and the step

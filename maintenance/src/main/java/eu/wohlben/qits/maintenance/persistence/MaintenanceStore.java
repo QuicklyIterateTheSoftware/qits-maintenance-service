@@ -5,12 +5,10 @@ import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
 import eu.wohlben.qits.db.DbRetry;
 import eu.wohlben.qits.id.Ids;
-import eu.wohlben.qits.maintenance.bump.CiClient;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
 import eu.wohlben.qits.maintenance.entity.MtArtifactComponent;
 import eu.wohlben.qits.maintenance.entity.MtArtifactEdge;
-import eu.wohlben.qits.maintenance.entity.MtAutomationDeferral;
 import eu.wohlben.qits.maintenance.entity.MtBranch;
 import eu.wohlben.qits.maintenance.entity.MtBump;
 import eu.wohlben.qits.maintenance.entity.MtBumpDependency;
@@ -2597,42 +2595,6 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         });
   }
 
-  /**
-   * Closes a bump FAILED, with why its run went red (qits-1116): the failing step, its image, its
-   * exit code and the excerpt of its log. A null failure writes the four columns null, which is what
-   * a run whose steps named no failure has to say.
-   */
-  @ActivateRequestContext
-  public void bumpFailed(
-      UUID id,
-      String ciRunStatus,
-      String message,
-      CiClient.Failure failure,
-      Instant now) {
-    DbRetry.runInNewTx(
-        "fail bump " + id,
-        () -> {
-          MtBump row = MtBump.findById(id);
-          if (row == null) {
-            return;
-          }
-          row.status = BumpStatus.FAILED.name();
-          if (ciRunStatus != null) {
-            row.ciRunStatus = ciRunStatus;
-          }
-          row.message = message;
-          row.finishedAt = now;
-          clearFailure(row);
-          if (failure != null) {
-            row.failedStepIndex = failure.stepIndex();
-            row.failedStepImage = failure.image();
-            row.failedStepExit = failure.exitCode();
-            row.failureExcerpt = failure.excerpt();
-          }
-          getEntityManager().flush();
-        });
-  }
-
   private static void clearFailure(MtBump row) {
     row.failedStepIndex = null;
     row.failedStepImage = null;
@@ -3347,77 +3309,6 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                             BumpMode.AUTOMATION.name(),
                             requestId)
                         .firstResult()));
-  }
-
-  /**
-   * The fold the read door answers when it is not told which (qits-1920): the newer of the newest
-   * automation row's fold and the newest deferral's, by {@code startedAt} against {@code createdAt}.
-   * A fold where every kind was deferred has no {@link MtBump} row, and without the deferrals the
-   * door fell back to an older fold. Empty when the request has neither.
-   */
-  @ActivateRequestContext
-  public Optional<String> newestAutomationFold(String requestId) {
-    if (requestId == null) {
-      return Optional.empty();
-    }
-    Optional<MtBump> row = newestAutomation(requestId);
-    Optional<MtAutomationDeferral> deferral =
-        DbRetry.inNewTx(
-            "read the newest automation deferral of one request",
-            () ->
-                Optional.ofNullable(
-                    (MtAutomationDeferral)
-                        MtAutomationDeferral.find(
-                                "requestId = ?1", Sort.by("createdAt").descending(), requestId)
-                            .firstResult()));
-    if (deferral.isPresent()
-        && (row.isEmpty() || deferral.get().createdAt.isAfter(row.get().startedAt))) {
-      return Optional.of(deferral.get().foldSha);
-    }
-    return row.map(bump -> bump.foldSha);
-  }
-
-  /**
-   * Records that the trigger answered one kind DEFERRED at one fold (qits-1920), {@code on conflict
-   * do nothing}: qits-projects asks about the same fold again until its answer is final, and the
-   * first deferral's sentence and moment stand.
-   *
-   * @return whether this call wrote the row, rather than finding it there
-   */
-  @ActivateRequestContext
-  public boolean recordDeferral(
-      String requestId, String foldSha, String kind, String detail, Instant now) {
-    return DbRetry.inNewTx(
-        "record the deferral of " + kind + " for " + requestId,
-        () ->
-            getEntityManager()
-                .createNativeQuery(
-                    "insert into mt_automation_deferral"
-                        + " (id, request_id, fold_sha, automation_kind, detail, created_at)"
-                        + " values (?1, ?2, ?3, ?4, ?5, ?6)"
-                        + " on conflict (request_id, fold_sha, automation_kind) do nothing")
-                .setParameter(1, Ids.newId())
-                .setParameter(2, requestId)
-                .setParameter(3, foldSha)
-                .setParameter(4, kind)
-                .setParameter(5, detail)
-                .setParameter(6, now)
-                .executeUpdate()
-                > 0);
-  }
-
-  /** Every kind deferred at one fold of one request, oldest first (qits-1920). */
-  @ActivateRequestContext
-  public List<MtAutomationDeferral> deferrals(String requestId, String foldSha) {
-    if (requestId == null || foldSha == null) {
-      return List.of();
-    }
-    return DbRetry.inNewTx(
-        "read the automation deferrals of one fold",
-        () ->
-            MtAutomationDeferral.<MtAutomationDeferral>find(
-                    "requestId = ?1 and foldSha = ?2", Sort.by("createdAt"), requestId, foldSha)
-                .list());
   }
 
   /**

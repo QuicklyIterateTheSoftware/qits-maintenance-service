@@ -333,46 +333,6 @@
       ]
     },
     {
-      "entity" : "eu.wohlben.qits.maintenance.entity.MtAutomationDeferral",
-      "table" : "mt_automation_deferral",
-      "marking" : "domain",
-      "reason" : null,
-      "projectionOf" : null,
-      "knownGap" : null,
-      "dtos" : [
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "AutomationService.automations(String, String)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "site" : "ReleaseRequestAutomationsDto.automations()"
-        }
-      ],
-      "operations" : [
-        {
-          "operationId" : "listReleaseRequestAutomations",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
-        {
-          "operationId" : "triggerReleaseRequestAutomations",
-          "method" : "POST",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        }
-      ]
-    },
-    {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtBranch",
       "table" : "mt_branch",
       "marking" : "domain",
@@ -433,12 +393,6 @@
           "site" : "BumpDispatcher.explain(Instant, Supplier)"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange",
-          "kind" : "mapper",
-          "via" : null,
-          "site" : "AutomationService.changelogs(MtBump, List)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.BumpDto",
           "kind" : "mapper",
           "via" : null,
@@ -489,8 +443,8 @@
         {
           "type" : "eu.wohlben.qits.maintenance.dto.FailureDto",
           "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
-          "site" : "AutomationDto.failure()"
+          "via" : "eu.wohlben.qits.maintenance.dto.BumpDto",
+          "site" : "BumpDto.failure()"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.PendingBumpsDto",
@@ -499,28 +453,10 @@
           "site" : "Inventory.pendingBumps(int)"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set, Set)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
-          "kind" : "mapper",
-          "via" : null,
-          "site" : "AutomationService.aggregate(String, String, List)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange",
-          "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.pending.Change",
           "kind" : "mapper",
           "via" : null,
-          "site" : "BumpService.changes(MtBump)"
+          "site" : "Inventory.storedChanges(MtBump)"
         }
       ],
       "operations" : [
@@ -563,22 +499,6 @@
           "dto" : "eu.wohlben.qits.maintenance.dto.BumpDto",
           "kind" : "returns",
           "cardinality" : "collection"
-        },
-        {
-          "operationId" : "listReleaseRequestAutomations",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.FailureDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
-        {
-          "operationId" : "triggerReleaseRequestAutomations",
-          "method" : "POST",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.FailureDto",
-          "kind" : "returns",
-          "cardinality" : "single"
         }
       ]
     },
@@ -775,12 +695,6 @@
           "site" : "Inventory.repositories()"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.pending.Change",
-          "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.pending.Change",
           "kind" : "mapper",
           "via" : null,
@@ -817,14 +731,6 @@
           "method" : "GET",
           "path" : "/bumps",
           "dto" : "eu.wohlben.qits.maintenance.dto.BumpDto",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
-        {
-          "operationId" : "listDependencyChanges",
-          "method" : "GET",
-          "path" : "/dependency-changes",
-          "dto" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -951,12 +857,6 @@
           "site" : "Inventory.repositories()"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.pending.Change",
-          "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.TransitiveDto",
           "kind" : "assembler",
           "via" : null,
@@ -1015,14 +915,6 @@
           "method" : "GET",
           "path" : "/dependencies",
           "dto" : "eu.wohlben.qits.maintenance.dto.DependencyDto",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
-        {
-          "operationId" : "listDependencyChanges",
-          "method" : "GET",
-          "path" : "/dependency-changes",
-          "dto" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
           "kind" : "returns",
           "cardinality" : "collection"
         },
@@ -1209,12 +1101,6 @@
           "site" : "ArchiveBlockers.of(String)"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.automation.Applicability",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "DependencyBumpAutomation.applicability(AutomationSubject)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
@@ -1323,12 +1209,6 @@
           "site" : "Inventory.pins()"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.automation.Applicability",
-          "site" : "AutomationService.trigger(String, Fold)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.RepositoryDetailDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.dto.GroupDto",
@@ -1339,12 +1219,6 @@
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.dto.GroupDto",
           "site" : "Inventory.repositories()"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.pending.Change",
-          "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.TransitiveDto",
@@ -1417,14 +1291,6 @@
           "cardinality" : "collection"
         },
         {
-          "operationId" : "listDependencyChanges",
-          "method" : "GET",
-          "path" : "/dependency-changes",
-          "dto" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
-        {
           "operationId" : "listDependencyPins",
           "method" : "GET",
           "path" : "/pins",
@@ -1449,28 +1315,12 @@
           "cardinality" : "collection"
         },
         {
-          "operationId" : "listReleaseRequestAutomations",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
-        {
           "operationId" : "listRepositories",
           "method" : "GET",
           "path" : "/repositories",
           "dto" : "eu.wohlben.qits.maintenance.dto.GroupDto",
           "kind" : "returns",
           "cardinality" : "collection"
-        },
-        {
-          "operationId" : "triggerReleaseRequestAutomations",
-          "method" : "POST",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "returns",
-          "cardinality" : "single"
         }
       ]
     },
@@ -1492,12 +1342,6 @@
       "projectionOf" : null,
       "knownGap" : null,
       "dtos" : [
-        {
-          "type" : "eu.wohlben.qits.maintenance.automation.Plan$Run",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "EstatePinsAutomation.plan(AutomationSubject)"
-        },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
           "kind" : "assembler",
@@ -1521,31 +1365,9 @@
           "kind" : "mapper",
           "via" : null,
           "site" : "Inventory.releasePins(List, Set)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.pending.Change",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.automation.Plan$Run",
-          "site" : "Run.changes()"
         }
       ],
       "operations" : [
-        {
-          "operationId" : "getBump",
-          "method" : "GET",
-          "path" : "/bumps/{id}",
-          "dto" : "eu.wohlben.qits.maintenance.pending.Change",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
-        {
-          "operationId" : "listBumps",
-          "method" : "GET",
-          "path" : "/bumps",
-          "dto" : "eu.wohlben.qits.maintenance.pending.Change",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
         {
           "operationId" : "listDependencyPins",
           "method" : "GET",
@@ -1559,14 +1381,6 @@
           "method" : "GET",
           "path" : "/adoption/latest",
           "dto" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
-          "kind" : "returns",
-          "cardinality" : "collection"
-        },
-        {
-          "operationId" : "listPendingBumps",
-          "method" : "GET",
-          "path" : "/bumps/pending",
-          "dto" : "eu.wohlben.qits.maintenance.pending.Change",
           "kind" : "returns",
           "cardinality" : "collection"
         }
@@ -1617,28 +1431,12 @@
     {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtReleaseRequest",
       "table" : "mt_release_request",
-      "marking" : "domain",
-      "reason" : null,
+      "marking" : "technical",
+      "reason" : "Internal dispatcher deduplication memo recording which main-only release requests BumpDispatcher opened and for which pending change set; read only by BumpDispatcher#held.",
       "projectionOf" : null,
       "knownGap" : null,
-      "dtos" : [
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestMemoryDto",
-          "kind" : "factory",
-          "via" : null,
-          "site" : "ReleaseRequestMemoryDto.from(MtReleaseRequest)"
-        }
-      ],
-      "operations" : [
-        {
-          "operationId" : "getReleaseRequestMemory",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestMemoryDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        }
-      ]
+      "dtos" : [ ],
+      "operations" : [ ]
     },
     {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtRepository",
@@ -1665,12 +1463,6 @@
           "kind" : "assembler",
           "via" : null,
           "site" : "BumpDispatcher.assess(Instant)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "AutomationService.changelogs(MtBump, List)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
@@ -1836,9 +1628,9 @@
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.GroupDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.dto.RepositoryDetailDto",
-          "site" : "RepositoryDetailDto.groups()"
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "Inventory.groups(String, List, Map, List)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ImagePinDto",
@@ -1895,24 +1687,6 @@
           "site" : "Walk.call(CallKey, List, List, int)"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "kind" : "assembler",
-          "via" : null,
-          "site" : "AutomationService.answer(String, String, Map, Map, Map, Map, Map, Set, Set)"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto$AutomationDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestAutomationsDto",
-          "site" : "ReleaseRequestAutomationsDto.automations()"
-        },
-        {
-          "type" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestMemoryDto",
-          "kind" : "factory",
-          "via" : null,
-          "site" : "ReleaseRequestMemoryDto.from(MtReleaseRequest)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.RepositoryDependentsDto",
           "kind" : "assembler",
           "via" : null,
@@ -1961,12 +1735,6 @@
           "site" : "Inventory.scan(UUID)"
         },
         {
-          "type" : "eu.wohlben.qits.maintenance.dto.SkippedVersionDto",
-          "kind" : "via",
-          "via" : "eu.wohlben.qits.maintenance.bump.changelog.ChangelogRange",
-          "site" : "DependencyProvenance.dependencies(List, Map, BiFunction)"
-        },
-        {
           "type" : "eu.wohlben.qits.maintenance.dto.TraceDto",
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.control.UserflowTraces$Entry",
@@ -2013,14 +1781,6 @@
           "method" : "GET",
           "path" : "/bumps/standing",
           "dto" : "eu.wohlben.qits.maintenance.dto.BumpStandingDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
-        {
-          "operationId" : "getReleaseRequestMemory",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}",
-          "dto" : "eu.wohlben.qits.maintenance.dto.ReleaseRequestMemoryDto",
           "kind" : "returns",
           "cardinality" : "single"
         },
@@ -2153,14 +1913,6 @@
           "cardinality" : "collection"
         },
         {
-          "operationId" : "listReleaseRequestAutomations",
-          "method" : "GET",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.FailureDto",
-          "kind" : "returns",
-          "cardinality" : "single"
-        },
-        {
           "operationId" : "listRepositories",
           "method" : "GET",
           "path" : "/repositories",
@@ -2190,14 +1942,6 @@
           "path" : "/sbom-check/runs",
           "dto" : "eu.wohlben.qits.maintenance.dto.SbomCheckReportDto",
           "kind" : "body",
-          "cardinality" : "single"
-        },
-        {
-          "operationId" : "triggerReleaseRequestAutomations",
-          "method" : "POST",
-          "path" : "/release-requests/{requestId}/automations",
-          "dto" : "eu.wohlben.qits.maintenance.dto.FailureDto",
-          "kind" : "returns",
           "cardinality" : "single"
         }
       ]

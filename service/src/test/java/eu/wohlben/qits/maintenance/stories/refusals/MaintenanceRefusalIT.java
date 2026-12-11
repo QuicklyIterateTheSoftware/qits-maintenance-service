@@ -75,14 +75,11 @@ public class MaintenanceRefusalIT {
 
   static final String MALFORMED_SLUG = Slugs.slug(MALFORMED);
 
-  /** The write door that starts a run: an automation's re-run on a release request. */
-  private static final String RUN_ROUTE =
-      StoryTarget.API
-          + "/release-requests/0d0a15ac-5e67-4e03-ad00-ff25d9bbcfea/automations/estate-pins/runs";
+  /** The write door that starts a run: the SBOM check run door. */
+  private static final String RUN_ROUTE = StoryTarget.API + "/sbom-check/runs";
 
-  /** …as the report labels it: the tap scrubs a generated id to {@code {id}}. */
-  private static final String RUN_ROUTE_LABEL =
-      StoryTarget.API + "/release-requests/{id}/automations/estate-pins/runs";
+  /** …as the report labels it. */
+  private static final String RUN_ROUTE_LABEL = StoryTarget.API + "/sbom-check/runs";
 
   @BeforeAll
   static void tapEverySideOfThisService() {
@@ -261,7 +258,6 @@ public class MaintenanceRefusalIT {
     // starts a run — and NOT ONE ARROW OUT. No store read, because no
     // resource method ran; no peer call, because nothing got as far as deciding to make one.
     ReportAssertions.assertNoEdgesFrom(CATEGORY_SLUG, CREDENTIAL_SLUG, StoryTarget.SERVICE);
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, CREDENTIAL_SLUG, StoryTarget.CI);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, CREDENTIAL_SLUG, StoryTarget.GITHOST);
     ReportAssertions.assertEdgeCount(CATEGORY_SLUG, CREDENTIAL_SLUG, 6);
     ReportAssertions.assertOnlyEdgesFrom(
@@ -295,7 +291,6 @@ public class MaintenanceRefusalIT {
     // Three refusals, one lookup that found nothing, and five arrows that are not here. The one
     // that pays most is qits-ci: nothing refused here may reach a pipeline.
     ReportAssertions.assertEdgeCount(CATEGORY_SLUG, MALFORMED_SLUG, 4);
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.CI);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.GITHOST);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.PROJECTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.ARTIFACTS);

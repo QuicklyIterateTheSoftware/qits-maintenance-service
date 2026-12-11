@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
-import eu.wohlben.qits.maintenance.automation.UpstreamReplan;
 import eu.wohlben.qits.maintenance.entity.MtLatest;
 import eu.wohlben.qits.maintenance.githost.GitHostReader;
 import eu.wohlben.qits.maintenance.githost.TreeLookup;
@@ -71,37 +70,17 @@ class MainHeadLatestTest {
     }
   }
 
-  /** The two hooks, recording what they were told instead of queueing a re-plan. */
-  private static final class RecordingUpstream extends UpstreamReplan {
-
-    final List<String> moved = new ArrayList<>();
-    final List<String> released = new ArrayList<>();
-
-    @Override
-    public void latestMoved(Ecosystem ecosystem, String name) {
-      moved.add(ecosystem.wireName() + ":" + name);
-    }
-
-    @Override
-    public void released(String repository) {
-      released.add(repository);
-    }
-  }
-
   private MainHeadLatest mainHead;
   private RecordingGitHost gitHost;
-  private RecordingUpstream upstream;
   private String run;
 
   @BeforeEach
   void aRunOfItsOwn() {
     run = "-" + UUID.randomUUID().toString().substring(0, 8);
     gitHost = new RecordingGitHost();
-    upstream = new RecordingUpstream();
     mainHead = new MainHeadLatest();
     mainHead.store = store;
     mainHead.gitHost = gitHost;
-    mainHead.upstream = upstream;
   }
 
   /** The catalog id a repository is scanned under: what containment is asked by. */
@@ -150,8 +129,6 @@ class MainHeadLatestTest {
     MtLatest healed = row(edge);
     assertEquals(FINALIZED, healed.latest, "the release main carries, not the newest one cut");
     assertEquals(FINALIZED_SHA, GitlinkSha.read(healed.sourceUrl).orElseThrow());
-    assertTrue(upstream.moved.contains("gitlink:" + edge), upstream.moved.toString());
-    assertTrue(upstream.released.contains(edge), upstream.released.toString());
     assertEquals(List.of(catalogId(edge) + " " + UNFINALIZED_SHA + " main"), asked(edge));
   }
 
@@ -183,8 +160,6 @@ class MainHeadLatestTest {
     assertEquals(UNFINALIZED_SHA, GitlinkSha.read(row(cli).sourceUrl).orElseThrow());
     assertEquals(List.of(catalogId(cli) + " " + UNFINALIZED_SHA + " main"), asked(cli),
         "asked of main by NAME, so the git host resolves it afresh");
-    assertTrue(upstream.released.stream().noneMatch(cli::equals), upstream.released.toString());
-    assertTrue(upstream.moved.stream().noneMatch(moved -> moved.endsWith(cli)));
   }
 
   /**
@@ -204,7 +179,6 @@ class MainHeadLatestTest {
 
     assertEquals(FINALIZED, row(edge).latest);
     assertEquals(FINALIZED_SHA, GitlinkSha.read(row(edge).sourceUrl).orElseThrow());
-    assertTrue(upstream.released.contains(edge), upstream.released.toString());
   }
 
   /**
@@ -268,8 +242,6 @@ class MainHeadLatestTest {
         MainHeadLatest.Outcome.UNCHANGED, mainHead.record(member, FINALIZED_SHA, Instant.now()));
     mainHead.reconcile();
 
-    assertEquals(List.of("gitlink:" + member), upstream.moved.stream()
-        .filter(moved -> moved.endsWith(member)).toList());
     assertEquals(FINALIZED, row(member).latest);
   }
 
@@ -297,7 +269,6 @@ class MainHeadLatestTest {
     assertEquals(FINALIZED, row(pushed).latest);
     assertEquals(FINALIZED_SHA, GitlinkSha.read(row(pushed).sourceUrl).orElseThrow());
     assertEquals(FINALIZED, row(dark).latest);
-    assertTrue(upstream.released.stream().noneMatch(name -> name.equals(pushed) || name.equals(dark)));
   }
 
   /** Two tags on one commit name the higher of them, and the head is matched abbreviation-tolerant. */
