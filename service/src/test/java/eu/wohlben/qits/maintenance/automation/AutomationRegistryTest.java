@@ -81,6 +81,23 @@ class AutomationRegistryTest {
         List.of(),
         automations.kind(GoldenRecordingsMavenAutomation.KIND).orElseThrow().committablePaths(npm));
     assertDisjoint(automations.kinds(), npm);
+
+    // qits-3737: a root go.mod with neither a pom nor a package.json is pacts-go's alone.
+    AutomationSubject go = subject(Map.of("go.mod", "module qits.example.org/svc\n"));
+    assertEquals(
+        List.of(":(glob)pacts/*.json"),
+        automations.kind(PactsGoAutomation.KIND).orElseThrow().committablePaths(go));
+    assertEquals(
+        List.of(),
+        automations.kind(GoldenRecordingsMavenAutomation.KIND).orElseThrow().committablePaths(go));
+    assertEquals(
+        List.of(),
+        automations.kind(GoldenRecordingsNpmAutomation.KIND).orElseThrow().committablePaths(go));
+    assertDisjoint(automations.kinds(), go);
+    assertEquals(
+        List.of(), automations.kind(PactsGoAutomation.KIND).orElseThrow().committablePaths(maven));
+    assertEquals(
+        List.of(), automations.kind(PactsGoAutomation.KIND).orElseThrow().committablePaths(npm));
   }
 
   /** A subject whose fold holds exactly these root files, and nothing else. */
@@ -189,11 +206,12 @@ class AutomationRegistryTest {
     return true;
   }
 
-  /** A kind's committable paths, static and for a maven and an npm fold alike. */
+  /** A kind's committable paths, static and for a maven, an npm and a go fold alike. */
   private static Set<String> committable(ReleaseRequestAutomation kind) {
     Set<String> paths = new java.util.LinkedHashSet<>(kind.committablePaths());
     paths.addAll(kind.committablePaths(subject(Map.of("pom.xml", "<project/>"))));
     paths.addAll(kind.committablePaths(subject(Map.of("package.json", "{}"))));
+    paths.addAll(kind.committablePaths(subject(Map.of("go.mod", "module qits.example.org/svc\n"))));
     return paths;
   }
 
@@ -216,7 +234,8 @@ class AutomationRegistryTest {
             case EstatePinsAutomation.KIND,
                 DependencyBumpAutomation.KIND,
                 GoldenRecordingsMavenAutomation.KIND,
-                GoldenRecordingsNpmAutomation.KIND ->
+                GoldenRecordingsNpmAutomation.KIND,
+                PactsGoAutomation.KIND ->
                 Set.of();
             default ->
                 throw new AssertionError(

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
+import eu.wohlben.qits.maintenance.config.MaintenanceConfig;
 import eu.wohlben.qits.maintenance.control.ArtifactGraph;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.githost.FileLookup;
@@ -80,6 +81,8 @@ class GoldenRecordingsAutomationTest {
   private final GoldenRecordingsMavenAutomation maven = new GoldenRecordingsMavenAutomation();
 
   private final GoldenRecordingsNpmAutomation npm = new GoldenRecordingsNpmAutomation();
+
+  private final PactsGoAutomation go = new PactsGoAutomation();
 
   /** A git host holding one revision's blobs, absent for everything else. */
   private static final class Host extends GitHostReader {
@@ -242,7 +245,7 @@ class GoldenRecordingsAutomationTest {
   /** Nothing in the inventory and nothing on the host, unless a test says otherwise. */
   @BeforeEach
   void noLibraryDeclaresAnything() {
-    for (GoldenRecordingsAutomation kind : List.of(maven, npm)) {
+    for (GoldenRecordingsAutomation kind : List.of(maven, npm, go)) {
       kind.store = new Store();
       kind.gitHost = new Host();
     }
@@ -344,8 +347,8 @@ class GoldenRecordingsAutomationTest {
   // --- the static declarations ---------------------------------------------------------------
 
   @Test
-  void bothKindsAreDerivedOwnBranchKindsWithNoStaticPathsAndNoApproval() {
-    for (GoldenRecordingsAutomation kind : List.of(maven, npm)) {
+  void everyKindIsADerivedOwnBranchKindWithNoStaticPathsAndNoApproval() {
+    for (GoldenRecordingsAutomation kind : List.of(maven, npm, go)) {
       assertEquals(Stage.DERIVED, kind.stage(), kind.kind());
       assertEquals(Target.OWN_BRANCH, kind.target(), kind.kind());
       assertEquals(List.of(), kind.committablePaths(), kind.kind());
@@ -356,6 +359,7 @@ class GoldenRecordingsAutomationTest {
     }
     assertEquals("golden-recordings-maven", maven.kind());
     assertEquals("golden-recordings-npm", npm.kind());
+    assertEquals("pacts-go", go.kind());
   }
 
   // --- maven ---------------------------------------------------------------------------------
@@ -999,5 +1003,226 @@ class GoldenRecordingsAutomationTest {
     assertFalse(
         Pathspecs.matchesAny(mavenInputs, "src/testing/browser/routes.json"),
         "the maven kind's own list takes no npm source");
+  }
+
+  // --- go (qits-3737) ------------------------------------------------------------------------
+
+  /** qits-egress-goservice's shape: golden masters and the integrations library side by side. */
+  private static final String GO_MOD_WITH =
+      """
+      module qits.wohlben.eu/qits-egress-goservice
+
+      go 1.27.0
+
+      require (
+      	github.com/jackc/pgx/v5 v5.7.5
+      	qits.wohlben.eu/qits-idp-golden-masters v0.20261209.123506
+      	qits.wohlben.eu/qits-integrations-golib v0.20261211.13127
+      )
+      """;
+
+  private static final String GO_MOD_WITHOUT =
+      """
+      module qits.wohlben.eu/qits-egress-goservice
+
+      go 1.27.0
+
+      require qits.wohlben.eu/qits-integrations-golib v0.20261211.13127
+      """;
+
+  private static final String GO_PREFIX = "qits.wohlben.eu";
+
+  private static final String INTEGRATIONS_MODULE = GO_PREFIX + "/qits-integrations-golib";
+
+  private static final String INTEGRATIONS_PACT =
+      "qits-egress-goservice_qits-integrations-golib_qits-idp-service.json";
+
+  /** qits-integrations-golib's own declaration: the bare name, below the module prefix. */
+  private static final String INTEGRATIONS_RELEASE_YML =
+      """
+      archetype: go-library
+      artifacts:
+        - { type: go, name: qits-integrations-golib, sbom: .sbom/sbom.json }
+      """;
+
+  private static ParsedPin goRequire(String module, String version) {
+    return ParsedPin.of(Ecosystem.GO, "go.mod", module, version, null, "require");
+  }
+
+  private static ParsedPin goGolden(String version) {
+    return goRequire(GO_PREFIX + "/qits-idp-golden-masters", version);
+  }
+
+  private static ParsedPin goIntegrations(String version) {
+    return goRequire(INTEGRATIONS_MODULE, version);
+  }
+
+  /** The configured module prefix, as the shipped {@code qits.${QITS_DOMAIN}} resolves. */
+  private static MaintenanceConfig goPrefix(String prefix) {
+    return new MaintenanceConfig() {
+      @Override
+      public Optional<String> goModulePrefix() {
+        return Optional.ofNullable(prefix);
+      }
+    };
+  }
+
+  @Test
+  void aRootGoModWithAGoldenMastersRequireAppliesToGoOnly() {
+    AutomationSubject subject = subject(new Host().blob("go.mod", GO_MOD_WITH));
+
+    assertTrue(go.applicability(subject).applied());
+    assertEquals(Applicability.State.NOT_APPLICABLE, maven.applicability(subject).state());
+    assertEquals(Applicability.State.NOT_APPLICABLE, npm.applicability(subject).state());
+    assertEquals(List.of(":(glob)pacts/*.json"), go.committablePaths(subject));
+    assertEquals(List.of(), maven.committablePaths(subject));
+    assertEquals(List.of(), npm.committablePaths(subject));
+  }
+
+  @Test
+  void aGoModBesideARootPomOrPackageJsonIsNotGos() {
+    for (String other : List.of("pom.xml", "package.json")) {
+      AutomationSubject subject =
+          subject(new Host().blob("go.mod", GO_MOD_WITH).blob(other, "pom.xml".equals(other)
+              ? POM_WITH_PROPERTY : PACKAGE_WITH));
+
+      Applicability answer = go.applicability(subject);
+      assertEquals(Applicability.State.NOT_APPLICABLE, answer.state(), other);
+      assertTrue(answer.reason().contains(other), answer.reason());
+      assertEquals(List.of(), go.committablePaths(subject), other);
+    }
+    assertEquals(
+        Applicability.State.UNKNOWN,
+        go.applicability(subject(new Host().blob("go.mod", GO_MOD_WITH).blobUnreachable("pom.xml")))
+            .state());
+  }
+
+  @Test
+  void aGoModWithNoGoldenMastersAppliesOnlyWithALibraryKitPact() {
+    Applicability bare = go.applicability(subject(new Host().blob("go.mod", GO_MOD_WITHOUT)));
+    assertEquals(Applicability.State.NOT_APPLICABLE, bare.state());
+    assertTrue(bare.reason().contains("golden-masters"), bare.reason());
+
+    assertTrue(
+        go.applicability(
+                subject(new Host().blob("go.mod", GO_MOD_WITHOUT).pacts(INTEGRATIONS_PACT)))
+            .applied());
+    assertEquals(
+        Applicability.State.NOT_APPLICABLE,
+        go.applicability(subject(new Host().blob("package.json", PACKAGE_WITH))).state(),
+        "no root go.mod");
+  }
+
+  /**
+   * <b>The acceptance case</b>: a bump that moves only {@code qits-integrations-golib} in a Go
+   * service's {@code go.mod} is a RUN, not FRESH, by the producers — a released go row names the
+   * full module path (qits-3180), the spelling the go.mod require carries.
+   */
+  @Test
+  void aGoModMovingOnlyTheIntegrationsLibraryRunsByTheProducers() {
+    Graph graph =
+        new Graph(
+            Map.of(
+                ArtifactGraph.producerKey("go", INTEGRATIONS_MODULE), "qits-integrations-golib"));
+    go.graph = graph;
+    go.scanner =
+        new Scanner()
+            .at(SHA, goGolden("v0.20261209.123506"), goIntegrations("v0.20261211.13127"))
+            .at("main", goGolden("v0.20261209.123506"), goIntegrations("v0.20261209.233137"));
+    AutomationSubject subject =
+        subject(
+            new Host()
+                .blob("go.mod", GO_MOD_WITH)
+                .pacts("qits-egress-goservice_qits-idp-service.json", INTEGRATIONS_PACT));
+
+    Plan plan = go.plan(subject);
+
+    assertEquals(Plan.Kind.RUN, plan.kind(), plan.reason());
+    assertEquals(1, graph.reads);
+  }
+
+  /**
+   * The same bump before any release announced the module: the library's {@code release.yml}
+   * declares {@code type: go, name: qits-integrations-golib}, which is keyed below the configured
+   * module prefix — the bare name alone would never match the go.mod's module path.
+   */
+  @Test
+  void aGoModMovingOnlyTheIntegrationsLibraryRunsByTheLibrarysReleaseYml() {
+    Host host = new Host().releaseYml("qits-integrations-golib", INTEGRATIONS_RELEASE_YML);
+    go.graph = new Graph(Map.of());
+    go.store = new Store().with("qits-integrations-golib", "main");
+    go.gitHost = host;
+    go.config = goPrefix(GO_PREFIX);
+    go.scanner =
+        new Scanner()
+            .at(SHA, goIntegrations("v0.20261211.13127"))
+            .at("main", goIntegrations("v0.20261209.233137"));
+    AutomationSubject subject =
+        subject(new Host().blob("go.mod", GO_MOD_WITHOUT).pacts(INTEGRATIONS_PACT));
+
+    Plan plan = go.plan(subject);
+
+    assertEquals(Plan.Kind.RUN, plan.kind(), plan.reason());
+    assertEquals(List.of(PROJECT + " qits-integrations-golib main"), host.releaseYmlReads);
+
+    // Without the prefix the declared bare name claims nothing, so the moved pin is no input.
+    go.config = goPrefix(null);
+    assertEquals(Plan.Kind.FRESH, go.plan(subject).kind());
+  }
+
+  @Test
+  void goPinsEqualToMainAreFreshAndAMovedGoldenMastersRuns() {
+    go.graph =
+        new Graph(
+            Map.of(
+                ArtifactGraph.producerKey("go", INTEGRATIONS_MODULE), "qits-integrations-golib"));
+    AutomationSubject subject =
+        subject(new Host().blob("go.mod", GO_MOD_WITH).pacts(INTEGRATIONS_PACT));
+    go.scanner =
+        new Scanner()
+            .at(SHA, goGolden("v0.20261209.123506"), goIntegrations("v0.20261211.13127"),
+                mavenGolden("2026.1022.9"))
+            .at("main", goGolden("v0.20261209.123506"), goIntegrations("v0.20261211.13127"),
+                mavenGolden("2026.1001.1"));
+    assertEquals(Plan.Kind.FRESH, go.plan(subject).kind(), "only its own ecosystem counts");
+
+    go.scanner =
+        new Scanner()
+            .at(SHA, goGolden("v0.20261210.1"), goIntegrations("v0.20261211.13127"))
+            .at("main", goGolden("v0.20261209.123506"), goIntegrations("v0.20261211.13127"));
+    assertEquals(Plan.Kind.RUN, go.plan(subject).kind());
+  }
+
+  @Test
+  void goPinsEqualButAChangedGoSourceRuns() {
+    go.scanner = new Scanner().at(SHA, goGolden("v1")).at("main", goGolden("v1"));
+    Host host =
+        new Host()
+            .blob("go.mod", GO_MOD_WITH)
+            .wholeTree(SHA, Map.of("internal/idp/client.go", "b", "README.md", "x"))
+            .wholeTree("main", Map.of("internal/idp/client.go", "a", "README.md", "y"));
+    go.gitHost = host;
+    assertEquals(Plan.Kind.RUN, go.plan(subject(host)).kind());
+
+    Host same =
+        new Host()
+            .blob("go.mod", GO_MOD_WITH)
+            .wholeTree(SHA, Map.of("internal/idp/client.go", "a", "README.md", "x"))
+            .wholeTree("main", Map.of("internal/idp/client.go", "a", "README.md", "y"));
+    go.gitHost = same;
+    assertEquals(Plan.Kind.FRESH, go.plan(subject(same)).kind(), "README.md is no source");
+  }
+
+  @Test
+  void goInputsAreTheManifestsAndTheGoFilesButNotThePacts() {
+    List<String> inputs = go.inputPaths(subject(new Host().blob("go.mod", GO_MOD_WITH)));
+    for (String read : List.of("go.mod", "go.sum", "main.go", "internal/idp/pact_test.go")) {
+      assertTrue(Pathspecs.matchesAny(inputs, read), read);
+      assertTrue(Pathspecs.matchesAny(go.inputPaths(), read), "static: " + read);
+    }
+    for (String unread : List.of(INTEGRATIONS_PACT, "pacts/" + INTEGRATIONS_PACT, "README.md")) {
+      assertFalse(Pathspecs.matchesAny(inputs, unread), unread);
+    }
+    assertFalse(go.checkedByQa(), "QA's check-outputs names it, but it must run before QA");
   }
 }
