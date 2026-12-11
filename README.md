@@ -811,6 +811,12 @@ POST /sbom-check/runs                             → 202 the report above, once
   when that release also published a docker artifact. It reads main's pin, not the one inside the
   pinner's deployed version, so it can run one version ahead until the pinner deploys — verifying
   one pact more costs a run, one less ships a break. The logic is `control/DeployedPacts`.
+  **`/pins` keeps every jar this lists** (qits-3748), for every provider some pact row names: a
+  maven row of the consumer's at `refs/tags/<newest deployed version>`, via `deployed pact of
+  <consumer> <versions> against <provider>`. A pact is published only when it changes, so the jar
+  a serving version floors to is usually one no manifest names, and the GC deleted it under the
+  gate that verifies it. The served versions are worked out once per `/pins`, from the deployer
+  answer `/pins` already read.
 - **`/deployed-pacts/interactions` is what those consumers actually call** (qits-2702), read by
   qits-toggles' retirement run (qits-2696) to tell a toggle some serving consumer still evaluates
   from one nobody does. It is `/deployed-pacts`' rows, minus every consumer that no longer declares a

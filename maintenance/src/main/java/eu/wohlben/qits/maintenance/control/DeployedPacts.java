@@ -168,6 +168,33 @@ public class DeployedPacts {
   }
 
   /**
+   * Every provider repository some pact row names, sorted: the text after {@code -pacts-} in every
+   * maven {@code eu.wohlben.qits:<consumer>-pacts-<provider>} in {@code mt_artifact} — what {@code
+   * Inventory.pins} asks {@link #of(String, java.util.function.Supplier)} about (qits-3748).
+   *
+   * <p>A name holding the infix twice yields a provider per occurrence: which split is the real one
+   * cannot be read off the name, and asking about one provider too many costs a store read and
+   * answers nothing, since {@link #of} only lists a consumer qits-deployments serves.
+   */
+  public List<String> providers() {
+    String prefix = GROUP_ID + ":";
+    Set<String> providers = new TreeSet<>();
+    for (String name : store.artifactNamesContaining(Ecosystem.MAVEN, INFIX)) {
+      if (!name.startsWith(prefix)) {
+        continue;
+      }
+      String artifactId = name.substring(prefix.length());
+      for (int at = artifactId.indexOf(INFIX); at > 0; at = artifactId.indexOf(INFIX, at + 1)) {
+        String provider = artifactId.substring(at + INFIX.length());
+        if (!provider.isBlank()) {
+          providers.add(provider);
+        }
+      }
+    }
+    return List.copyOf(providers);
+  }
+
+  /**
    * Whether the consumer's release {@code version} still declares its pact against the provider
    * (qits-3183): a release that dropped it publishes no jar, so the floor above still found the
    * last one. A release that could not be read keeps the pact — see {@link ReleasedPactProviders}.
@@ -228,7 +255,15 @@ public class DeployedPacts {
    *     cannot say what serves
    */
   public Map<String, Set<String>> deployedByRepository() {
-    Map<String, Set<String>> byApplication = deployed.byApplication();
+    return deployedByRepository(deployed.byApplication());
+  }
+
+  /**
+   * {@link #deployedByRepository()}, from a {@link DeployedVersions#byApplication} the caller has
+   * already read — for {@code Inventory.pins} (qits-3748), which reads it for its own guards and
+   * must not ask qits-deployments twice in one answer.
+   */
+  public Map<String, Set<String>> deployedByRepository(Map<String, Set<String>> byApplication) {
     Map<String, Set<String>> byRepository = new TreeMap<>();
     graph
         .applicationProducers()

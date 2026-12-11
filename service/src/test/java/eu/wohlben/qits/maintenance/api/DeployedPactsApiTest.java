@@ -24,6 +24,8 @@ import jakarta.inject.Inject;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -352,6 +354,74 @@ class DeployedPactsApiTest {
         .then()
         .statusCode(200)
         .body("pacts", empty());
+  }
+
+  /**
+   * qits-3748: the GC keeps what {@code GET /pins} names, and a pact jar is published only when it
+   * changes — so the jar a served consumer version floors to is usually one no manifest names, and
+   * it was deleted under a provider gate that verifies it. {@code /pins} now names it, as a maven
+   * row of the consumer's, and asks qits-deployments once for the whole answer.
+   */
+  @Test
+  void pinsKeepsThePactAServedConsumerVersionFloorsTo() {
+    repository(PINNER);
+    pactOf(PINNED_CONSUMER, "2026.1201.100", null);
+    pactOf(PINNED_CONSUMER, "2026.1201.300", null);
+    carrierRelease(PINNED_VERSION, true);
+    pin(PINNER, CARRIER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+    String artifact = "eu.wohlben.qits:" + PINNED_CONSUMER + "-pacts-" + PROVIDER;
+
+    List<Map<String, Object>> pins = pins();
+
+    List<Map<String, Object>> pacts =
+        pins.stream().filter(pin -> artifact.equals(pin.get("name"))).toList();
+    org.junit.jupiter.api.Assertions.assertEquals(
+        List.of(
+            Map.of(
+                "ecosystem", "maven",
+                "name", artifact,
+                "version", "2026.1201.100",
+                "repository", PINNED_CONSUMER,
+                "manifestPath", "refs/tags/" + PINNED_VERSION,
+                "via",
+                    "deployed pact of "
+                        + PINNED_CONSUMER
+                        + " "
+                        + PINNED_VERSION
+                        + " against "
+                        + PROVIDER)),
+        pacts);
+    org.junit.jupiter.api.Assertions.assertEquals(
+        1, peers.urls().stream().filter(url -> url.endsWith("/deployments/api/pins")).count());
+  }
+
+  /** A provider with no pact row adds nothing to {@code /pins}; neither does an unserved pact. */
+  @Test
+  void pinsNamesNoPactNothingServesOrNoProviderHas() {
+    repository(PINNER);
+    pin(PINNER, CARRIER, PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pins().stream().noneMatch(pin -> String.valueOf(pin.get("name")).contains("-pacts-")));
+
+    // A pact row, but no version of its consumer serves: still nothing.
+    pact(CONSUMER, "2026.1030.312");
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pins().stream().noneMatch(pin -> String.valueOf(pin.get("name")).contains("-pacts-")));
+  }
+
+  /** Every row of {@code GET /pins}. */
+  private List<Map<String, Object>> pins() {
+    return given()
+        .header("Authorization", SuiteBearers.platform())
+        .when()
+        .get("/maintenance/api/pins")
+        .then()
+        .statusCode(200)
+        .extract()
+        .jsonPath()
+        .getList("pins");
   }
 
   @Test

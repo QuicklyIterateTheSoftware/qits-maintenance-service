@@ -86,6 +86,9 @@ public class Inventory {
   /** Records, in the background, the deployed releases the ledger lacks — see requireRecorded. */
   @Inject ReleaseLedgerHeal heal;
 
+  /** The pact jar each deployed, rollback or carried consumer version was built against (qits-3748). */
+  @Inject DeployedPacts deployedPacts;
+
   /** Every repository, with its groups and what each has pending. */
   public List<RepositoryDto> repositories() {
     Map<String, MtLatest> latest = PendingChanges.index(store.allLatest());
@@ -324,6 +327,11 @@ public class Inventory {
         DeployedVersions.union(deployedByApplication.values());
     List<MtRelease> kept = requireComplete(rows, mainPins, deployedByApplication);
     pins.addAll(releasePins(kept, deployedVersions));
+    // …and the pact jar every deployed, rollback or pin-carried consumer version was built against
+    // (qits-3748): a provider's release gate verifies exactly those (GET /deployed-pacts), and a
+    // pact is published only when it changes, so the jar is usually older than anything a manifest
+    // still names — held by retention alone until the GC deleted it under a gate that needed it.
+    pins.addAll(deployedPactPins(deployedByApplication));
     pins = new ArrayList<>(new java.util.LinkedHashSet<>(pins));
     // …and the images and daemon binaries those maven and npm pins name without spelling out.
     // Derived from the STORED rows — snapshotted here, so the second derivation cannot read the
@@ -453,6 +461,56 @@ public class Inventory {
   /** The {@code via} of a row the release ledger holds: which release, and why it is kept. */
   public static String releaseVia(String version, boolean deployedOrRollback) {
     return "release " + version + (deployedOrRollback ? " (deployed or rollback)" : " (not on main yet)");
+  }
+
+  /** The {@code via} of a deployed pact row: who was built against it, and for whom. */
+  public static String deployedPactVia(
+      String consumer, List<String> deployedVersions, String provider) {
+    return "deployed pact of "
+        + consumer
+        + " "
+        + String.join(", ", deployedVersions)
+        + " against "
+        + provider;
+  }
+
+  /**
+   * <b>EVERY PACT JAR {@code GET /deployed-pacts} NAMES</b> (qits-3748), for every provider some
+   * pact row names: {@link DeployedPacts#of(String, java.util.function.Supplier)}'s rows as maven
+   * pins of the consumer, at the tag of the newest consumer version built against it.
+   *
+   * <p>The served versions are worked out once, from the {@code byApplication} this answer already
+   * read, so qits-deployments is asked once per {@code /pins} — and not at all here when no pact
+   * row exists. A provider with no pact row adds nothing. It throws what {@link DeployedPacts}
+   * throws, which is the same fail-closed 503 the rest of this answer gives.
+   */
+  private List<PinSourceDto.ArtifactPinDto> deployedPactPins(
+      Map<String, java.util.Set<String>> byApplication) {
+    List<String> providers = deployedPacts.providers();
+    if (providers.isEmpty()) {
+      return List.of();
+    }
+    java.util.concurrent.atomic.AtomicReference<Map<String, java.util.Set<String>>> memo =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    java.util.function.Supplier<Map<String, java.util.Set<String>>> served =
+        () ->
+            memo.updateAndGet(
+                known -> known != null ? known : deployedPacts.deployedByRepository(byApplication));
+    List<PinSourceDto.ArtifactPinDto> rows = new ArrayList<>();
+    for (String provider : providers) {
+      for (var pact : deployedPacts.of(provider, served).pacts()) {
+        rows.add(
+            new PinSourceDto.ArtifactPinDto(
+                Ecosystem.MAVEN.wireName(),
+                pact.groupId() + ":" + pact.artifactId(),
+                pact.pactVersion(),
+                pact.consumerRepository(),
+                // Newest first, never empty: a row exists only for a version that floored to it.
+                "refs/tags/" + pact.deployedVersions().get(0),
+                deployedPactVia(pact.consumerRepository(), pact.deployedVersions(), provider)));
+      }
+    }
+    return rows;
   }
 
   /**

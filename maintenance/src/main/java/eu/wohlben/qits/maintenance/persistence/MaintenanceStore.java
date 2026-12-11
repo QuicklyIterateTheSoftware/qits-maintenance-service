@@ -4212,6 +4212,34 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
                 .toList());
   }
 
+  /**
+   * Every distinct name of one ecosystem's artifacts that contains {@code infix}, sorted — what
+   * {@code control/DeployedPacts#providers} finds every provider with a pact row in (qits-3748).
+   *
+   * <p>As in {@link #artifactsNamedWithSuffix}, the {@code like} narrows and the {@code contains}
+   * decides: {@code _} in an infix is a LIKE wildcard.
+   */
+  @ActivateRequestContext
+  public List<String> artifactNamesContaining(Ecosystem ecosystem, String infix) {
+    if (infix == null || infix.isEmpty()) {
+      return List.of();
+    }
+    return DbRetry.inNewTx(
+        "read the artifact names containing " + infix,
+        () ->
+            getEntityManager()
+                .createQuery(
+                    "select distinct a.name from MtArtifact a"
+                        + " where a.ecosystem = ?1 and a.name like ?2 order by a.name",
+                    String.class)
+                .setParameter(1, ecosystem.wireName())
+                .setParameter(2, "%" + infix + "%")
+                .getResultList()
+                .stream()
+                .filter(name -> name != null && name.contains(infix))
+                .toList());
+  }
+
   /** Everything one artifact's document listed. */
   @ActivateRequestContext
   public List<MtArtifactComponent> components(UUID artifactId) {
