@@ -435,6 +435,9 @@ public class ArtifactGraph {
     if (CONTRACTS_SECTION.equalsIgnoreCase(artifact.section)) {
       return true;
     }
+    if (artifact.name != null && artifact.name.endsWith("-golden-masters")) {
+      return true;
+    }
     return Ecosystem.of(artifact.ecosystem).orElse(null) == Ecosystem.MAVEN
         && DeployedPacts.isPactArtifact(artifact.name);
   }

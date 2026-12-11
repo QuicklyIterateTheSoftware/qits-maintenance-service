@@ -371,6 +371,44 @@ class DeployedPactsApiTest {
   }
 
   /**
+   * qits-3382: golden-masters packages announced under {@code artifacts} carry no image or daemon
+   * either, so a downstream pin on a retired service's golden masters never counts as a served
+   * version of that service.
+   */
+  @Test
+  void aPinOfAGoldenMastersPackageAnnouncedAsAnArtifactCarriesNoVersion() {
+    repository(PINNER);
+    pactOf(PINNED_CONSUMER, "2026.1201.100", "artifacts");
+    store.upsertArtifact(
+        Ecosystem.MAVEN,
+        "eu.wohlben.qits:qits-mirror-node-golden-masters",
+        PINNED_VERSION,
+        PINNED_CONSUMER,
+        Instant.parse("2026-12-01T00:02:00Z"),
+        new ReleaseOrigin(null, "artifacts", null));
+    store.upsertArtifact(
+        Ecosystem.DOCKER,
+        "qits/qits-mirror-node",
+        PINNED_VERSION,
+        PINNED_CONSUMER,
+        Instant.parse("2026-12-01T00:02:00Z"),
+        new ReleaseOrigin(null, "artifacts", null));
+    pin(PINNER, "eu.wohlben.qits:qits-mirror-node-golden-masters", PINNED_VERSION);
+    deployed("qits-system", "2026.1201.1");
+
+    given()
+        .header("Authorization", SuiteBearers.ciRun())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+    org.junit.jupiter.api.Assertions.assertTrue(
+        pins().stream().noneMatch(pin -> "qits/qits-mirror-node".equals(pin.get("name"))));
+  }
+
+  /**
    * qits-3769: the {@code deployed pact of} rows {@code /pins} adds are derived, and a pact jar —
    * so they carry nothing either. The consumer serves at {@link #PINNED_VERSION} through a real
    * carrier and floors to pact 100, whose release also put an image at 100: that image is NOT kept,
