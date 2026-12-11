@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
+import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,13 +25,24 @@ class LatestAdoptionCacheTest {
     }
   }
 
-  /** The write count, moved by the test. */
+  /** The write count, moved by the test, and an inventory of the projects qits and other. */
   private static final class Writes extends MaintenanceStore {
     long inputs;
 
     @Override
     public long adoptionInputs() {
       return inputs;
+    }
+
+    @Override
+    public List<MtRepository> repositories() {
+      return List.of(row("qits"), row("other"));
+    }
+
+    private static MtRepository row(String project) {
+      MtRepository row = new MtRepository();
+      row.project = project;
+      return row;
     }
   }
 
@@ -92,6 +104,15 @@ class LatestAdoptionCacheTest {
 
     assertEquals(2, cache.refresh(true));
     assertEquals(4, walks.asked.size());
+  }
+
+  @Test
+  void aProjectTheInventoryDoesNotKnowIsNeverHeld() {
+    cache.latest("nobody");
+    cache.latest("nobody");
+
+    assertEquals(List.of("nobody", "nobody"), walks.asked);
+    assertEquals(0, cache.refresh(true));
   }
 
   @Test

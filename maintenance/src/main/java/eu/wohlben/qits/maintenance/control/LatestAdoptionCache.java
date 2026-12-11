@@ -18,7 +18,8 @@ import org.jboss.logging.Logger;
  * when a write lands: a release, an artifact or its document, a scan of the pins, a catalog change.
  * The store counts those writes ({@link MaintenanceStore#adoptionInputs}), so a held answer is
  * served at once, and {@link #refresh} recomputes the ones whose inputs changed since. A project
- * asked for the first time is computed while the caller waits, and held from then on.
+ * asked for the first time is computed while the caller waits, and held from then on if the
+ * inventory knows it; a name it does not know is computed on every read and never held.
  *
  * <p>Between a write and the next refresh the answer is one refresh old: the page shows the counts
  * of a minute ago rather than waiting for them.
@@ -50,7 +51,12 @@ public class LatestAdoptionCache {
       return adoption.latest(project);
     }
     Held answer = held.get(key(project));
-    return answer != null ? answer.answer() : compute(project).answer();
+    if (answer != null) {
+      return answer.answer();
+    }
+    // Only a project the inventory knows is held: any other name would add an entry that every
+    // refresh walks again, and the caller chooses the name.
+    return known(project) ? compute(project).answer() : adoption.latest(project);
   }
 
   /**
@@ -94,6 +100,11 @@ public class LatestAdoptionCache {
     held.merge(
         key(project), answer, (old, fresh) -> fresh.inputs() >= old.inputs() ? fresh : old);
     return answer;
+  }
+
+  private boolean known(String project) {
+    return project == null
+        || store.repositories().stream().anyMatch(row -> project.equals(row.project));
   }
 
   private static String key(String project) {
