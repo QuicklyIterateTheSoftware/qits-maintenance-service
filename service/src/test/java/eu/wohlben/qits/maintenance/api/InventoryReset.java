@@ -22,6 +22,7 @@ import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtReleasePin;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
+import eu.wohlben.qits.maintenance.entity.MtLatestAdoption;
 import eu.wohlben.qits.maintenance.entity.MtSbomCheckRun;
 import eu.wohlben.qits.maintenance.entity.MtSbomTicket;
 import eu.wohlben.qits.maintenance.entity.MtSbomTicketVersion;
@@ -68,6 +69,7 @@ public class InventoryReset {
     MtSbomTicketVersion.deleteAll();
     MtSbomTicket.deleteAll();
     MtSbomCheckRun.deleteAll();
+    MtLatestAdoption.deleteAll();
     MtArtifactEdge.deleteAll();
     MtArtifactComponent.deleteAll();
     MtArtifact.deleteAll();

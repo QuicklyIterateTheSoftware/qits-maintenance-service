@@ -1061,6 +1061,38 @@
       ]
     },
     {
+      "entity" : "eu.wohlben.qits.maintenance.entity.MtLatestAdoption",
+      "table" : "mt_latest_adoption",
+      "marking" : "domain",
+      "reason" : null,
+      "projectionOf" : null,
+      "knownGap" : null,
+      "dtos" : [
+        {
+          "type" : "eu.wohlben.qits.maintenance.control.LatestAdoptionCache$Held",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "LatestAdoptionCache.load()"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
+          "kind" : "via",
+          "via" : "eu.wohlben.qits.maintenance.control.LatestAdoptionCache$Held",
+          "site" : "Held.answer()"
+        }
+      ],
+      "operations" : [
+        {
+          "operationId" : "listLatestAdoption",
+          "method" : "GET",
+          "path" : "/adoption/latest",
+          "dto" : "eu.wohlben.qits.maintenance.dto.LatestAdoptionDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        }
+      ]
+    },
+    {
       "entity" : "eu.wohlben.qits.maintenance.entity.MtMainPin",
       "table" : "mt_main_pin",
       "marking" : "domain",

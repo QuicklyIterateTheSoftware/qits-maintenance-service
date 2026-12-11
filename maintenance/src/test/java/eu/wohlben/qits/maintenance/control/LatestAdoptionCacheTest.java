@@ -2,12 +2,18 @@ package eu.wohlben.qits.maintenance.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
+import eu.wohlben.qits.maintenance.entity.MtLatestAdoption;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +50,27 @@ class LatestAdoptionCacheTest {
       row.project = project;
       return row;
     }
+
+    /** The kept answers, by project, as the table would hold them. */
+    final Map<String, String> kept = new LinkedHashMap<>();
+
+    @Override
+    public void keepLatestAdoption(String project, String answer, Instant computedAt) {
+      kept.put(project, answer);
+    }
+
+    @Override
+    public List<MtLatestAdoption> keptLatestAdoptions() {
+      return kept.entrySet().stream()
+          .map(
+              entry -> {
+                MtLatestAdoption row = new MtLatestAdoption();
+                row.project = entry.getKey();
+                row.answer = entry.getValue();
+                return row;
+              })
+          .toList();
+    }
   }
 
   private final Walks walks = new Walks();
@@ -54,7 +81,18 @@ class LatestAdoptionCacheTest {
   void wire() {
     cache.adoption = walks;
     cache.store = writes;
+    cache.json = new ObjectMapper();
     cache.enabled = true;
+  }
+
+  /** A cache over the same store and walks, as the service is after a restart. */
+  private LatestAdoptionCache restarted() {
+    LatestAdoptionCache next = new LatestAdoptionCache();
+    next.adoption = walks;
+    next.store = writes;
+    next.json = new ObjectMapper();
+    next.enabled = true;
+    return next;
   }
 
   @Test
@@ -113,6 +151,35 @@ class LatestAdoptionCacheTest {
 
     assertEquals(List.of("nobody", "nobody"), walks.asked);
     assertEquals(0, cache.refresh(true));
+  }
+
+  @Test
+  void aComputedAnswerIsKept() {
+    cache.latest("qits");
+    cache.latest(null);
+
+    assertEquals(List.of("qits", ""), List.copyOf(writes.kept.keySet()));
+  }
+
+  @Test
+  void afterARestartTheKeptAnswerIsServedAtOnceAndRecomputedByTheNextRefresh() {
+    cache.latest("qits");
+    LatestAdoptionCache next = restarted();
+
+    assertEquals("v1", next.latest("qits").repositories().get(0).version());
+    assertEquals(1, walks.asked.size(), "served from the table, not walked");
+
+    // Kept answers are stale: the write count started again and says nothing about the downtime.
+    assertEquals(1, next.refresh(false));
+    assertEquals("v2", next.latest("qits").repositories().get(0).version());
+    assertEquals("v2", restarted().latest("qits").repositories().get(0).version());
+  }
+
+  @Test
+  void anUnknownProjectIsNeverKept() {
+    cache.latest("nobody");
+
+    assertTrue(writes.kept.isEmpty());
   }
 
   @Test

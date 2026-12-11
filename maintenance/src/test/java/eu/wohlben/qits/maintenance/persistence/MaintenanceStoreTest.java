@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.bootstrap.graph.Ecosystem;
 import eu.wohlben.qits.bootstrap.graph.manifest.ParsedPin;
+import eu.wohlben.qits.maintenance.entity.MtLatestAdoption;
 import eu.wohlben.qits.maintenance.entity.MtRelease;
 import eu.wohlben.qits.maintenance.entity.MtBump;
 import eu.wohlben.qits.maintenance.entity.MtGroup;
@@ -1295,5 +1296,20 @@ class MaintenanceStoreTest {
     store.recordRelease(repository, "2026.501.1", "c".repeat(40), may, List.of());
 
     assertTrue(store.adoptionInputs() > before, "a release counts");
+  }
+
+  @Test
+  void aKeptLatestAdoptionIsReplacedNotAdded() {
+    String project = "kept-" + UUID.randomUUID();
+    Instant june = Instant.parse("2026-06-01T10:00:00Z");
+
+    store.keepLatestAdoption(project, "{\"repositories\":[]}", june);
+    store.keepLatestAdoption(project, "{\"repositories\":[1]}", june.plusSeconds(60));
+
+    List<MtLatestAdoption> rows =
+        store.keptLatestAdoptions().stream().filter(row -> row.project.equals(project)).toList();
+    assertEquals(1, rows.size());
+    assertEquals("{\"repositories\":[1]}", rows.get(0).answer);
+    assertEquals(june.plusSeconds(60), rows.get(0).computedAt);
   }
 }

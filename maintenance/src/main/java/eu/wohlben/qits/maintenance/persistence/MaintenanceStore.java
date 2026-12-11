@@ -19,6 +19,7 @@ import eu.wohlben.qits.maintenance.entity.MtGitlinkPin;
 import eu.wohlben.qits.maintenance.entity.MtGitlinkTree;
 import eu.wohlben.qits.maintenance.entity.MtGroup;
 import eu.wohlben.qits.maintenance.entity.MtLatest;
+import eu.wohlben.qits.maintenance.entity.MtLatestAdoption;
 import eu.wohlben.qits.maintenance.entity.MtMainPin;
 import eu.wohlben.qits.maintenance.entity.MtPactEdge;
 import eu.wohlben.qits.maintenance.entity.MtPin;
@@ -3831,6 +3832,34 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
             getEntityManager().flush();
           }
         });
+  }
+
+  /** Keeps one held latest adoption answer, replacing the one kept for that project. */
+  @ActivateRequestContext
+  public void keepLatestAdoption(String project, String answer, Instant computedAt) {
+    DbRetry.runInNewTx(
+        "keep the latest adoption of " + project,
+        () -> {
+          MtLatestAdoption row = MtLatestAdoption.findById(project);
+          if (row == null) {
+            row = new MtLatestAdoption();
+            row.project = project;
+            row.answer = answer;
+            row.computedAt = computedAt;
+            row.persist();
+          } else {
+            row.answer = answer;
+            row.computedAt = computedAt;
+          }
+          getEntityManager().flush();
+        });
+  }
+
+  /** Every kept latest adoption answer. */
+  @ActivateRequestContext
+  public List<MtLatestAdoption> keptLatestAdoptions() {
+    return DbRetry.inNewTx(
+        "read the kept latest adoptions", () -> MtLatestAdoption.<MtLatestAdoption>listAll());
   }
 
   /** Stores one check run and its report. */
