@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.api;
 
 import eu.wohlben.qits.maintenance.control.Adoption;
+import eu.wohlben.qits.maintenance.control.LatestAdoptionCache;
 import eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto;
 import eu.wohlben.qits.maintenance.dto.LatestAdoptionDto;
 import eu.wohlben.qits.maintenance.error.BadRequestException;
@@ -41,6 +42,8 @@ import org.eclipse.microprofile.openapi.annotations.responses.APIResponse;
 public class AdoptionController {
 
   @Inject Adoption adoption;
+
+  @Inject LatestAdoptionCache latestAdoption;
 
   /**
    * The journey of one released {@code (repository, version)} — the cross-link a release request
@@ -87,6 +90,9 @@ public class AdoptionController {
    *
    * <p>{@code project} keeps only the repositories of that project, as {@code listRepositories}
    * names it. Absent or blank means every project.
+   *
+   * <p>Served from {@link LatestAdoptionCache}: the answer as it was last computed, recomputed in
+   * the background after a write to what it reads.
    */
   @GET
   @Path("/latest")
@@ -96,7 +102,7 @@ public class AdoptionController {
   @APIResponse(responseCode = "200", description = "One entry per released library")
   @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:desk", "qits:system", "qits:agent"})
   public LatestAdoptionDto latest(@QueryParam("project") String project) {
-    return adoption.latest(trimmed(project));
+    return latestAdoption.latest(trimmed(project));
   }
 
   private static String trimmed(String value) {

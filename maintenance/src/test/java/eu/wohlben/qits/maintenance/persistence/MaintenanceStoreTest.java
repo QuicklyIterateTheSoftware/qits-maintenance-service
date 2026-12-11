@@ -1285,4 +1285,15 @@ class MaintenanceStoreTest {
 
     assertEquals(2, store.releasesOf(repository).size(), "read again once the call ended");
   }
+
+  @Test
+  void aWriteToWhatAdoptionReadsCountsOnceItReturns() {
+    String repository = "inputs-" + UUID.randomUUID();
+    Instant may = Instant.parse("2026-05-01T10:00:00Z");
+
+    long before = store.adoptionInputs();
+    store.recordRelease(repository, "2026.501.1", "c".repeat(40), may, List.of());
+
+    assertTrue(store.adoptionInputs() > before, "a release counts");
+  }
 }

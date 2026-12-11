@@ -66,6 +66,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -152,6 +153,40 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
       GroupSource groupSource,
       java.util.function.Function<ParsedPin, PinKind> kindOf,
       Instant now) {
+    try {
+      replaceInventoryWrite(
+          name,
+          project,
+          catalogId,
+          archetype,
+          mainBranch,
+          status,
+          headSha,
+          message,
+          pins,
+          groups,
+          groupSource,
+          kindOf,
+          now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void replaceInventoryWrite(
+      String name,
+      String project,
+      String catalogId,
+      String archetype,
+      String mainBranch,
+      RepositoryStatus status,
+      String headSha,
+      String message,
+      List<ParsedPin> pins,
+      List<GroupConfig.Group> groups,
+      GroupSource groupSource,
+      java.util.function.Function<ParsedPin, PinKind> kindOf,
+      Instant now) {
     replaceInventory(
         name, project, catalogId, archetype, mainBranch, status, headSha, message, pins, groups,
         groupSource, kindOf, List.of(), now);
@@ -168,6 +203,42 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public void replaceInventory(
+      String name,
+      String project,
+      String catalogId,
+      String archetype,
+      String mainBranch,
+      RepositoryStatus status,
+      String headSha,
+      String message,
+      List<ParsedPin> pins,
+      List<GroupConfig.Group> groups,
+      GroupSource groupSource,
+      java.util.function.Function<ParsedPin, PinKind> kindOf,
+      List<GitlinkPin> gitlinkPins,
+      Instant now) {
+    try {
+      replaceInventoryWrite(
+          name,
+          project,
+          catalogId,
+          archetype,
+          mainBranch,
+          status,
+          headSha,
+          message,
+          pins,
+          groups,
+          groupSource,
+          kindOf,
+          gitlinkPins,
+          now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void replaceInventoryWrite(
       String name,
       String project,
       String catalogId,
@@ -201,6 +272,44 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public void replaceInventory(
+      String name,
+      String project,
+      String catalogId,
+      String archetype,
+      String mainBranch,
+      RepositoryStatus status,
+      String headSha,
+      String message,
+      List<ParsedPin> pins,
+      List<GroupConfig.Group> groups,
+      GroupSource groupSource,
+      java.util.function.Function<ParsedPin, PinKind> kindOf,
+      List<GitlinkPin> gitlinkPins,
+      DependencyBumps bumps,
+      Instant now) {
+    try {
+      replaceInventoryWrite(
+          name,
+          project,
+          catalogId,
+          archetype,
+          mainBranch,
+          status,
+          headSha,
+          message,
+          pins,
+          groups,
+          groupSource,
+          kindOf,
+          gitlinkPins,
+          bumps,
+          now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void replaceInventoryWrite(
       String name,
       String project,
       String catalogId,
@@ -423,6 +532,21 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
       RepositoryStatus status,
       String message,
       Instant now) {
+    try {
+      markRepositoryWrite(name, project, catalogId, archetype, status, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void markRepositoryWrite(
+      String name,
+      String project,
+      String catalogId,
+      String archetype,
+      RepositoryStatus status,
+      String message,
+      Instant now) {
     DbRetry.runInNewTx(
         "mark " + name + " " + status,
         () -> {
@@ -500,6 +624,15 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
   @ActivateRequestContext
   public List<String> reconcileCatalog(
       java.util.Collection<String> listed, String message, Instant now) {
+    try {
+      return reconcileCatalogWrite(listed, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private List<String> reconcileCatalogWrite(
+      java.util.Collection<String> listed, String message, Instant now) {
     if (listed == null || listed.isEmpty()) {
       return List.of();
     }
@@ -555,6 +688,18 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<String> retireRenamed(
+      Map<String, String> listedByCatalogId,
+      Collection<String> listed,
+      String message,
+      Instant now) {
+    try {
+      return retireRenamedWrite(listedByCatalogId, listed, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private List<String> retireRenamedWrite(
       Map<String, String> listedByCatalogId,
       Collection<String> listed,
       String message,
@@ -654,6 +799,14 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public List<String> undeclare(List<Undeclared> rows, String message, Instant now) {
+    try {
+      return undeclareWrite(rows, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private List<String> undeclareWrite(List<Undeclared> rows, String message, Instant now) {
     if (rows == null || rows.isEmpty()) {
       return List.of();
     }
@@ -847,6 +1000,21 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public Optional<Adoption> recordPublished(
+      String repository,
+      Ecosystem ecosystem,
+      String name,
+      String version,
+      String sourceUrl,
+      Instant occurredAt,
+      Instant now) {
+    try {
+      return recordPublishedWrite(repository, ecosystem, name, version, sourceUrl, occurredAt, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private Optional<Adoption> recordPublishedWrite(
       String repository,
       Ecosystem ecosystem,
       String name,
@@ -1100,6 +1268,25 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
           getEntityManager().flush();
           return true;
         });
+  }
+
+  // --- what the adoption answers read (qits-3653) ----------------------------------------------
+
+  /** Counts the writes to what the adoption answers read; see {@link #adoptionInputs}. */
+  private static final AtomicLong ADOPTION_INPUTS = new AtomicLong();
+
+  /**
+   * How many writes have changed what the adoption answers read: releases, artifacts and their
+   * documents, pins and the catalog. Each such write method counts one once it has returned, so an
+   * answer computed after reading {@code n} saw every write counted up to {@code n}. The latest
+   * adoption cache compares it to know when an answer is stale.
+   */
+  public long adoptionInputs() {
+    return ADOPTION_INPUTS.get();
+  }
+
+  private static void adoptionInputsChanged() {
+    ADOPTION_INPUTS.incrementAndGet();
   }
 
   // --- the read memo (qits-3653) ---------------------------------------------------------------
@@ -2980,6 +3167,19 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
       String version,
       String repository,
       Instant occurredAt) {
+    try {
+      return upsertArtifactWrite(ecosystem, name, version, repository, occurredAt);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private UUID upsertArtifactWrite(
+      Ecosystem ecosystem,
+      String name,
+      String version,
+      String repository,
+      Instant occurredAt) {
     return upsertArtifact(
         ecosystem.wireName(), name, version, repository, occurredAt, ReleaseOrigin.NONE);
   }
@@ -2995,6 +3195,20 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public UUID upsertArtifact(
+      Ecosystem ecosystem,
+      String name,
+      String version,
+      String repository,
+      Instant occurredAt,
+      ReleaseOrigin origin) {
+    try {
+      return upsertArtifactWrite(ecosystem, name, version, repository, occurredAt, origin);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private UUID upsertArtifactWrite(
       Ecosystem ecosystem,
       String name,
       String version,
@@ -3159,6 +3373,18 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
       List<ParsedSbom.Component> components,
       List<ParsedSbom.Edge> edges,
       Instant now) {
+    try {
+      replaceGraphWrite(artifactId, components, edges, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void replaceGraphWrite(
+      UUID artifactId,
+      List<ParsedSbom.Component> components,
+      List<ParsedSbom.Edge> edges,
+      Instant now) {
     DbRetry.runInNewTx(
         "replace the sbom graph of " + artifactId,
         () -> {
@@ -3216,12 +3442,28 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public void markArtifactMissing(UUID artifactId) {
+    try {
+      markArtifactMissingWrite(artifactId);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void markArtifactMissingWrite(UUID artifactId) {
     markArtifact(artifactId, SbomStatus.MISSING, null);
   }
 
   /** The document could not be read, and the sentence is what a person decides on. */
   @ActivateRequestContext
   public void markArtifactFailed(UUID artifactId, String error) {
+    try {
+      markArtifactFailedWrite(artifactId, error);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private void markArtifactFailedWrite(UUID artifactId, String error) {
     markArtifact(artifactId, SbomStatus.FAILED, error);
   }
 
@@ -3767,6 +4009,19 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
    */
   @ActivateRequestContext
   public UUID recordRelease(
+      String repository,
+      String version,
+      String sha,
+      Instant occurredAt,
+      List<ReleasePin> pins) {
+    try {
+      return recordReleaseWrite(repository, version, sha, occurredAt, pins);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private UUID recordReleaseWrite(
       String repository,
       String version,
       String sha,
