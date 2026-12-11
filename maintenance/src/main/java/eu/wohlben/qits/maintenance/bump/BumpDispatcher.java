@@ -523,7 +523,8 @@ public class BumpDispatcher {
       return Optional.empty();
     }
     String main = row.get().mainBranchOrDefault();
-    ReleaseRequestClient.RequestResult result = releases.requestMainOnly(repoId, main);
+    ReleaseRequestClient.RequestResult result =
+        releases.requestMainOnly(repoId, main, candidate.changes());
     switch (result.outcome()) {
       case REQUESTED -> {
         store.recordOpenedRequest(

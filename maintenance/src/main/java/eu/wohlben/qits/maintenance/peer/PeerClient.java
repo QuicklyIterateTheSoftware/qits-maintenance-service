@@ -75,8 +75,11 @@ public class PeerClient {
    * Replaced whole on a 421 (qits-2793): see {@link FreshConnectionOnMisdirected}. */
   private volatile FreshConnectionOnMisdirected client;
 
-  /** The absolute url a path resolves to on one target. */
+  /** The absolute url a path resolves to on one target (or the path itself if already absolute). */
   public String url(PeerTarget target, String path) {
+    if (path != null && (path.startsWith("https://") || path.startsWith("http://"))) {
+      return path;
+    }
     return trimTrailingSlash(base(target)) + path;
   }
 
