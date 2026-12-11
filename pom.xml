@@ -69,7 +69,7 @@
              every internal pin: a qits-maintenance bump on its property, gated here. Do not
              hand-edit one to chase a release. -->
         <qits.ci-golden-masters.version>2026.1210.142431</qits.ci-golden-masters.version>
-        <qits.deployments-golden-masters.version>2026.1210.102255</qits.deployments-golden-masters.version>
+        <qits.deployments-golden-masters.version>2026.1211.125436</qits.deployments-golden-masters.version>
         <qits.artifacts-goservice-golden-masters.version>2026.1211.110532</qits.artifacts-goservice-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1210.192612</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1209.123506</qits.idp-golden-masters.version>
@@ -78,7 +78,7 @@
         <qits.certificates-client.version>2026.1210.90327</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1211.95247</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
-        <qits.system-golden-masters.version>2026.1210.232024</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1211.114629</qits.system-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
