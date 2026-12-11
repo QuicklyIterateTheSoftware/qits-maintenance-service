@@ -76,7 +76,7 @@
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, served per
              handshake, so a new one needs no restart. -->
         <qits.certificates-client.version>2026.1210.90327</qits.certificates-client.version>
-        <qits.certificates-golden-masters.version>2026.1210.35900</qits.certificates-golden-masters.version>
+        <qits.certificates-golden-masters.version>2026.1211.95247</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1210.232024</qits.system-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
@@ -89,7 +89,7 @@
              Test scope; qits-maintenance bumps it when the consumer releases a changed pact. -->
         <qits.projects-service-pacts-qits-maintenance-service.version>2026.1201.221321</qits.projects-service-pacts-qits-maintenance-service.version>
         <qits.orchestrator-service-pacts-qits-maintenance-service.version>2026.1124.142159</qits.orchestrator-service-pacts-qits-maintenance-service.version>
-        <qits.platform-access-monorepo-pacts-qits-maintenance-service.version>2026.1207.163507</qits.platform-access-monorepo-pacts-qits-maintenance-service.version>
+        <qits.platform-access-monorepo-pacts-qits-maintenance-service.version>2026.1211.93137</qits.platform-access-monorepo-pacts-qits-maintenance-service.version>
         <qits.landing-app-pacts-qits-maintenance-service.version>2026.1210.213236</qits.landing-app-pacts-qits-maintenance-service.version>
         <qits.toggles-service-pacts-qits-maintenance-service.version>2026.1126.203614</qits.toggles-service-pacts-qits-maintenance-service.version>
         <qits.artifacts-goservice-pacts-qits-maintenance-service.version>2026.1209.174224</qits.artifacts-goservice-pacts-qits-maintenance-service.version>
