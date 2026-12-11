@@ -6,13 +6,16 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import eu.wohlben.qits.maintenance.peer.PeerAnswer;
 import eu.wohlben.qits.maintenance.peer.PeerClient;
 import eu.wohlben.qits.maintenance.peer.PeerTarget;
+import eu.wohlben.qits.maintenance.pending.Change;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
  * The release ask: the one call this service makes to qits-projects that is not a read, and the
@@ -85,6 +88,9 @@ public class ReleaseRequestClient {
   /** qits-projects' release-request collection, one repository's. The id half is per call. */
   public static final String REQUESTS_PATH_PREFIX = "/projects/api/repositories/";
 
+  /** qits-release's release-request collection (qits-3381 cutover). */
+  public static final String RELEASE_REQUESTS_PATH_PREFIX = "/release/api/repositories/";
+
   /** …and the tail after the repository id. */
   public static final String REQUESTS_PATH_SUFFIX = "/release-requests";
 
@@ -110,6 +116,25 @@ public class ReleaseRequestClient {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   @Inject PeerClient peers;
+
+  @ConfigProperty(name = "qits.maintenance.targets.release-url")
+  Optional<String> releaseUrl = Optional.empty();
+
+  private boolean useRelease() {
+    return releaseUrl != null && releaseUrl.map(String::strip).filter(s -> !s.isBlank()).isPresent();
+  }
+
+  private PeerTarget releaseTarget() {
+    return PeerTarget.PROJECTS;
+  }
+
+  private String requestsPrefix() {
+    if (useRelease()) {
+      String base = releaseUrl.get().strip().replaceAll("/+$", "");
+      return base + RELEASE_REQUESTS_PATH_PREFIX;
+    }
+    return REQUESTS_PATH_PREFIX;
+  }
 
   /**
    * What qits-projects said.
@@ -151,25 +176,30 @@ public class ReleaseRequestClient {
    * @param branch the maintenance branch this bump pushed
    */
   public RequestResult requestRelease(String repoId, String branch) {
+    return requestRelease(repoId, branch, List.of());
+  }
+
+  public RequestResult requestRelease(String repoId, String branch, List<Change> changes) {
     ObjectNode body = JSON.createObjectNode();
     body.put("branch", branch);
-    // `summary` is deliberately not sent (qits-1673): qits-projects derives what the request
-    // carries from its sources itself — for a `maintenance/*` one, that branch's own head commit
-    // subject — and ignores a stated summary outright, so sending one was dead weight this service
-    // no longer composes.
-    // `priority` is LOWEST on every bump, unconditionally and by decision: a dependency bump is the
-    // one release that is never what anybody is waiting for, so it yields the build queue to every
-    // release a person asked for. There is no key to turn it up — a bump that needed to go first
-    // would be a person's release request, not this one. An older qits-projects that does not know
-    // the field ignores the unknown key, so the ask is safe to send before that side ships it.
     body.put("priority", "LOWEST");
-    // `requester` is deliberately not sent. It states WHOM a machine peer acts for, and a bump has
-    // no such person: a nightly one was asked for by a clock and a manual one records no operator.
-    // Omitted, qits-projects attributes the request to this service's own identity, which is the
-    // true answer.
+    if (useRelease() && changes != null && !changes.isEmpty()) {
+      var arr = body.putArray("changes");
+      for (Change c : changes) {
+        ObjectNode item = arr.addObject();
+        item.put("ecosystem", c.ecosystem());
+        item.put("manifestPath", c.manifestPath());
+        item.put("name", c.name());
+        item.put("from", c.from());
+        item.put("to", c.to());
+        if (c.location() != null && !c.location().isBlank()) {
+          item.put("location", c.location());
+        }
+      }
+    }
 
-    String path = REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX;
-    PeerAnswer answer = peers.post(PeerTarget.PROJECTS, path, body.toString()).answer();
+    String path = requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX;
+    PeerAnswer answer = peers.post(releaseTarget(), path, body.toString()).answer();
 
     if (answer.ok()) {
       // The controller wraps its answer: {"request": {...}}. Read through the wrapper rather than
@@ -239,9 +269,9 @@ public class ReleaseRequestClient {
       body.put("priority", priority);
     }
     String path =
-        REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId)
+        requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId)
             + "/sources";
-    PeerAnswer answer = peers.post(PeerTarget.PROJECTS, path, body.toString()).answer();
+    PeerAnswer answer = peers.post(releaseTarget(), path, body.toString()).answer();
     if (answer.ok()) {
       JsonNode request = answer.json() == null ? null : answer.json().get("request");
       return RequestResult.requested(requestId, text(request, "state"));
@@ -275,6 +305,10 @@ public class ReleaseRequestClient {
     return requestRelease(repoId, mainBranch);
   }
 
+  public RequestResult requestMainOnly(String repoId, String mainBranch, List<Change> changes) {
+    return requestRelease(repoId, mainBranch, changes);
+  }
+
   /**
    * Withdraws a request this service opened (qits-1133): an upstream request whose pre-run found
    * nothing to bump has nothing to release. {@code POST …/release-requests/{id}/withdraw} with a
@@ -287,9 +321,9 @@ public class ReleaseRequestClient {
       body.put("reason", cap(reason));
     }
     String path =
-        REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId)
+        requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId)
             + "/withdraw";
-    PeerAnswer answer = peers.post(PeerTarget.PROJECTS, path, body.toString()).answer();
+    PeerAnswer answer = peers.post(releaseTarget(), path, body.toString()).answer();
     if (answer.ok()) {
       return new RequestResult(
           RequestResult.Outcome.REQUESTED, requestId, "withdrew release request " + requestId);
@@ -452,8 +486,8 @@ public class ReleaseRequestClient {
    * read with the released filtered out.
    */
   public Listing requests(String repoId) {
-    String path = REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX;
-    PeerAnswer answer = peers.get(PeerTarget.PROJECTS, path).answer();
+    String path = requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX;
+    PeerAnswer answer = peers.get(releaseTarget(), path).answer();
     if (!answer.ok()) {
       return new Listing(
           List.of(), "the release requests of " + repoId + " could not be read: " + answer.failure());
@@ -582,8 +616,8 @@ public class ReleaseRequestClient {
    * unreadable, and the caller retries.
    */
   public History history(String repoId) {
-    String path = REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX + HISTORY_QUERY;
-    PeerAnswer answer = peers.get(PeerTarget.PROJECTS, path).answer();
+    String path = requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX + HISTORY_QUERY;
+    PeerAnswer answer = peers.get(releaseTarget(), path).answer();
     if (answer.notFound()) {
       return new History(List.of(), null);
     }
@@ -849,8 +883,8 @@ public class ReleaseRequestClient {
    */
   public ReleaseState state(String repoId, String requestId) {
     String path =
-        REQUESTS_PATH_PREFIX + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId);
-    PeerAnswer answer = peers.get(PeerTarget.PROJECTS, path).answer();
+        requestsPrefix() + encode(repoId) + REQUESTS_PATH_SUFFIX + "/" + encode(requestId);
+    PeerAnswer answer = peers.get(releaseTarget(), path).answer();
     if (!answer.ok()) {
       // A 404 is not "stalled" either. A request qits-projects no longer holds is a fact this
       // service cannot act on, and guessing at it would re-dispatch a branch that may be released.
