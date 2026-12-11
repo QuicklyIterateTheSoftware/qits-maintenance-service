@@ -147,6 +147,29 @@ class CatalogReaderTest {
             .declared());
   }
 
+  /** Optional {@code archived} boolean defaults to false when absent or non-boolean (qits-3743). */
+  @Test
+  void archivedIsOptionalAndDefaultsToFalse() {
+    assertTrue(
+        parse(
+                "{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"archived-old\","
+                    + "\"declared\":false,\"archived\":true}")
+            .archived());
+    assertFalse(
+        parse(
+                "{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"live\","
+                    + "\"declared\":true,\"archived\":false}")
+            .archived());
+    assertFalse(
+        parse("{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"legacy\",\"declared\":true}")
+            .archived());
+    assertFalse(
+        parse(
+                "{\"id\":\"r1\",\"projectId\":\"qits\",\"name\":\"null-archived\","
+                    + "\"declared\":true,\"archived\":null}")
+            .archived());
+  }
+
   // --- the whole read, over HTTP, against a stand-in githost (qits-3387) --------------------------
 
   /** The listing is asked of the githost, with the bearer, and every addressable row is kept. */

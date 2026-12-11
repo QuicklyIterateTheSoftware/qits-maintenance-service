@@ -219,14 +219,16 @@ class ScanReconciliationTest {
   }
 
   /**
-   * <b>A push that archives a repository withdraws its open bump</b> (qits-1784): the scan of that
-   * one repository reads {@code repository.archived: true}, keeps the row OK with its pins, and
-   * withdraws the main-only request this service opened — under the same guard as an undeclared
-   * row's, so a request carrying a person's branch stays.
+   * <b>CATALOG-LEVEL ARCHIVED</b> (qits-3743): a full scan marks a row with {@code archived:true}
+   * as {@link RepositoryStatus#ARCHIVED} (even when {@code declared:false} too), drops its pins,
+   * groups, gitlink pins, main pins and consumer pact edges, never reads its repository, and
+   * withdraws any open maintenance-only request (while leaving a person's branch alone).
    */
   @Test
-  void aScanOfOneRepositoryThatFindsItArchivedWithdrawsItsMaintenanceOnlyRequest() {
+  void aFullScanMarksAnArchivedRowDropsItsCachesAndWithdrawsItsMaintenanceOnlyRequest() {
     seedTheGhost("2026.811.1");
+    store.replacePactEdges(GHOST, java.util.List.of(Fixture.REPOSITORY));
+    long readsBefore = treeReadsOfTheGhost();
     String requests = "/projects/api/repositories/r-" + GHOST + "/release-requests";
     String ours = "rr-ours-" + UUID.randomUUID();
     String shared = "rr-shared-" + UUID.randomUUID();
@@ -245,23 +247,26 @@ class ScanReconciliationTest {
         PeerTarget.PROJECTS,
         requests + "/" + ours + "/withdraw",
         FakePeers.Scripted.ok("{\"request\":{\"id\":\"" + ours + "\",\"state\":\"WITHDRAWN\"}}"));
-    assertFalse(
-        peers.called(PeerTarget.PROJECTS, requests + "/" + ours + "/withdraw"),
-        "the control: a full scan of a live repository withdraws nothing");
 
-    scriptTheGhostsFile(
-        eu.wohlben.qits.maintenance.manifest.RepositoryConfig.PATH,
-        "version: 1\nrepository:\n  archived: true\n");
-    scans.request(ScanScope.INTERNAL, GHOST, ScanTrigger.EVENT);
-    queue.awaitIdle(Duration.ofSeconds(60));
+    catalogListingArchiving(GHOST, Fixture.REPOSITORY);
+    fullScan(ScanStatus.SUCCEEDED);
 
     MtRepository ghost = row(GHOST);
-    assertEquals(RepositoryStatus.OK.name(), ghost.status, ghost.message);
-    assertFalse(ghost.dependencyBumps);
-    assertFalse(store.pins(GHOST).isEmpty(), "an archived repository keeps its pins");
+    assertEquals(RepositoryStatus.ARCHIVED.name(), ghost.status, ghost.message);
+    assertEquals(ScanService.ARCHIVED_IN_THE_CATALOG, ghost.message);
+    assertTrue(store.pins(GHOST).isEmpty(), "an archived repository pins nothing");
+    assertTrue(store.groups(GHOST).isEmpty(), "and has no group");
+    assertTrue(store.gitlinkPins(GHOST).isEmpty());
+    assertTrue(
+        store.allMainPins().stream().noneMatch(p -> GHOST.equals(p.repository)),
+        "main pins deleted");
+    assertTrue(
+        store.pactConsumers(Fixture.REPOSITORY).isEmpty(),
+        "consumer pact edges deleted");
+    assertEquals(readsBefore, treeReadsOfTheGhost(), "its repository was not read");
     assertEquals(1, peers.bodiesFor(requests + "/" + ours + "/withdraw").size(), "ours withdrawn");
     String reason = peers.bodiesFor(requests + "/" + ours + "/withdraw").getFirst();
-    assertTrue(reason.contains("qits-1784") && reason.contains("archived"), reason);
+    assertTrue(reason.contains("qits-3743") && reason.contains("archived"), reason);
     assertNotNull(store.releaseRequest(ours).orElseThrow().withdrawnAt);
     assertFalse(
         peers.called(PeerTarget.PROJECTS, requests + "/" + shared + "/withdraw"),
@@ -543,6 +548,29 @@ class ScanReconciliationTest {
         PeerTarget.PROJECTS,
         requests + "/" + requestId,
         FakePeers.Scripted.ok(json.append("]}}").toString()));
+  }
+
+  /** The catalog listing these names, with {@code archived} among them as {@code archived:true, declared:false}. */
+  private void catalogListingArchiving(String archived, String... names) {
+    StringBuilder json = new StringBuilder("{\"repositories\":[");
+    json.append("{\"id\":\"r-")
+        .append(archived)
+        .append("\",\"projectId\":\"")
+        .append(Fixture.PROJECT)
+        .append("\",\"name\":\"")
+        .append(archived)
+        .append("\",\"mainBranch\":\"main\",\"declared\":false,\"archived\":true}");
+    for (String name : names) {
+      json.append(",{\"id\":\"r-")
+          .append(name)
+          .append("\",\"projectId\":\"")
+          .append(Fixture.PROJECT)
+          .append("\",\"name\":\"")
+          .append(name)
+          .append("\",\"mainBranch\":\"main\",\"declared\":true,\"archived\":false}");
+    }
+    peers.answer(
+        PeerTarget.GITHOST, CatalogReader.PATH, FakePeers.Scripted.ok(json.append("]}").toString()));
   }
 
   /** The catalog listing these names, with {@code undeclared} among them as {@code declared:false}. */

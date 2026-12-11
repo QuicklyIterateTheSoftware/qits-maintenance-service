@@ -78,6 +78,8 @@ class ClaimTransactionTest {
 
   @Inject ReleaseFinalizedListener finalizations;
 
+  @Inject RepositoryLifecycleListener lifecycle;
+
   @Inject InventoryReset reset;
 
   /** The bus jar's own datasource — its outbox, its claims and its watermarks. */
@@ -270,6 +272,25 @@ class ClaimTransactionTest {
         version,
         store.latest(Ecosystem.MAVEN, "eu.wohlben.qits:qits-claim-tx").orElseThrow().latest,
         "the adoption is what must survive a finalization handled inside a claim");
+  }
+
+  @Test
+  void aRepositoryArchivedEventCleansUpInsideItsClaim() {
+    store.replacePactEdges(REPOSITORY, List.of("qits-projects-service"));
+
+    insideAClaim(
+        () ->
+            lifecycle.onFrame(
+                frame(
+                    "RepositoryArchived",
+                    ForeignEventContractTest.repositoryArchivedPayload(
+                        "qits", null, REPOSITORY, "archived-" + REPOSITORY))));
+
+    assertEquals(
+        RepositoryStatus.ARCHIVED.name(),
+        store.repository("archived-" + REPOSITORY).orElseThrow().status);
+    assertTrue(store.pins(REPOSITORY).isEmpty());
+    assertTrue(store.pactConsumers("qits-projects-service").isEmpty());
   }
 
   @Test

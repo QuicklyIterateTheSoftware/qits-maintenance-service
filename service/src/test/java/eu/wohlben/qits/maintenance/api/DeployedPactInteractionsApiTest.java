@@ -236,6 +236,30 @@ class DeployedPactInteractionsApiTest {
         .statusCode(403);
   }
 
+  /** An archived consumer is excluded from deployed pact interactions (qits-3743). */
+  @Test
+  void anArchivedConsumerIsExcludedFromInteractions() {
+    store.replacePactEdges(CONSUMER, List.of(PROVIDER));
+    store.markRepository(
+        CONSUMER,
+        "qits",
+        "r-" + CONSUMER,
+        "SERVICE",
+        eu.wohlben.qits.maintenance.model.RepositoryStatus.ARCHIVED,
+        "archived",
+        Instant.now());
+    publishJar();
+
+    given()
+        .header("Authorization", SuiteBearers.platform())
+        .queryParam("provider", PROVIDER)
+        .when()
+        .get(URL)
+        .then()
+        .statusCode(200)
+        .body("pacts", empty());
+  }
+
   private void publishJar() {
     peers.answerBytes(
         PeerTarget.MAVEN_REGISTRY,

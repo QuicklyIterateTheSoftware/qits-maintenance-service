@@ -1,6 +1,7 @@
 package eu.wohlben.qits.maintenance.api;
 
 import eu.wohlben.qits.maintenance.dto.AdoptionJourneyDto;
+import eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactDto;
 import eu.wohlben.qits.maintenance.dto.ArtifactVersionDto;
 import eu.wohlben.qits.maintenance.dto.AutomationKindsDto;
@@ -135,6 +136,9 @@ import io.quarkus.runtime.annotations.RegisterForReflection;
       // binary that degrades another service's event enrichment with nothing failing here.
       DownstreamDto.class,
       DownstreamDto.EntryDto.class,
+      // Pre-archive dependency check (qits-3743).
+      ArchiveBlockersDto.class,
+      ArchiveBlockersDto.BlockerDto.class,
       AdoptionJourneyDto.class,
       AdoptionJourneyDto.PackageDto.class,
       AdoptionJourneyDto.AdopterDto.class,

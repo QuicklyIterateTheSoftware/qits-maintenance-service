@@ -271,8 +271,7 @@ public class MainHeadLatest {
     for (MtRepository repository : store.repositories()) {
       if (repository.project == null
           || repository.project.isBlank()
-          || RepositoryStatus.ABSENT.name().equals(repository.status)
-          || RepositoryStatus.UNDECLARED.name().equals(repository.status)) {
+          || RepositoryStatus.retired(repository.status)) {
         continue;
       }
       try {

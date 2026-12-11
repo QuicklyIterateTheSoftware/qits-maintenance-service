@@ -600,6 +600,29 @@
       ]
     },
     {
+      "name": "a repository with archive blockers",
+      "slug": "a-repository-with-archive-blockers",
+      "params": {
+        "repoName": "contract-provider-service"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getRepositoryArchiveBlockers",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/archive-blockers",
+          "status": 200,
+          "file": "a-repository-with-archive-blockers/getRepositoryArchiveBlockers.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "a repository with downstream components",
       "slug": "a-repository-with-downstream-components",
       "params": {
@@ -693,6 +716,19 @@
             "instants": [
               "$.lastScanAt"
             ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        },
+        {
+          "operationId": "getRepositoryArchiveBlockers",
+          "method": "GET",
+          "path": "/maintenance/api/repositories/{repoName}/archive-blockers",
+          "status": 200,
+          "file": "a-repository-with-nothing-pinned/getRepositoryArchiveBlockers.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
             "strings": [],
             "listFilteredTo": null
           }

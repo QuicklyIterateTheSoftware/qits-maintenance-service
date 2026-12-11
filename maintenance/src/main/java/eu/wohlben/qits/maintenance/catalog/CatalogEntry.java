@@ -28,6 +28,8 @@ package eu.wohlben.qits.maintenance.catalog;
  *     no longer carries: it is marked {@code UNDECLARED} by a full scan and never scanned, bumped or
  *     planned. A listing that carried no such key, or no boolean under it, reads as declared, so an
  *     older qits-projects keeps every row maintained.
+ * @param archived whether the repository is archived in the catalog (qits-3743). Optional on the
+ *     wire — absent or non-boolean defaults to {@code false} for rolling-deploy compatibility.
  */
 public record CatalogEntry(
     String project,
@@ -35,4 +37,16 @@ public record CatalogEntry(
     String mainBranch,
     String catalogId,
     String archetype,
-    boolean declared) {}
+    boolean declared,
+    boolean archived) {
+
+  public CatalogEntry(
+      String project,
+      String name,
+      String mainBranch,
+      String catalogId,
+      String archetype,
+      boolean declared) {
+    this(project, name, mainBranch, catalogId, archetype, declared, false);
+  }
+}

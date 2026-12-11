@@ -3,7 +3,6 @@ package eu.wohlben.qits.maintenance.automation;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
-import eu.wohlben.qits.maintenance.manifest.DependencyBumps;
 import eu.wohlben.qits.maintenance.model.RepositoryStatus;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -80,6 +79,50 @@ public class UndeclaredRequestWithdrawal {
   }
 
   /**
+   * One pass over every ARCHIVED row (qits-3743).
+   *
+   * @return {@code <repository> <request>} for every request withdrawn this pass
+   */
+  public List<String> sweepArchived() {
+    List<String> withdrawn = new ArrayList<>();
+    List<MtRepository> archived;
+    try {
+      archived =
+          store.repositories().stream()
+              .filter(row -> RepositoryStatus.ARCHIVED.name().equals(row.status))
+              .toList();
+    } catch (RuntimeException e) {
+      LOG.warnf(
+          "The archived repositories could not be read; the next scan retries: %s", e.toString());
+      return withdrawn;
+    }
+    for (MtRepository repository : archived) {
+      withdrawArchived(repository, withdrawn);
+    }
+    return withdrawn;
+  }
+
+  /**
+   * Withdraws any open maintenance-only bump request of one archived repository (qits-3743). Called
+   * from the archive sweep and asynchronously from the {@code RepositoryArchived} event listener.
+   */
+  public List<String> withdrawArchived(MtRepository repository) {
+    List<String> withdrawn = new ArrayList<>();
+    if (repository != null) {
+      withdrawArchived(repository, withdrawn);
+    }
+    return withdrawn;
+  }
+
+  private void withdrawArchived(MtRepository repository, List<String> withdrawn) {
+    String reason =
+        "qits-maintenance opened this request for a dependency bump, and "
+            + repository.name
+            + " is archived, so it is not maintained (qits-3743)";
+    settle(repository, "archived", reason, withdrawn);
+  }
+
+  /**
    * One pass over every OK row whose dependency bumps are off (qits-1784) when {@code repository} is
    * null — what a full scan runs — or over that ONE repository, which a scan of one runs once it
    * has written the row. A row whose bumps are on, or that is not OK, is left alone: not OK is the
@@ -106,14 +149,10 @@ public class UndeclaredRequestWithdrawal {
       return withdrawn;
     }
     for (MtRepository row : off) {
-      DependencyBumps bumps = DependencyBumps.stored(row.dependencyBumps, row.dependencyBumpsReason);
       String reason =
           "qits-maintenance opened this request for a dependency bump, and " + row.name
-              + (DependencyBumps.ARCHIVED.equals(bumps.reason())
-                  ? " is archived (repository.archived in .config/qits/repository.yml)"
-                  : " switched its bumps off (dependency-bumps: false in"
-                      + " .config/qits/maintenance.yml)")
-              + ", so it is owed none (qits-1784)";
+              + " switched its bumps off (dependency-bumps: false in"
+              + " .config/qits/maintenance.yml), so it is owed none (qits-1784)";
       settle(row, "bumps-off", reason, withdrawn);
     }
     return withdrawn;

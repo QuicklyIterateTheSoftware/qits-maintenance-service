@@ -44,14 +44,23 @@ public enum RepositoryStatus {
    * <p>Only a FULL scan writes it, and it is handled like {@link #ABSENT}: the row is kept, its pins
    * and its groups are gone, and its repository is never read. A single-repository scan — an event's
    * or a person's — skips such a row rather than rescanning it back to {@link #OK}; the full scan that
-   * next finds it declared is the only way back. While it stays UNDECLARED, every full scan also
-   * withdraws the main-only requests this service opened on it.
+   * While it stays UNDECLARED, every full scan also withdraws the main-only requests this service
+   * opened on it.
    */
-  UNDECLARED;
+  UNDECLARED,
 
   /**
-   * Whether a stored status word is {@link #ABSENT} or {@link #UNDECLARED}: a row kept for its name
-   * and its {@code catalog_id} whose repository this service no longer maintains (qits-1735).
+   * The repository is archived in the catalog (qits-3743). Handled like {@link #ABSENT} and {@link
+   * #UNDECLARED}: the row is kept for its name and {@code catalog_id}, its pins, groups, gitlink
+   * pins, main pins and consumer pact edges are gone, it is never scanned, bumped or planned, and
+   * any open maintenance-only bump requests are withdrawn.
+   */
+  ARCHIVED;
+
+  /**
+   * Whether a stored status word is {@link #ABSENT}, {@link #UNDECLARED} or {@link #ARCHIVED}: a
+   * row kept for its name and its {@code catalog_id} whose repository this service no longer
+   * maintains (qits-1735, qits-3743).
    *
    * <p>A rename keeps qits-projects' row id, so the ABSENT old row and the live new one share a
    * {@code catalog_id}, and every reader that resolves an id or a candidate through the inventory
@@ -60,6 +69,8 @@ public enum RepositoryStatus {
    * retired: those repositories are still maintained, merely not readable right now.
    */
   public static boolean retired(String status) {
-    return ABSENT.name().equals(status) || UNDECLARED.name().equals(status);
+    return ABSENT.name().equals(status)
+        || UNDECLARED.name().equals(status)
+        || ARCHIVED.name().equals(status);
   }
 }

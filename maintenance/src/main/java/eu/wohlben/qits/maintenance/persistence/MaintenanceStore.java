@@ -856,6 +856,457 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
   }
 
   /**
+   * One repository the catalog lists as archived (qits-3743), as {@link #archive} takes it.
+   *
+   * @param name the repository
+   * @param project its project id
+   * @param catalogId its catalog row id, or null
+   * @param archetype its archetype, verbatim, or null
+   */
+  public record Archived(String name, String project, String catalogId, String archetype) {}
+
+  /**
+   * <b>Every listed row the catalog marks archived is marked {@link RepositoryStatus#ARCHIVED} and
+   * loses its pins, groups, gitlink pins, main pins and consumer pact edges</b> (qits-3743).
+   *
+   * @param rows the archived rows of a full catalog read
+   * @param message the sentence the rows carry
+   * @return the names newly archived, which is what is worth a log line
+   */
+  @ActivateRequestContext
+  public List<String> archive(List<Archived> rows, String message, Instant now) {
+    try {
+      return archiveWrite(rows, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private List<String> archiveWrite(List<Archived> rows, String message, Instant now) {
+    if (rows == null || rows.isEmpty()) {
+      return List.of();
+    }
+    List<Archived> copy = List.copyOf(rows);
+    return DbRetry.inNewTx(
+        "mark the archived repositories",
+        () -> {
+          List<String> newly = new ArrayList<>();
+          List<String> names = new ArrayList<>();
+          for (Archived archived : copy) {
+            MtRepository row = findById(archived.name());
+            boolean fresh = row == null;
+            if (fresh) {
+              row = new MtRepository();
+              row.name = archived.name();
+            }
+            if (fresh
+                || !RepositoryStatus.ARCHIVED.name().equals(row.status)
+                || !java.util.Objects.equals(message, row.message)) {
+              newly.add(archived.name());
+            }
+            if (archived.project() != null) {
+              row.project = archived.project();
+            }
+            if (archived.catalogId() != null && !archived.catalogId().isBlank()) {
+              row.catalogId = archived.catalogId();
+            }
+            row.archetype = archived.archetype();
+            row.status = RepositoryStatus.ARCHIVED.name();
+            row.message = message;
+            row.lastScanAt = now;
+            if (fresh) {
+              persist(row);
+            }
+            names.add(archived.name());
+          }
+          deleteInventoryCaches(names);
+          getEntityManager().flush();
+          return List.copyOf(newly);
+        });
+  }
+
+  /**
+   * Immediate event-driven archive of one repository (qits-3743, qits-3727): marks the row {@link
+   * RepositoryStatus#ARCHIVED}, renames it to {@code newName} when needed without colliding, and
+   * deletes its pins, groups, gitlink pins, main pins and consumer pact edges for both {@code
+   * oldName} and {@code newName}.
+   *
+   * @return the resulting archived repository row, or empty when neither name nor catalog id matched
+   *     or named a repository
+   */
+  @ActivateRequestContext
+  public Optional<MtRepository> archiveRepository(
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      String message,
+      Instant now) {
+    try {
+      return archiveRepositoryWrite(projectId, repositoryId, oldName, newName, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private Optional<MtRepository> archiveRepositoryWrite(
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      String message,
+      Instant now) {
+    return DbRetry.inNewTx(
+        "archive repository " + (newName != null ? newName : oldName),
+        () -> {
+          MtRepository byOld = oldName != null ? findById(oldName) : null;
+          MtRepository byNew = newName != null ? findById(newName) : null;
+          List<MtRepository> byCatalog =
+              repositoryId != null ? find("catalogId = ?1", repositoryId).list() : List.of();
+
+          java.util.Set<String> namesToClean = new java.util.LinkedHashSet<>();
+          if (oldName != null) {
+            namesToClean.add(oldName);
+          }
+          if (newName != null) {
+            namesToClean.add(newName);
+          }
+          for (MtRepository row : byCatalog) {
+            if (row.name != null) {
+              namesToClean.add(row.name);
+            }
+          }
+
+          MtRepository source = pickSource(byOld, byCatalog, byNew);
+          String targetName =
+              newName != null ? newName : (source != null ? source.name : oldName);
+          if (targetName == null) {
+            return Optional.empty();
+          }
+          namesToClean.add(targetName);
+
+          MtRepository target;
+          if (byNew != null && targetName.equals(byNew.name)) {
+            if (projectId != null) {
+              byNew.project = projectId;
+            } else if (byNew.project == null && source != null) {
+              byNew.project = source.project;
+            }
+            if (repositoryId != null) {
+              byNew.catalogId = repositoryId;
+            } else if (byNew.catalogId == null && source != null) {
+              byNew.catalogId = source.catalogId;
+            }
+            if (byNew.archetype == null && source != null) {
+              byNew.archetype = source.archetype;
+            }
+            if (byNew.mainBranch == null && source != null) {
+              byNew.mainBranch = source.mainBranch;
+            }
+            byNew.status = RepositoryStatus.ARCHIVED.name();
+            byNew.message = message;
+            byNew.lastScanAt = now;
+            if (byOld != null && !byOld.name.equals(byNew.name)) {
+              byOld.status = RepositoryStatus.ARCHIVED.name();
+              byOld.message = message;
+              byOld.lastScanAt = now;
+            }
+            target = byNew;
+          } else if (source != null && !targetName.equals(source.name)) {
+            MtRepository renamed = new MtRepository();
+            renamed.name = targetName;
+            renamed.project = projectId != null ? projectId : source.project;
+            renamed.catalogId = repositoryId != null ? repositoryId : source.catalogId;
+            renamed.archetype = source.archetype;
+            renamed.mainBranch = source.mainBranch;
+            renamed.headSha = source.headSha;
+            renamed.status = RepositoryStatus.ARCHIVED.name();
+            renamed.message = message;
+            renamed.lastScanAt = now;
+            renamed.dependencyBumps = source.dependencyBumps;
+            renamed.dependencyBumpsReason = source.dependencyBumpsReason;
+            delete(source);
+            getEntityManager().flush();
+            persist(renamed);
+            target = renamed;
+          } else if (source != null) {
+            if (projectId != null) {
+              source.project = projectId;
+            }
+            if (repositoryId != null) {
+              source.catalogId = repositoryId;
+            }
+            source.status = RepositoryStatus.ARCHIVED.name();
+            source.message = message;
+            source.lastScanAt = now;
+            target = source;
+          } else {
+            MtRepository fresh = new MtRepository();
+            fresh.name = targetName;
+            fresh.project = projectId;
+            fresh.catalogId = repositoryId;
+            fresh.status = RepositoryStatus.ARCHIVED.name();
+            fresh.message = message;
+            fresh.lastScanAt = now;
+            persist(fresh);
+            target = fresh;
+          }
+
+          for (MtRepository row : byCatalog) {
+            if (row.name != null
+                && !row.name.equals(target.name)
+                && (source == null || !row.name.equals(source.name))
+                && !RepositoryStatus.retired(row.status)) {
+              row.status = RepositoryStatus.ARCHIVED.name();
+              row.message = message;
+              row.lastScanAt = now;
+            }
+          }
+
+          deleteInventoryCaches(List.copyOf(namesToClean));
+          getEntityManager().flush();
+          return Optional.of(target);
+        });
+  }
+
+  /**
+   * Immediate event-driven deletion of one repository (qits-3743, qits-3727): marks matching rows
+   * {@link RepositoryStatus#ABSENT} and deletes their pins, groups, gitlink pins, main pins and
+   * consumer pact edges.
+   */
+  @ActivateRequestContext
+  public List<String> deleteRepository(
+      String repositoryId, String name, String message, Instant now) {
+    try {
+      return deleteRepositoryWrite(repositoryId, name, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private List<String> deleteRepositoryWrite(
+      String repositoryId, String name, String message, Instant now) {
+    return DbRetry.inNewTx(
+        "mark deleted repository " + (name != null ? name : repositoryId),
+        () -> {
+          java.util.Map<String, MtRepository> matched = new java.util.LinkedHashMap<>();
+          if (name != null) {
+            MtRepository byName = findById(name);
+            if (byName != null) {
+              matched.put(byName.name, byName);
+            }
+          }
+          if (repositoryId != null) {
+            for (MtRepository row : find("catalogId = ?1", repositoryId).list()) {
+              if (row.name != null) {
+                matched.putIfAbsent(row.name, row);
+              }
+            }
+          }
+          java.util.Set<String> namesToClean = new java.util.LinkedHashSet<>(matched.keySet());
+          if (name != null) {
+            namesToClean.add(name);
+          }
+          List<String> marked = new ArrayList<>();
+          for (MtRepository row : matched.values()) {
+            row.status = RepositoryStatus.ABSENT.name();
+            row.message = message;
+            row.lastScanAt = now;
+            marked.add(row.name);
+          }
+          if (!namesToClean.isEmpty()) {
+            deleteInventoryCaches(List.copyOf(namesToClean));
+          }
+          getEntityManager().flush();
+          return List.copyOf(marked);
+        });
+  }
+
+  /**
+   * Immediate event-driven unarchive of one repository (qits-3743): renames the row back to {@code
+   * newName} (without colliding) and moves its status out of {@link RepositoryStatus#ARCHIVED} so a
+   * queued single-repository scan refreshes its pins and pact edges right away.
+   *
+   * @return the repository name to scan, or null when no name could be resolved
+   */
+  @ActivateRequestContext
+  public String unarchiveRepository(
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      String message,
+      Instant now) {
+    try {
+      return unarchiveRepositoryWrite(projectId, repositoryId, oldName, newName, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private String unarchiveRepositoryWrite(
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      String message,
+      Instant now) {
+    return DbRetry.inNewTx(
+        "unarchive repository " + (newName != null ? newName : oldName),
+        () -> {
+          MtRepository byOld = oldName != null ? findById(oldName) : null;
+          MtRepository byNew = newName != null ? findById(newName) : null;
+          List<MtRepository> byCatalog =
+              repositoryId != null ? find("catalogId = ?1", repositoryId).list() : List.of();
+
+          MtRepository source = pickSource(byOld, byCatalog, byNew);
+          String targetName =
+              newName != null ? newName : (source != null ? source.name : oldName);
+          if (targetName == null) {
+            return null;
+          }
+
+          if (byNew != null && targetName.equals(byNew.name)) {
+            if (projectId != null) {
+              byNew.project = projectId;
+            } else if (byNew.project == null && source != null) {
+              byNew.project = source.project;
+            }
+            if (repositoryId != null) {
+              byNew.catalogId = repositoryId;
+            } else if (byNew.catalogId == null && source != null) {
+              byNew.catalogId = source.catalogId;
+            }
+            if (byNew.archetype == null && source != null) {
+              byNew.archetype = source.archetype;
+            }
+            if (byNew.mainBranch == null && source != null) {
+              byNew.mainBranch = source.mainBranch;
+            }
+            byNew.status = RepositoryStatus.UNREACHABLE.name();
+            byNew.message = message;
+            byNew.lastScanAt = now;
+            if (byOld != null && !byOld.name.equals(byNew.name)) {
+              byOld.status = RepositoryStatus.ABSENT.name();
+              byOld.message = message;
+              byOld.lastScanAt = now;
+            }
+          } else if (source != null && !targetName.equals(source.name)) {
+            MtRepository restored = new MtRepository();
+            restored.name = targetName;
+            restored.project = projectId != null ? projectId : source.project;
+            restored.catalogId = repositoryId != null ? repositoryId : source.catalogId;
+            restored.archetype = source.archetype;
+            restored.mainBranch = source.mainBranch;
+            restored.headSha = source.headSha;
+            restored.status = RepositoryStatus.UNREACHABLE.name();
+            restored.message = message;
+            restored.lastScanAt = now;
+            restored.dependencyBumps = source.dependencyBumps;
+            restored.dependencyBumpsReason = source.dependencyBumpsReason;
+            delete(source);
+            getEntityManager().flush();
+            persist(restored);
+          } else if (source != null) {
+            if (projectId != null) {
+              source.project = projectId;
+            }
+            if (repositoryId != null) {
+              source.catalogId = repositoryId;
+            }
+            source.status = RepositoryStatus.UNREACHABLE.name();
+            source.message = message;
+            source.lastScanAt = now;
+          } else {
+            MtRepository fresh = new MtRepository();
+            fresh.name = targetName;
+            fresh.project = projectId;
+            fresh.catalogId = repositoryId;
+            fresh.status = RepositoryStatus.UNREACHABLE.name();
+            fresh.message = message;
+            fresh.lastScanAt = now;
+            persist(fresh);
+          }
+
+          getEntityManager().flush();
+          return targetName;
+        });
+  }
+
+  /**
+   * Immediate event-driven cleanup of a renamed repository (qits-3743): retires any active row
+   * matching {@code oldName} or {@code repositoryId} (other than {@code newName}) as {@link
+   * RepositoryStatus#ABSENT} and deletes its cached pins, groups and consumer pact edges.
+   *
+   * @return whether at least one active row was retired
+   */
+  @ActivateRequestContext
+  public boolean retireRenamedRepository(
+      String repositoryId, String oldName, String newName, String message, Instant now) {
+    try {
+      return retireRenamedRepositoryWrite(repositoryId, oldName, newName, message, now);
+    } finally {
+      adoptionInputsChanged();
+    }
+  }
+
+  private boolean retireRenamedRepositoryWrite(
+      String repositoryId, String oldName, String newName, String message, Instant now) {
+    return DbRetry.inNewTx(
+        "retire renamed repository " + (oldName != null ? oldName : repositoryId),
+        () -> {
+          java.util.Map<String, MtRepository> active = new java.util.LinkedHashMap<>();
+          if (oldName != null && !oldName.equals(newName)) {
+            MtRepository byOld = findById(oldName);
+            if (byOld != null && !RepositoryStatus.retired(byOld.status)) {
+              active.put(byOld.name, byOld);
+            }
+          }
+          if (repositoryId != null) {
+            for (MtRepository row : find("catalogId = ?1", repositoryId).list()) {
+              if (row.name != null
+                  && !row.name.equals(newName)
+                  && !RepositoryStatus.retired(row.status)) {
+                active.putIfAbsent(row.name, row);
+              }
+            }
+          }
+          if (active.isEmpty()) {
+            return false;
+          }
+          markAbsent(List.copyOf(active.values()), message, now);
+          return true;
+        });
+  }
+
+  private static MtRepository pickSource(
+      MtRepository byOld, List<MtRepository> byCatalog, MtRepository byNew) {
+    if (byOld != null) {
+      return byOld;
+    }
+    for (MtRepository row : byCatalog) {
+      if (!RepositoryStatus.retired(row.status)) {
+        return row;
+      }
+    }
+    if (!byCatalog.isEmpty()) {
+      return byCatalog.getFirst();
+    }
+    return byNew;
+  }
+
+  private static void deleteInventoryCaches(List<String> names) {
+    if (names == null || names.isEmpty()) {
+      return;
+    }
+    MtPin.delete("repository in ?1", names);
+    MtGroup.delete("repository in ?1", names);
+    MtGitlinkPin.delete("repository in ?1", names);
+    MtMainPin.delete("repository in ?1", names);
+    MtPactEdge.delete("consumerRepository in ?1", names);
+  }
+
+  /**
    * One dependency's latest, written whether the lookup succeeded or failed.
    *
    * @return whether the column ADVANCED: a known version replaced by a strictly newer one, in that

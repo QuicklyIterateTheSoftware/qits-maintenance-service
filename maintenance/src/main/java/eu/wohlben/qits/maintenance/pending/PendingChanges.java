@@ -156,6 +156,27 @@ public final class PendingChanges {
         held.add(pin.name);
         continue;
       }
+      if (published != null && PactAdoptions.isAdoption(pin)) {
+        // qits-3727 AC#2: never adopt a pact pin whose jar the registry lacks (e.g. a finalized
+        // pact whose jar was later purged from the Maven registry).
+        PublishedLookup lookup = published.lookup(Ecosystem.MAVEN, PinKind.INTERNAL, pin.name);
+        if (lookup == null || !lookup.ok()) {
+          blocked.add(
+              "pact adoption " + pin.name + ": the published versions could not be read: "
+                  + (lookup == null ? "no answer" : lookup.error()));
+          continue;
+        }
+        String offered = newer.get();
+        boolean present =
+            lookup.versions().stream()
+                .anyMatch(version -> version != null && offered.equals(version.trim()));
+        if (!present) {
+          blocked.add(
+              "pact adoption " + pin.name + ": " + offered
+                  + " is not present in the Maven registry");
+          continue;
+        }
+      }
       planned.add(
           new Planned(
               pin,

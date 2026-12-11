@@ -53,6 +53,7 @@ class DeskAccessTest {
     allowed(desk().get(BASE + "/repositories/qits-ci-service"));
     allowed(desk().get(BASE + "/repositories/qits-ci-service/dependents"));
     allowed(desk().get(BASE + "/repositories/qits-ci-service/downstream"));
+    allowed(desk().get(BASE + "/repositories/qits-ci-service/archive-blockers"));
     desk().get(BASE + "/artifacts").then().statusCode(200);
     desk()
         .get(BASE + "/artifacts/versions?ecosystem=maven&name=eu.wohlben.qits:qits-ci")

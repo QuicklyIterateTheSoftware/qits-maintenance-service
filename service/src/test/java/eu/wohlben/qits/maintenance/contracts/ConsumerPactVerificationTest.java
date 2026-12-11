@@ -378,4 +378,9 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.NO_SUCH_REPOSITORY);
   }
 
+  @State(ProviderStates.A_REPOSITORY_WITH_ARCHIVE_BLOCKERS)
+  Map<String, String> aRepositoryWithArchiveBlockers() {
+    return states.params(ProviderStates.A_REPOSITORY_WITH_ARCHIVE_BLOCKERS);
+  }
+
 }

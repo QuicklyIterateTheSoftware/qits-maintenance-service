@@ -88,6 +88,11 @@ public class ScanService {
   public static final String NOT_DECLARED_BY_ITS_PROJECT =
       "not declared by its project, so not maintained";
 
+  /**
+   * What a row says once the catalog marks it as archived (qits-3743).
+   */
+  public static final String ARCHIVED_IN_THE_CATALOG = "archived in the catalog, so not maintained";
+
   @Inject CatalogReader catalog;
 
   @Inject eu.wohlben.qits.maintenance.automation.UpstreamReplan upstream;
@@ -254,6 +259,10 @@ public class ScanService {
    * </ul>
    */
   private boolean maintained(CatalogEntry entry, String repository, String what) {
+    if (entry.archived()) {
+      LOG.debugf("%s skips %s: %s", what, entry.name(), ARCHIVED_IN_THE_CATALOG);
+      return false;
+    }
     if (!entry.declared()) {
       LOG.debugf("%s skips %s: %s", what, entry.name(), NOT_DECLARED_BY_ITS_PROJECT);
       return false;
@@ -261,10 +270,14 @@ public class ScanService {
     if (repository != null
         && store
             .repository(entry.name())
-            .map(row -> RepositoryStatus.UNDECLARED.name().equals(row.status))
+            .map(
+                row ->
+                    RepositoryStatus.UNDECLARED.name().equals(row.status)
+                        || RepositoryStatus.ARCHIVED.name().equals(row.status))
             .orElse(false)) {
       LOG.infof(
-          "%s skips %s: it is UNDECLARED until a full scan finds it declared", what, entry.name());
+          "%s skips %s: it is retired until unarchived or found declared by a full scan",
+          what, entry.name());
       return false;
     }
     return true;
@@ -550,11 +563,28 @@ public class ScanService {
       LOG.infof(
           "%s dropped %d repositories the catalog no longer lists: %s", what, dropped.size(), dropped);
     }
+    // ARCHIVED IN THE CATALOG (qits-3743): kept off the ABSENT sweep by being listed, marked
+    // ARCHIVED ahead of UNDECLARED (archiving also removes the wrapper entry) and given the same
+    // inventory cleanup and main-only withdrawal treatment.
+    List<MaintenanceStore.Archived> archived =
+        read.entries().stream()
+            .filter(CatalogEntry::archived)
+            .map(
+                entry ->
+                    new MaintenanceStore.Archived(
+                        entry.name(), entry.project(), entry.catalogId(), entry.archetype()))
+            .toList();
+    List<String> newlyArchived = store.archive(archived, ARCHIVED_IN_THE_CATALOG, now);
+    if (!newlyArchived.isEmpty()) {
+      LOG.infof(
+          "%s marked %d archived repositories: %s",
+          what, newlyArchived.size(), newlyArchived);
+    }
     // LISTED BUT NOT DECLARED (qits-1695): kept off the ABSENT sweep above by being listed, and
-    // given the same treatment under their own status here.
+    // given the same treatment under their own status here. Archived rows stay ARCHIVED.
     List<MaintenanceStore.Undeclared> undeclared =
         read.entries().stream()
-            .filter(entry -> !entry.declared())
+            .filter(entry -> !entry.archived() && !entry.declared())
             .map(
                 entry ->
                     new MaintenanceStore.Undeclared(
@@ -566,14 +596,17 @@ public class ScanService {
           "%s marked %d repositories their project no longer declares: %s",
           what, newly.size(), newly);
     }
-    // Every UNDECLARED row, not only the newly marked: a request opened before the mark, or a
-    // withdrawal qits-projects did not take, is caught by the next full scan. It never fails this
-    // one — the sweep logs and swallows its own failures, and this is the belt to that brace.
+    // Every UNDECLARED and ARCHIVED row, not only the newly marked: a request opened before the
+    // mark, or a withdrawal qits-projects did not take, is caught by the next full scan. It never
+    // fails this one — the sweep logs and swallows its own failures, and this is the belt to that
+    // brace.
     try {
       undeclaredRequests.sweep();
+      undeclaredRequests.sweepArchived();
     } catch (RuntimeException e) {
-      LOG.warnf("%s could not withdraw the requests of undeclared repositories: %s", what,
-          e.toString());
+      LOG.warnf(
+          "%s could not withdraw the requests of undeclared or archived repositories: %s",
+          what, e.toString());
     }
   }
 

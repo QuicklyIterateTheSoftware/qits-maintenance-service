@@ -1,14 +1,12 @@
 package eu.wohlben.qits.maintenance.manifest;
 
 /**
- * <b>Whether a repository is owed dependency bumps at all</b> (qits-1784), and why not when it is
- * not.
+ * <b>Whether a live repository is owed dependency bumps</b> (qits-1784, updated qits-3743).
  *
- * <p>Two files decide it, both the repository's own and both read at the same commit: {@code
- * dependency-bumps} in {@link GroupConfig#PATH} and {@code repository.archived} in {@link
- * RepositoryConfig#PATH}. <b>The switch, when present, decides</b>; absent, the bumps are on unless
- * the repository is archived. So {@code dependency-bumps: true} keeps an archived repository's
- * bumps coming, and {@code dependency-bumps: false} stops a live one's.
+ * <p>Decided solely by {@code dependency-bumps} in {@link GroupConfig#PATH} ({@code
+ * .config/qits/maintenance.yml}): {@code false} switches bumps off for a live repository; absent or
+ * {@code true} keeps them on. Archiving is now a catalog-level state ({@code
+ * RepositoryStatus.ARCHIVED}, qits-3743) rather than a {@code repository.yml} flag.
  *
  * <p><b>Off is not a status.</b> The repository row stays OK and its pins are still read, stored and
  * served — the artifact GC's keep-set and the dependency page need them whether or not anything is
@@ -17,13 +15,10 @@ package eu.wohlben.qits.maintenance.manifest;
  * is withdrawn.
  *
  * @param on whether bumps are dispatched and planned for this repository
- * @param reason {@link #ARCHIVED} or {@link #SWITCH} when off, null when on — the short word stored
- *     on {@code mt_repository.dependency_bumps_reason}
+ * @param reason {@link #SWITCH} when off, null when on — the short word stored on {@code
+ *     mt_repository.dependency_bumps_reason}
  */
 public record DependencyBumps(boolean on, String reason) {
-
-  /** Off because {@code repository.archived} is true and no switch said otherwise. */
-  public static final String ARCHIVED = "archived";
 
   /** Off because {@code dependency-bumps: false} says so. */
   public static final String SWITCH = "switch";
@@ -32,24 +27,20 @@ public record DependencyBumps(boolean on, String reason) {
   public static final DependencyBumps ON = new DependencyBumps(true, null);
 
   /**
-   * The effective rule.
+   * The effective rule for a live repository.
    *
    * @param dependencyBumps the {@code dependency-bumps} switch, or null when it is not set
-   * @param archived {@code repository.archived}
    */
-  public static DependencyBumps of(Boolean dependencyBumps, boolean archived) {
-    if (dependencyBumps != null) {
-      return dependencyBumps ? ON : new DependencyBumps(false, SWITCH);
-    }
-    return archived ? new DependencyBumps(false, ARCHIVED) : ON;
+  public static DependencyBumps of(Boolean dependencyBumps) {
+    return Boolean.FALSE.equals(dependencyBumps) ? new DependencyBumps(false, SWITCH) : ON;
   }
 
-  /** The decision a row stored, read back. A null reason on an off row reads as the switch. */
+  /** The decision a row stored, read back. */
   public static DependencyBumps stored(boolean on, String reason) {
     if (on) {
       return ON;
     }
-    return new DependencyBumps(false, ARCHIVED.equals(reason) ? ARCHIVED : SWITCH);
+    return new DependencyBumps(false, SWITCH);
   }
 
   /** Why the bumps are off, as a sentence for a log line or a withdrawal; null when they are on. */
@@ -57,9 +48,6 @@ public record DependencyBumps(boolean on, String reason) {
     if (on) {
       return null;
     }
-    return ARCHIVED.equals(reason)
-        ? RepositoryConfig.PATH + " says the repository is archived, and "
-            + GroupConfig.PATH + " does not set `dependency-bumps`"
-        : GroupConfig.PATH + " sets `dependency-bumps: false`";
+    return GroupConfig.PATH + " sets `dependency-bumps: false`";
   }
 }

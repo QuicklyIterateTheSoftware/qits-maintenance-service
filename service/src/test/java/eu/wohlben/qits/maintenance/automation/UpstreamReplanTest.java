@@ -1120,6 +1120,13 @@ class UpstreamReplanTest {
     store.upsertArtifact(
         Ecosystem.MAVEN, ADOPTED, ADOPTED_VERSION, PACT_CONSUMER, Instant.parse("2026-11-05T10:10:10Z"));
     store.recordLatestIfNewer(Ecosystem.MAVEN, ADOPTED, ADOPTED_VERSION, "event:test", Instant.now());
+    peers.answer(
+        PeerTarget.MAVEN_REGISTRY,
+        "/eu/wohlben/qits/" + PACT_CONSUMER + "-pacts-" + Fixture.REPOSITORY + "/maven-metadata.xml",
+        FakePeers.Scripted.ok(
+            "<metadata><versioning><versions><version>"
+                + ADOPTED_VERSION
+                + "</version></versions></versioning></metadata>"));
     AutomationFixture.scriptManifests(peers, FOLD_A, POM_WITH_SIBLING, null);
     AutomationFixture.scriptFile(peers, FOLD_A, "service/pom.xml", MODULE_POM_WITH_SIBLING);
   }

@@ -269,6 +269,15 @@ public class ProviderStates {
    */
   public static final String NO_SUCH_REPOSITORY = "no such repository";
 
+  /**
+   * Pre-archive dependency check (qits-3743): {@code contract-provider-service} has two live
+   * blockers ({@code contract-consumer-service} declaring a pact and pinning its client jar, and
+   * {@code contract-pinner-service} pinning its client jar), while a {@code PROJECT} wrapper
+   * gitlink-pinning it is excluded.
+   */
+  public static final String A_REPOSITORY_WITH_ARCHIVE_BLOCKERS =
+      "a repository with archive blockers";
+
   /** The repository {@link #A_REPOSITORY_WITH_PINS_AND_BUMPS} seeds and reads. */
   static final String PINNED_REPOSITORY = "contract-javalib";
 
@@ -407,6 +416,7 @@ public class ProviderStates {
     states.put(A_REPOSITORY_WITH_PINS_AND_BUMPS, this::repositoryWithPinsAndBumps);
     states.put(A_REPOSITORY_WITH_NOTHING_PINNED, this::repositoryWithNothingPinned);
     states.put(NO_SUCH_REPOSITORY, this::noSuchRepository);
+    states.put(A_REPOSITORY_WITH_ARCHIVE_BLOCKERS, this::repositoryWithArchiveBlockers);
     states.put(RELEASED_ARTIFACTS_SOME_BEHIND, this::releasedArtifactsSomeBehind);
     states.put(NO_RELEASED_ARTIFACTS, this::noReleasedArtifacts);
     states.put(
@@ -1703,6 +1713,47 @@ public class ProviderStates {
     scannedIn(PROJECT_ID, REPOSITORY, REPOSITORY_ID, RepositoryArchetype.SERVICE);
     Map<String, String> params = new TreeMap<>();
     params.put("repoName", REPOSITORY);
+    return new Setup(params, List.of());
+  }
+
+  /**
+   * Pre-archive dependency check (qits-3743): two live blockers (one with pact + pin, one with pin
+   * only), while the {@code PROJECT} wrapper gitlink-pinning it is excluded.
+   */
+  private Setup repositoryWithArchiveBlockers() {
+    emptyEstate();
+    String target = "contract-provider-service";
+    String client = "eu.wohlben.qits:contract-provider-client";
+    scannedIn(PROJECT_ID, target, "0c0a1d1e-0000-4000-8000-00000000b10c", RepositoryArchetype.SERVICE);
+    store.upsertArtifact(
+        Ecosystem.MAVEN, client, "2026.1201.1", target, Instant.parse("2026-12-01T10:00:00Z"));
+    scannedIn(
+        PROJECT_ID,
+        "contract-consumer-service",
+        "0c0a1d1e-0000-4000-8000-00000000b10d",
+        RepositoryArchetype.SERVICE,
+        ParsedPin.of(Ecosystem.MAVEN, "pom.xml", client, "2026.1201.1", null, "dependency:" + client));
+    store.replacePactEdges("contract-consumer-service", List.of(target));
+    scannedIn(
+        PROJECT_ID,
+        "contract-pinner-service",
+        "0c0a1d1e-0000-4000-8000-00000000b10e",
+        RepositoryArchetype.SERVICE,
+        ParsedPin.of(Ecosystem.MAVEN, "pom.xml", client, "2026.1201.1", null, "dependency:" + client));
+    scannedIn(
+        PROJECT_ID,
+        "contract-wrapper",
+        "0c0a1d1e-0000-4000-8000-00000000b10f",
+        RepositoryArchetype.PROJECT,
+        ParsedPin.of(
+            Ecosystem.GITLINK,
+            "components/contract/" + target,
+            target,
+            HEAD_SHA,
+            null,
+            "gitlink:components/contract/" + target));
+    Map<String, String> params = new TreeMap<>();
+    params.put("repoName", target);
     return new Setup(params, List.of());
   }
 

@@ -54,6 +54,7 @@ class AgentReadAccessTest {
     readable("/repositories/qits-ci-service");
     readable("/repositories/qits-ci-service/dependents");
     readable("/repositories/qits-ci-service/downstream");
+    readable("/repositories/qits-ci-service/archive-blockers");
   }
 
   @Test

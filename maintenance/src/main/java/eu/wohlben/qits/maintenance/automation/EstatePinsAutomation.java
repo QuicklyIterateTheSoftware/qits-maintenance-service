@@ -11,6 +11,7 @@ import eu.wohlben.qits.maintenance.latest.GitlinkSha;
 import eu.wohlben.qits.maintenance.latest.MainHeadLatest;
 import eu.wohlben.qits.maintenance.latest.VersionOrder;
 import eu.wohlben.qits.maintenance.model.RepositoryArchetype;
+import eu.wohlben.qits.maintenance.model.RepositoryStatus;
 import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -465,7 +466,9 @@ public class EstatePinsAutomation implements ReleaseRequestAutomation {
    */
   private Optional<Candidate> mainHeadRelease(MtRepository wrapper, String name) {
     Optional<MtRepository> sibling = store.repository(name);
-    if (sibling.isEmpty() || !Objects.equals(sibling.get().project, wrapper.project)) {
+    if (sibling.isEmpty()
+        || !Objects.equals(sibling.get().project, wrapper.project)
+        || RepositoryStatus.ARCHIVED.name().equals(sibling.get().status)) {
       return Optional.empty();
     }
     Optional<MtLatest> latest = store.latest(Ecosystem.GITLINK, name);

@@ -403,6 +403,37 @@ class DeployedPactsApiTest {
         .statusCode(403);
   }
 
+  /** Retired consumers (ARCHIVED, ABSENT, UNDECLARED) are excluded from deployed pacts (qits-3743). */
+  @Test
+  void retiredConsumersAreExcluded() {
+    pact(CONSUMER, "2026.1030.312");
+    deployed(APPLICATION, "2026.1030.900");
+    for (String status : new String[] {"ARCHIVED", "ABSENT", "UNDECLARED"}) {
+      QuarkusTransaction.requiringNew()
+          .run(
+              () -> {
+                MtRepository row = MtRepository.findById(CONSUMER);
+                if (row == null) {
+                  row = new MtRepository();
+                  row.name = CONSUMER;
+                  row.project = "qits";
+                  row.status = status;
+                  row.persist();
+                } else {
+                  row.status = status;
+                }
+              });
+      given()
+          .header("Authorization", SuiteBearers.ciRun())
+          .queryParam("provider", PROVIDER)
+          .when()
+          .get(URL)
+          .then()
+          .statusCode(200)
+          .body("pacts", empty());
+    }
+  }
+
   private void repository(String name) {
     QuarkusTransaction.requiringNew()
         .run(

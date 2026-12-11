@@ -239,6 +239,18 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/repositories/{repoName}/downstream",
               Map.of(),
               null),
+          Interaction.read(
+              ProviderStates.A_REPOSITORY_WITH_NOTHING_PINNED,
+              "getRepositoryArchiveBlockers",
+              "/maintenance/api/repositories/{repoName}/archive-blockers",
+              Map.of(),
+              null),
+          Interaction.read(
+              ProviderStates.A_REPOSITORY_WITH_ARCHIVE_BLOCKERS,
+              "getRepositoryArchiveBlockers",
+              "/maintenance/api/repositories/{repoName}/archive-blockers",
+              Map.of(),
+              null),
           new Interaction(
               ProviderStates.NO_SUCH_REPOSITORY,
               "getRepository",

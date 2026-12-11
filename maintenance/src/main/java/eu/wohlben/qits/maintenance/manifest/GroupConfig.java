@@ -63,9 +63,8 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
  * <p><b>And {@code dependency-bumps:} (qits-1784) switches the repository's dependency bumps off, or
  * back on, as a whole.</b> Unlike {@code hold}, it is not about any one dependency: {@code false}
  * means no bump is dispatched for this repository and the {@code dependency-bump} automation plans
- * nothing at its folds, while every pin is still read, stored and shown. Absent, it decides nothing
- * — the {@link Parsed#dependencyBumps()} is null and {@link RepositoryConfig}'s {@code
- * repository.archived} decides instead (see {@link DependencyBumps}). A value that is not a boolean
+ * nothing at its folds, while every pin is still read, stored and shown. Absent, bumps stay on
+ * (see {@link DependencyBumps}). A value that is not a boolean
  * is invalid, for the reason below: {@code dependency-bumps: never} read as "unset" would bump a
  * repository whose author meant to stop it.
  *

@@ -107,6 +107,9 @@ public class CatalogReader {
     // WHETHER ITS PROJECT STILL CARRIES IT (qits-1695). read() refuses the whole answer when a row
     // has no boolean here (qits-3387), so this reads a value that is known to be there.
     boolean isDeclared = row.path("declared").booleanValue();
+    // WHETHER IT IS ARCHIVED IN THE CATALOG (qits-3743). Optional on the wire — absent or
+    // non-boolean defaults to false for rolling-deploy compatibility.
+    boolean isArchived = row.path("archived").isBoolean() && row.path("archived").booleanValue();
     return Optional.of(
         new CatalogEntry(
             project,
@@ -114,7 +117,8 @@ public class CatalogReader {
             mainBranch == null ? "main" : mainBranch,
             catalogId,
             archetype,
-            isDeclared));
+            isDeclared,
+            isArchived));
   }
 
   private static String text(JsonNode row, String field) {

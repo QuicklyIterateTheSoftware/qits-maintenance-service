@@ -643,8 +643,44 @@ class PendingChangesTest {
 
   private static List<PendingChanges.Pending> adoptionsOf(
       List<MtPin> pins, List<String> consumers, Map<String, MtLatest> latest) {
+    PublishedVersions published =
+        (ecosystem, kind, name) -> {
+          MtLatest row = latest.get(PendingChanges.key(ecosystem.wireName(), name));
+          return row != null && row.latest != null
+              ? PublishedLookup.found(List.of(row.latest), "registry")
+              : PublishedLookup.found(List.of(), "registry");
+        };
     return PendingChanges.of(
-        PactAdoptions.withAdoptions(PROVIDER, pins, consumers), latest, SPLIT, NO_REGISTRY);
+        PactAdoptions.withAdoptions(PROVIDER, pins, consumers), latest, SPLIT, published);
+  }
+
+  /**
+   * <b>qits-3727 AC#2</b>: when {@code mt_latest} holds a finalized pact version whose jar was
+   * purged from the Maven registry (or the registry is unavailable), {@link PendingChanges#resolve}
+   * must NOT emit a {@code pact-adopt:} change.
+   */
+  @Test
+  void aPactVersionPurgedFromTheRegistryIsNeverAdopted() {
+    List<MtPin> pins = PactAdoptions.withAdoptions(PROVIDER, providerPins(), List.of(CONSUMER));
+    Map<String, MtLatest> latest = pactLatest("2026.1105.101010");
+
+    PublishedVersions purged =
+        (ecosystem, kind, name) ->
+            PublishedLookup.found(List.of("2026.1001.100000"), "http://registry/metadata");
+    PendingChanges.Resolution whenPurged =
+        PendingChanges.resolve(pins, latest, NOTHING_HELD, purged);
+    assertTrue(whenPurged.changes().isEmpty(), "purged jar must not be adopted: " + whenPurged);
+    assertEquals(1, whenPurged.blocked().size());
+    assertTrue(whenPurged.blocked().getFirst().contains("2026.1105.101010"));
+
+    PublishedVersions unavailable =
+        (ecosystem, kind, name) -> PublishedLookup.failed("http://registry/metadata", "404");
+    PendingChanges.Resolution whenUnavailable =
+        PendingChanges.resolve(pins, latest, NOTHING_HELD, unavailable);
+    assertTrue(
+        whenUnavailable.changes().isEmpty(),
+        "missing metadata must not adopt: " + whenUnavailable);
+    assertEquals(1, whenUnavailable.blocked().size());
   }
 
   /**

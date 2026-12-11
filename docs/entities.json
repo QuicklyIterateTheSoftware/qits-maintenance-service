@@ -14,7 +14,7 @@
           "type" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
           "kind" : "assembler",
           "via" : null,
-          "site" : "DownstreamResolver.publishedBy(String, Catalog)"
+          "site" : "ArchiveBlockers.publishedBy(String, RepositoryNames)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.control.GoldenMasterIndexes$Index",
@@ -1206,7 +1206,7 @@
           "type" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
           "kind" : "assembler",
           "via" : null,
-          "site" : "DownstreamResolver.pinIndex()"
+          "site" : "ArchiveBlockers.of(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.automation.Applicability",
@@ -1231,6 +1231,18 @@
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.ReleaseCoordinates$Coordinate",
           "site" : "Adoption.byReleaseNow(String, String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "ArchiveBlockers.of(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto$BlockerDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "ArchiveBlockers.of(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.BumpDto",
@@ -1379,6 +1391,14 @@
           "dto" : "eu.wohlben.qits.maintenance.dto.GroupDto",
           "kind" : "returns",
           "cardinality" : "collection"
+        },
+        {
+          "operationId" : "getRepositoryArchiveBlockers",
+          "method" : "GET",
+          "path" : "/repositories/{name}/archive-blockers",
+          "dto" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto",
+          "kind" : "returns",
+          "cardinality" : "single"
         },
         {
           "operationId" : "listBumps",
@@ -1675,6 +1695,18 @@
           "kind" : "via",
           "via" : "eu.wohlben.qits.maintenance.adoption.AdoptionEvaluator$Adopter",
           "site" : "Adoption.byReleaseNow(String, String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "ArchiveBlockers.of(String)"
+        },
+        {
+          "type" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto$BlockerDto",
+          "kind" : "assembler",
+          "via" : null,
+          "site" : "ArchiveBlockers.of(String)"
         },
         {
           "type" : "eu.wohlben.qits.maintenance.dto.ArtifactDto",
@@ -1997,6 +2029,14 @@
           "method" : "GET",
           "path" : "/repositories/{name}",
           "dto" : "eu.wohlben.qits.maintenance.dto.GroupDto",
+          "kind" : "returns",
+          "cardinality" : "single"
+        },
+        {
+          "operationId" : "getRepositoryArchiveBlockers",
+          "method" : "GET",
+          "path" : "/repositories/{name}/archive-blockers",
+          "dto" : "eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto",
           "kind" : "returns",
           "cardinality" : "single"
         },

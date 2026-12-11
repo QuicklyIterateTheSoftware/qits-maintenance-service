@@ -919,6 +919,34 @@ class EstatePinsAutomationTest {
     AutomationRegistryTest.assertDisjoint(automations.kinds(), subject);
   }
 
+  /** An ARCHIVED submodule in {@code .gitmodules} is skipped even while its gitlink latest exists (qits-3743). */
+  @Test
+  void anArchivedSubmoduleIsSkippedEvenWhenStillInGitmodules() {
+    store.markRepository(
+        "member-a",
+        PROJECT,
+        "id-member-a",
+        "SERVICE",
+        RepositoryStatus.ARCHIVED,
+        "archived in the catalog, so not maintained",
+        Instant.now());
+    // member-a is lagging at STALE_SHA, member-c is already at MEMBER_C_RELEASED_SHA.
+    peers.answer(PeerTarget.GITHOST, BLOB + FOLD + "/.gitmodules", FakePeers.Scripted.ok(GITMODULES));
+    peers.answer(
+        PeerTarget.GITHOST,
+        TREE + FOLD + "?recursive=true",
+        FakePeers.Scripted.ok(
+            "{\"recursive\":true,\"entries\":["
+                + gitlink(MEMBER_PATH, STALE_PIN)
+                + ","
+                + gitlink(MEMBER_C_PATH, MEMBER_C_RELEASED_SHA)
+                + "]}",
+            Map.of("Git-Commit-Sha", FOLD)));
+
+    Plan plan = estatePins.plan(subject(List.of("work")));
+    assertEquals(Plan.Kind.FRESH, plan.kind(), plan.reason());
+  }
+
   /** {@code HttpEstatePins.body}'s change array, rebuilt with that method's own code. */
   private static String httpEstatePinsChanges(List<Change> changes) throws Exception {
     ObjectNode root = JSON.createObjectNode();

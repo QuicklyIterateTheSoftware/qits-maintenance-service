@@ -45,6 +45,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdopterDto"
+    ArchiveBlockersDto:
+      type: object
+      properties:
+        repository:
+          type: string
+        blocked:
+          type: boolean
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockerDto"
     ArtifactDependentsDto:
       type: object
       properties:
@@ -145,6 +156,17 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/KindDto"
+    BlockerDto:
+      type: object
+      properties:
+        repository:
+          type: string
+        pacts:
+          type: boolean
+        pins:
+          type: array
+          items:
+            type: string
     BumpDto:
       type: object
       properties:
@@ -1747,6 +1769,38 @@ paths:
         - qits:desk
         - qits:system
         - qits:agent
+  /maintenance/api/repositories/{name}/archive-blockers:
+    get:
+      summary: Live repositories that still depend on this repository and block archiving
+        it
+      operationId: getRepositoryArchiveBlockers
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: "The archive blockers, sorted by repository name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchiveBlockersDto"
+        "401":
+          description: Not Authorized
+        "403":
+          description: Not Allowed
+      tags:
+      - Repository Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+        - qits:desk
+        - qits:system
+        - qits:agent
   /maintenance/api/repositories/{name}/dependents:
     get:
       summary: Who embeds the artifacts this repository publishes
@@ -1961,4 +2015,4 @@ paths:
         - qits:ci-run
 info:
   title: qits-platform-maintenance API
-  version: 2026.1210.165312
+  version: 2026.1211.115350

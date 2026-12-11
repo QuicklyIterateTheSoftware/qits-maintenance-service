@@ -1,8 +1,10 @@
 package eu.wohlben.qits.maintenance.api;
 
 import eu.wohlben.qits.maintenance.control.Adoption;
+import eu.wohlben.qits.maintenance.control.ArchiveBlockers;
 import eu.wohlben.qits.maintenance.control.ArtifactGraph;
 import eu.wohlben.qits.maintenance.control.Inventory;
+import eu.wohlben.qits.maintenance.dto.ArchiveBlockersDto;
 import eu.wohlben.qits.maintenance.dto.DownstreamDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDependentsDto;
 import eu.wohlben.qits.maintenance.dto.RepositoryDetailDto;
@@ -50,6 +52,9 @@ public class RepositoryController {
 
   /** Who is downstream of it, traced to the end. See {@link Adoption}. */
   @Inject Adoption adoption;
+
+  /** Live repositories that still depend on it and block archiving. See {@link ArchiveBlockers}. */
+  @Inject ArchiveBlockers archiveBlockers;
 
   /** What a 202 answers with — the id to poll. Shared with the automation run door. */
   public record AcceptedResponse(UUID id) {}
@@ -137,5 +142,21 @@ public class RepositoryController {
   @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:desk", "qits:system", "qits:agent"})
   public DownstreamDto downstream(@PathParam("name") String name) {
     return adoption.downstream(name);
+  }
+
+  /**
+   * <b>Pre-archive dependency check</b> (qits-3743): live non-wrapper repositories that still
+   * declare a pact toward this repository or pin an internal artifact it publishes. Accepts either
+   * catalog name or {@code catalog_id}.
+   */
+  @GET
+  @jakarta.ws.rs.Path("/{name}/archive-blockers")
+  @Operation(
+      operationId = "getRepositoryArchiveBlockers",
+      summary = "Live repositories that still depend on this repository and block archiving it")
+  @APIResponse(responseCode = "200", description = "The archive blockers, sorted by repository name")
+  @RolesAllowed({"qits:admin", "qits:admin-agent", "qits:desk-admin", "qits:desk", "qits:system", "qits:agent"})
+  public ArchiveBlockersDto archiveBlockers(@PathParam("name") String name) {
+    return archiveBlockers.of(name);
   }
 }

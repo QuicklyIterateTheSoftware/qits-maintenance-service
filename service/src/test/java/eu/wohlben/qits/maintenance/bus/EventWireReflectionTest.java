@@ -54,7 +54,11 @@ class EventWireReflectionTest {
             ReleaseReleasedListener.ReleasedPayload.class,
             ScmEventListener.ScmReleasePayload.class,
             ScmEventListener.ScmDeleteBranchPayload.class,
-            ScmEventListener.ScmPublishCommitPayload.class);
+            ScmEventListener.ScmPublishCommitPayload.class,
+            RepositoryLifecycleListener.RepositoryArchivedPayload.class,
+            RepositoryLifecycleListener.RepositoryUnarchivedPayload.class,
+            RepositoryLifecycleListener.RepositoryDeletedPayload.class,
+            RepositoryLifecycleListener.RepositoryRenamedPayload.class);
     for (Class<?> payload : payloads) {
       assertTrue(targets.contains(payload), payload.getSimpleName() + " is not registered");
     }

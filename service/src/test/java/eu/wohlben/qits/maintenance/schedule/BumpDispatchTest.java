@@ -28,7 +28,6 @@ import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.latest.GitlinkSha;
 import eu.wohlben.qits.maintenance.manifest.DependencyBumps;
 import eu.wohlben.qits.maintenance.manifest.GroupConfig;
-import eu.wohlben.qits.maintenance.manifest.RepositoryConfig;
 import eu.wohlben.qits.maintenance.model.BumpMode;
 import eu.wohlben.qits.maintenance.model.BumpStatus;
 import eu.wohlben.qits.maintenance.model.BumpTrigger;
@@ -576,13 +575,13 @@ class BumpDispatchTest {
     assertEquals(0, asks(Fixture.CATALOG_ID), "no release ask was posted");
   }
 
-  // --- bumps switched off (qits-1784) -----------------------------------------------------------
+  // --- bumps switched off (qits-1784, updated qits-3743) ----------------------------------------
 
   /**
-   * Re-reads {@link Fixture#REPOSITORY} with these two files at its head — null leaves a file absent
-   * — by a scan of that one repository, the push path's scan.
+   * Re-reads {@link Fixture#REPOSITORY} with this {@code maintenance.yml} at its head — null leaves
+   * the file absent — by a scan of that one repository, the push path's scan.
    */
-  private void rescanWith(String maintenanceYml, String repositoryYml) {
+  private void rescanWith(String maintenanceYml) {
     String blob = "/git/" + Fixture.PROJECT + "/" + Fixture.REPOSITORY + "/blob/" + Fixture.HEAD_SHA;
     Map<String, String> sha = Map.of("Git-Commit-Sha", Fixture.HEAD_SHA);
     peers.answer(
@@ -591,34 +590,29 @@ class BumpDispatchTest {
         maintenanceYml == null
             ? FakePeers.Scripted.status(404, "")
             : FakePeers.Scripted.ok(maintenanceYml, sha));
-    peers.answer(
-        PeerTarget.GITHOST,
-        blob + "/" + RepositoryConfig.PATH,
-        repositoryYml == null
-            ? FakePeers.Scripted.status(404, "")
-            : FakePeers.Scripted.ok(repositoryYml, sha));
     scans.request(ScanScope.INTERNAL, Fixture.REPOSITORY, ScanTrigger.EVENT);
     queue.awaitIdle(Duration.ofSeconds(60));
   }
 
-  private static final String ARCHIVED = "version: 1\nrepository:\n  archived: true\n";
-
   /**
-   * <b>An ARCHIVED repository is never dispatched and never stands</b> (qits-1784), with pins a
-   * release has moved past and a free queue. Unlike an undeclared one it stays OK and keeps every
-   * pin — it is the row's own {@code dependency_bumps} that keeps the dispatcher away.
+   * <b>An ARCHIVED repository is never dispatched and never stands</b> (qits-3743): {@code walked}
+   * excludes {@link RepositoryStatus#ARCHIVED}.
    */
   @Test
   void anArchivedRepositoryIsNeverDispatchedAndIsAbsentFromStanding() {
     assertFalse(dispatcher.assess().candidates().isEmpty(), "the control: it is owed a bump");
-    rescanWith(null, ARCHIVED);
+    store.markRepository(
+        Fixture.REPOSITORY,
+        Fixture.PROJECT,
+        Fixture.CATALOG_ID,
+        "SERVICE",
+        RepositoryStatus.ARCHIVED,
+        "archived in the catalog, so not maintained",
+        Instant.now());
     Fixture.scriptCiQueueEmpty(peers);
 
     var row = store.repository(Fixture.REPOSITORY).orElseThrow();
-    assertEquals(RepositoryStatus.OK.name(), row.status, row.message);
-    assertFalse(row.dependencyBumps);
-    assertEquals(DependencyBumps.ARCHIVED, row.dependencyBumpsReason);
-    assertFalse(store.pins(Fixture.REPOSITORY).isEmpty(), "its pins are kept");
+    assertEquals(RepositoryStatus.ARCHIVED.name(), row.status, row.message);
 
     assertTrue(dispatcher.assess().candidates().isEmpty(), "not a candidate");
     given()
@@ -633,22 +627,10 @@ class BumpDispatchTest {
     assertEquals(0, asks(Fixture.CATALOG_ID), "no release ask was posted");
   }
 
-  /** {@code dependency-bumps: true} keeps an archived repository's bumps coming. */
-  @Test
-  void dependencyBumpsTrueOverridesTheArchive() {
-    rescanWith("dependency-bumps: true\n", ARCHIVED);
-    Fixture.scriptCiQueueEmpty(peers);
-
-    var row = store.repository(Fixture.REPOSITORY).orElseThrow();
-    assertTrue(row.dependencyBumps);
-    assertNull(row.dependencyBumpsReason);
-    assertEquals(requestIdOf(Fixture.REPOSITORY), only(dispatcher.tick()).toString());
-  }
-
-  /** {@code dependency-bumps: false} stops a repository nothing archived. */
+  /** {@code dependency-bumps: false} stops a live repository. */
   @Test
   void dependencyBumpsFalseStopsALiveRepository() {
-    rescanWith("dependency-bumps: false\n", null);
+    rescanWith("dependency-bumps: false\n");
     Fixture.scriptCiQueueEmpty(peers);
 
     var row = store.repository(Fixture.REPOSITORY).orElseThrow();

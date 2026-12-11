@@ -197,6 +197,62 @@ class ForeignEventContractTest {
     }
   }
 
+  /** Transcribed {@code RepositoryArchived} wire record (qits-3743). */
+  record RepositoryArchived(
+      UUID eventId,
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      Instant archivedAt)
+      implements QitsEvent {
+
+    @Override
+    public Instant occurredAt() {
+      return archivedAt;
+    }
+  }
+
+  /** Transcribed {@code RepositoryUnarchived} wire record (qits-3743). */
+  record RepositoryUnarchived(
+      UUID eventId,
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      Instant unarchivedAt)
+      implements QitsEvent {
+
+    @Override
+    public Instant occurredAt() {
+      return unarchivedAt;
+    }
+  }
+
+  /**
+   * Transcribed {@code RepositoryDeleted} wire shape (qits-3743). Not {@code implements QitsEvent}
+   * because the wire payload carries {@code "name"}, which collides with {@code QitsEvent.name()}
+   * on a Java record (qits-2055).
+   */
+  record RepositoryDeleted(
+      String projectId, String repositoryId, String name, String deletedAt) {}
+
+  /** Transcribed {@code RepositoryRenamed} wire record (qits-3743). */
+  record RepositoryRenamed(
+      UUID eventId,
+      String projectId,
+      String repositoryId,
+      String oldName,
+      String newName,
+      Instant renamedAt)
+      implements QitsEvent {
+
+    @Override
+    public Instant occurredAt() {
+      return renamedAt;
+    }
+  }
+
   // --- what a publisher would send ---------------------------------------------------------------
 
   /**
@@ -307,6 +363,34 @@ class ForeignEventContractTest {
             WHEN));
   }
 
+  static String repositoryArchivedPayload(
+      String projectId, String repositoryId, String oldName, String newName) {
+    return CanonicalJson.payload(
+        new RepositoryArchived(UUID.randomUUID(), projectId, repositoryId, oldName, newName, WHEN));
+  }
+
+  static String repositoryUnarchivedPayload(
+      String projectId, String repositoryId, String oldName, String newName) {
+    return CanonicalJson.payload(
+        new RepositoryUnarchived(
+            UUID.randomUUID(), projectId, repositoryId, oldName, newName, WHEN));
+  }
+
+  static String repositoryDeletedPayload(String projectId, String repositoryId, String name) {
+    try {
+      return MAPPER.writeValueAsString(
+          new RepositoryDeleted(projectId, repositoryId, name, WHEN.toString()));
+    } catch (Exception e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  static String repositoryRenamedPayload(
+      String projectId, String repositoryId, String oldName, String newName) {
+    return CanonicalJson.payload(
+        new RepositoryRenamed(UUID.randomUUID(), projectId, repositoryId, oldName, newName, WHEN));
+  }
+
   /** A frame as the funnel hands one over: identity and time on the envelope, payload as bytes. */
   static EventFrame frame(String name, String payload) {
     return new EventFrame(UUID.randomUUID().toString(), name, WHEN, payload, null, null, null);
@@ -324,6 +408,15 @@ class ForeignEventContractTest {
         ReleaseRequestStateChanged.class.getSimpleName(), ReleaseFinalizedListener.SIGNATURE);
     assertEquals(
         ReleaseRequestStateChanged.class.getSimpleName(), ReleaseReleasedListener.SIGNATURE);
+    assertEquals(
+        RepositoryArchived.class.getSimpleName(), RepositoryLifecycleListener.ARCHIVED_SIGNATURE);
+    assertEquals(
+        RepositoryUnarchived.class.getSimpleName(),
+        RepositoryLifecycleListener.UNARCHIVED_SIGNATURE);
+    assertEquals(
+        RepositoryDeleted.class.getSimpleName(), RepositoryLifecycleListener.DELETED_SIGNATURE);
+    assertEquals(
+        RepositoryRenamed.class.getSimpleName(), RepositoryLifecycleListener.RENAMED_SIGNATURE);
   }
 
   /**
@@ -337,6 +430,7 @@ class ForeignEventContractTest {
     assertEquals("maintenance-branch-tracking", ScmEventListener.CONSUMER_ID);
     assertEquals("maintenance-release-finalized", ReleaseFinalizedListener.CONSUMER_ID);
     assertEquals("maintenance-release-released", ReleaseReleasedListener.CONSUMER_ID);
+    assertEquals("maintenance-repository-lifecycle", RepositoryLifecycleListener.CONSUMER_ID);
   }
 
   /**
@@ -364,6 +458,7 @@ class ForeignEventContractTest {
       assertNotEquals(abandoned, ScmEventListener.CONSUMER_ID);
       assertNotEquals(abandoned, ReleaseFinalizedListener.CONSUMER_ID);
       assertNotEquals(abandoned, ReleaseReleasedListener.CONSUMER_ID);
+      assertNotEquals(abandoned, RepositoryLifecycleListener.CONSUMER_ID);
     }
   }
 
@@ -547,6 +642,52 @@ class ForeignEventContractTest {
     }
   }
 
+  @Test
+  void theFourRepositoryLifecycleEventsBindIntoTheRecordsThisServiceReads() throws Exception {
+    String archivedPayload =
+        repositoryArchivedPayload("qits", "repo-1", "qits-old-service", "archived-qits-old-service");
+    var archived =
+        CanonicalJson.payloadTo(
+            archivedPayload, RepositoryLifecycleListener.RepositoryArchivedPayload.class);
+    assertEquals("qits", archived.projectId());
+    assertEquals("repo-1", archived.repositoryId());
+    assertEquals("qits-old-service", archived.oldName());
+    assertEquals("archived-qits-old-service", archived.newName());
+    assertEquals(WHEN.toString(), archived.archivedAt());
+
+    String unarchivedPayload =
+        repositoryUnarchivedPayload(
+            "qits", "repo-1", "archived-qits-old-service", "qits-old-service");
+    var unarchived =
+        CanonicalJson.payloadTo(
+            unarchivedPayload, RepositoryLifecycleListener.RepositoryUnarchivedPayload.class);
+    assertEquals("qits", unarchived.projectId());
+    assertEquals("repo-1", unarchived.repositoryId());
+    assertEquals("archived-qits-old-service", unarchived.oldName());
+    assertEquals("qits-old-service", unarchived.newName());
+    assertEquals(WHEN.toString(), unarchived.unarchivedAt());
+
+    String deletedPayload = repositoryDeletedPayload("qits", "repo-1", "qits-old-service");
+    var deleted =
+        CanonicalJson.payloadTo(
+            deletedPayload, RepositoryLifecycleListener.RepositoryDeletedPayload.class);
+    assertEquals("qits", deleted.projectId());
+    assertEquals("repo-1", deleted.repositoryId());
+    assertEquals("qits-old-service", deleted.name());
+    assertEquals(WHEN.toString(), deleted.deletedAt());
+
+    String renamedPayload =
+        repositoryRenamedPayload("qits", "repo-1", "qits-old-service", "qits-new-service");
+    var renamed =
+        CanonicalJson.payloadTo(
+            renamedPayload, RepositoryLifecycleListener.RepositoryRenamedPayload.class);
+    assertEquals("qits", renamed.projectId());
+    assertEquals("repo-1", renamed.repositoryId());
+    assertEquals("qits-old-service", renamed.oldName());
+    assertEquals("qits-new-service", renamed.newName());
+    assertEquals(WHEN.toString(), renamed.renamedAt());
+  }
+
   /**
    * The two the payloads must NOT carry, which is why both listeners read them off the frame.
    *
@@ -565,7 +706,11 @@ class ForeignEventContractTest {
             scmReleasePayload("qits-ci-service", "maintenance/dependencies", "2026.901.1"),
             scmDeleteBranchPayload("qits-ci-service", "maintenance/dependencies"),
             scmPublishCommitPayload("qits-ci-service", "main", "abc1234"),
-            releaseRequestStateChangedPayload("storage-1", "FINALIZED", "2026.901.1"));
+            releaseRequestStateChangedPayload("storage-1", "FINALIZED", "2026.901.1"),
+            repositoryArchivedPayload("qits", "repo-1", "qits-old", "archived-qits-old"),
+            repositoryUnarchivedPayload("qits", "repo-1", "archived-qits-old", "qits-old"),
+            repositoryDeletedPayload("qits", "repo-1", "qits-old"),
+            repositoryRenamedPayload("qits", "repo-1", "qits-old", "qits-new"));
     for (String payload : payloads) {
       JsonNode json = MAPPER.readTree(payload);
       assertFalse(json.has("eventId"), "identity travels in the envelope, never in the payload");

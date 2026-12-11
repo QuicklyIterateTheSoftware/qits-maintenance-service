@@ -7,10 +7,13 @@ import eu.wohlben.qits.maintenance.dto.DeployedPactsDto.DeployedPactDto;
 import eu.wohlben.qits.maintenance.dto.PinSourceDto;
 import eu.wohlben.qits.maintenance.entity.MtArtifact;
 import eu.wohlben.qits.maintenance.entity.MtPin;
+import eu.wohlben.qits.maintenance.entity.MtRepository;
 import eu.wohlben.qits.maintenance.error.BadRequestException;
 import eu.wohlben.qits.maintenance.model.PinKind;
+import eu.wohlben.qits.maintenance.model.RepositoryStatus;
 import eu.wohlben.qits.maintenance.pending.PendingChanges;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
+import eu.wohlben.qits.maintenance.persistence.RepositoryNames;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -177,8 +180,21 @@ public class DeployedPacts {
         .orElse(true);
   }
 
-  /** Every published calver of every consumer's pact against the provider, by consumer. */
+  /**
+   * Every published calver of every non-retired consumer's pact against the provider, by consumer.
+   *
+   * <p>A consumer whose {@code mt_repository} row is {@link RepositoryStatus#retired retired}
+   * ({@code ARCHIVED}, {@code ABSENT}, or {@code UNDECLARED}) is excluded (qits-3743).
+   */
   private Map<String, NavigableSet<String>> pactVersionsByConsumer(String provider) {
+    List<MtRepository> repositories = store.repositories();
+    RepositoryNames names = RepositoryNames.from(repositories);
+    java.util.Set<String> retired = new java.util.HashSet<>();
+    for (MtRepository row : repositories) {
+      if (row.name != null && RepositoryStatus.retired(row.status)) {
+        retired.add(row.name);
+      }
+    }
     String prefix = GROUP_ID + ":";
     String suffix = INFIX + provider;
     Map<String, NavigableSet<String>> byConsumer = new TreeMap<>();
@@ -188,6 +204,13 @@ public class DeployedPacts {
       }
       String consumer = row.name.substring(prefix.length(), row.name.length() - suffix.length());
       if (consumer.isEmpty()) {
+        continue;
+      }
+      if (retired.contains(consumer)) {
+        continue;
+      }
+      String resolvedOwner = row.repository == null ? null : names.of(row.repository);
+      if (resolvedOwner != null && retired.contains(resolvedOwner)) {
         continue;
       }
       byConsumer.computeIfAbsent(consumer, key -> new TreeSet<>(Calver.ORDER)).add(row.version);
