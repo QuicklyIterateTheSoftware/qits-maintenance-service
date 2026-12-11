@@ -502,7 +502,6 @@ public final class StoryCatalog {
     githost.text(blob(REPOSITORY, HEAD_SHA, "package-lock.json"), PACKAGE_LOCK, sha);
     githost.text(blob(REPOSITORY, HEAD_SHA, "Dockerfile"), DOCKERFILE, sha);
     githost.text(blob(REPOSITORY, HEAD_SHA, ".config/qits/maintenance.yml"), MAINTENANCE_YML, sha);
-    githost.text(blob(REPOSITORY, HEAD_SHA, ".config/qits/repository.yml"), REPOSITORY_YML, sha);
     githost.text(blob(REPOSITORY, HEAD_SHA, ".config/qits/release.yml"), RELEASE_YML, sha);
 
     Map<String, String> secondSha = Map.of("Git-Commit-Sha", SECOND_HEAD_SHA);

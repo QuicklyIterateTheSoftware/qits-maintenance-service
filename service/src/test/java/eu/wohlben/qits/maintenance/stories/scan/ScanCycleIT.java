@@ -178,9 +178,9 @@ public class ScanCycleIT {
     // A 404 IS NOT AN ANSWER UNTIL IT HAS BEEN ASKED TWICE. The git host spells "no such revision"
     // and "no such path" identically, so a 404 on a file is followed by a read of the ROOT tree at
     // the same sha: answered means the file is ABSENT, 404 means the commit is GONE. The second
-    // repository carries none of .config/qits/maintenance.yml, .config/qits/repository.yml (qits-
-    // 1784's) or .config/qits/release.yml (qits-1952's), so all three 404s — and all three of the
-    // root-tree reads that follow them — are in the diagram.
+    // repository carries none of .config/qits/maintenance.yml or .config/qits/release.yml
+    // (qits-1952's), so both 404s — and both of the root-tree reads that follow them — are in the
+    // diagram.
     assertEquals(
         1,
         githost.requestsTo(
@@ -195,24 +195,16 @@ public class ScanCycleIT {
             StoryCatalog.blob(
                 StoryCatalog.SECOND_REPOSITORY,
                 StoryCatalog.SECOND_HEAD_SHA,
-                ".config/qits/repository.yml")),
-        "the missing repository file (qits-1784's) must have been asked for too");
-    assertEquals(
-        1,
-        githost.requestsTo(
-            StoryCatalog.blob(
-                StoryCatalog.SECOND_REPOSITORY,
-                StoryCatalog.SECOND_HEAD_SHA,
                 ".config/qits/release.yml")),
         "the missing pact file (qits-1952's) must have been asked for too");
     assertEquals(
-        3,
+        2,
         githost.requestsTo(
             StoryCatalog.tree(StoryCatalog.SECOND_REPOSITORY, StoryCatalog.SECOND_HEAD_SHA)),
         "a 404 on a file must be followed by a read of the root tree at the same sha, once per"
             + " absent file");
     story
-        .note("a repository with no grouping file, no repository file and no pact file 404s three"
+        .note("a repository with no grouping file and no pact file 404s two"
             + " times and is asked about the root tree three times in reply, once per absent file"
             + " — the root tree at the same commit is what tells an absent FILE from a missing"
             + " COMMIT")
@@ -446,9 +438,9 @@ public class ScanCycleIT {
     out(READ_SLUG, StoryTarget.GITHOST, "GET " + StoryCatalog.CATALOG_PATH + " -> 200");
 
     // The git host, in the order a scan makes them: one head resolution per repository, then every
-    // manifest at that commit, the grouping file, the repository file (qits-1784's) and the pact
-    // file (qits-1952's) — and the root-tree read that tells an absent FILE from a missing COMMIT,
-    // once for each of the three that a repository does not carry.
+    // manifest at that commit, the grouping file and the pact file (qits-1952's) — and the
+    // root-tree read that tells an absent FILE from a missing COMMIT, once for each of the two
+    // that a repository does not carry.
     out(READ_SLUG, StoryTarget.GITHOST, tree(StoryCatalog.REPOSITORY, "main", "200"));
     out(READ_SLUG, StoryTarget.GITHOST, blob(StoryCatalog.REPOSITORY, "pom.xml", "200"));
     out(READ_SLUG, StoryTarget.GITHOST, blob(StoryCatalog.REPOSITORY, "service/pom.xml", "200"));
@@ -459,10 +451,6 @@ public class ScanCycleIT {
         READ_SLUG,
         StoryTarget.GITHOST,
         blob(StoryCatalog.REPOSITORY, ".config/qits/maintenance.yml", "200"));
-    out(
-        READ_SLUG,
-        StoryTarget.GITHOST,
-        blob(StoryCatalog.REPOSITORY, ".config/qits/repository.yml", "200"));
     out(
         READ_SLUG,
         StoryTarget.GITHOST,
@@ -479,10 +467,6 @@ public class ScanCycleIT {
         READ_SLUG,
         StoryTarget.GITHOST,
         blob(StoryCatalog.SECOND_REPOSITORY, ".config/qits/maintenance.yml", "404"));
-    out(
-        READ_SLUG,
-        StoryTarget.GITHOST,
-        blob(StoryCatalog.SECOND_REPOSITORY, ".config/qits/repository.yml", "404"));
     out(
         READ_SLUG,
         StoryTarget.GITHOST,
@@ -542,7 +526,7 @@ public class ScanCycleIT {
     // an UNRESOLVED expression turned into a URL, a REACTOR sibling offered as an upgrade, an
     // external image ranked against a vendor's tags — would be a thirty-first edge, and no presence
     // check could see it.
-    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, READ_SLUG, 30);
+    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, READ_SLUG, 28);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG, READ_SLUG, List.of(StoryIdentities.OPERATOR, StoryTarget.SERVICE));
     // A person's identity arrives in a header the edge asserted, so nothing here re-asks the idp
@@ -583,10 +567,6 @@ public class ScanCycleIT {
     out(
         OUTAGE_SLUG,
         StoryTarget.GITHOST,
-        blob(StoryCatalog.REPOSITORY, ".config/qits/repository.yml", "200"));
-    out(
-        OUTAGE_SLUG,
-        StoryTarget.GITHOST,
         blob(StoryCatalog.REPOSITORY, ".config/qits/release.yml", "200"));
     out(
         OUTAGE_SLUG,
@@ -621,7 +601,7 @@ public class ScanCycleIT {
     // presence check could see its absence.
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.MIRROR);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, OUTAGE_SLUG, StoryTarget.CI);
-    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, OUTAGE_SLUG, 21);
+    ReportAssertions.assertEdgeCount(CATEGORY_SLUG, OUTAGE_SLUG, 20);
     ReportAssertions.assertOnlyEdgesFrom(
         CATEGORY_SLUG, OUTAGE_SLUG, List.of(StoryIdentities.OPERATOR, StoryTarget.SERVICE));
   }
