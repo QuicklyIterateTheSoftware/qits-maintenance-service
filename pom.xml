@@ -70,7 +70,7 @@
              hand-edit one to chase a release. -->
         <qits.deployments-golden-masters.version>2026.1211.125436</qits.deployments-golden-masters.version>
         <qits.artifacts-goservice-golden-masters.version>2026.1211.110532</qits.artifacts-goservice-golden-masters.version>
-        <qits.githost-golden-masters.version>2026.1210.192612</qits.githost-golden-masters.version>
+        <qits.githost-golden-masters.version>2026.1212.85620</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1211.202737</qits.idp-golden-masters.version>
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, served per
              handshake, so a new one needs no restart. -->
@@ -92,6 +92,7 @@
         <qits.toggles-service-pacts-qits-maintenance-service.version>2026.1126.203614</qits.toggles-service-pacts-qits-maintenance-service.version>
         <qits.artifacts-goservice-pacts-qits-maintenance-service.version>2026.1209.174224</qits.artifacts-goservice-pacts-qits-maintenance-service.version>
         <qits.artifacts-service-pacts-qits-maintenance-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-maintenance-service.version>
+        <qits.projects-service-pacts-qits-maintenance-service.version>2026.1201.221321</qits.projects-service-pacts-qits-maintenance-service.version>
         <!-- THE PLATFORM'S OWN MAVEN REPOSITORY, and this repo's artifacts from it: qits-db-core
              (PatientPgDriver, which the datasource opens every connection through, and
              DbRetry.inNewTx, which every write path runs in), qits-auth-core (the forward-auth
@@ -324,6 +325,13 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-artifacts-service-pacts-qits-maintenance-service</artifactId>
                 <version>${qits.artifacts-service-pacts-qits-maintenance-service.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: a consumer's pact, verified by
+                     ConsumerPactVerificationTest. -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-projects-service-pacts-qits-maintenance-service</artifactId>
+                <version>${qits.projects-service-pacts-qits-maintenance-service.version}</version>
             </dependency>
             <dependency>
                 <!-- Which postgres the embedded binaries ARE — 18.4.0, the tag the platform's own
