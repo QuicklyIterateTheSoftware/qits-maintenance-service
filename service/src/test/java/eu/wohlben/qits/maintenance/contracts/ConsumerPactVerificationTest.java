@@ -79,11 +79,41 @@ class ConsumerPactVerificationTest {
   }
 
   /**
-   * Empty: every pinned pact verifies. qits-projects-service 2026.1018.195756's two automation
-   * rows were here (their $.automations[*].failure matcher rejected an honest null); its
-   * 2026.1019.190811 pact carries the generator's fix and verifies them for real.
+   * Retired Java release-request automation interactions still carried by qits-projects-service's
+   * 2026.1201.221321 pact: qits-maintenance removed the automation engine in qits-3382, while the
+   * Java release code in qits-projects-service stays until epic qits-3369 retires it.
    */
-  static final List<KnownWrong> KNOWN_WRONG = List.of();
+  private static final String RETIRED_PROJECTS_REASON =
+      "Java release-request automations retired in qits-3382; qits-projects-service retires in"
+          + " epic qits-3369";
+
+  static final List<KnownWrong> KNOWN_WRONG =
+      List.of(
+          new KnownWrong(
+              "qits-projects-service",
+              "2026.1201.221321",
+              "AutomationRefresh.attempt (unattended): triggerReleaseRequestAutomations",
+              RETIRED_PROJECTS_REASON),
+          new KnownWrong(
+              "qits-projects-service",
+              "2026.1201.221321",
+              "AutomationRefresh.attempt: listReleaseRequestAutomations",
+              RETIRED_PROJECTS_REASON),
+          new KnownWrong(
+              "qits-projects-service",
+              "2026.1201.221321",
+              "AutomationRefresh.attempt: triggerReleaseRequestAutomations",
+              RETIRED_PROJECTS_REASON),
+          new KnownWrong(
+              "qits-projects-service",
+              "2026.1201.221321",
+              "approveReleaseRequest: listAutomationKinds",
+              RETIRED_PROJECTS_REASON),
+          new KnownWrong(
+              "qits-projects-service",
+              "2026.1201.221321",
+              "rerunReleaseRequestAutomation: runReleaseRequestAutomation",
+              RETIRED_PROJECTS_REASON));
 
   @Inject ProviderStates states;
 
@@ -93,6 +123,13 @@ class ConsumerPactVerificationTest {
   @BeforeEach
   void target(PactVerificationContext context, Pact pact, Interaction interaction) {
     String consumer = pact.getConsumer().getName();
+    for (KnownWrong wrong : KNOWN_WRONG) {
+      if (wrong.names(pact, interaction)) {
+        Assumptions.abort(
+            consumer + " " + wrong.version() + " '" + interaction.getDescription() + "': "
+                + wrong.reason());
+      }
+    }
     for (ProviderState state : interaction.getProviderStates()) {
       if (!states.names().contains(state.getName())) {
         fail(
@@ -116,13 +153,6 @@ class ConsumerPactVerificationTest {
                 + interaction.getDescription()
                 + "' carries no comments.references."
                 + key);
-      }
-    }
-    for (KnownWrong wrong : KNOWN_WRONG) {
-      if (wrong.names(pact, interaction)) {
-        Assumptions.abort(
-            consumer + " " + wrong.version() + " '" + interaction.getDescription() + "': "
-                + wrong.reason());
       }
     }
     context.setTarget(new CallerTarget(base.getHost(), base.getPort(), consumer));
