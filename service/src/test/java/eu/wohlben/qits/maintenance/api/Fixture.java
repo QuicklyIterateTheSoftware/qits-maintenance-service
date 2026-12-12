@@ -398,13 +398,15 @@ public final class Fixture {
   }
 
   /**
-   * {@code free} CI slots for bumps (qits-1769): one connected, unquarantined target of {@link
-   * #POOL_SLOTS} slots and no reservations, with the rest used by RUNNING CI leases.
+   * {@code free} release bump slots (qits-3828): one connected, unquarantined target offering
+   * {@link #POOL_SLOTS} * {@link SystemClient#BUMP_MEMORY_MB} MB of release memory, with the rest
+   * used by active release leases.
    */
   public static void scriptCiRoom(FakePeers peers, int free) {
-    int running = POOL_SLOTS - free;
-    scriptTargets(
-        peers, target("workstation", POOL_SLOTS, slots(0, 0, 0), slots(running, 0, 0), true, false));
+    int totalMb = POOL_SLOTS * SystemClient.BUMP_MEMORY_MB;
+    int freeMb = Math.max(0, free) * SystemClient.BUMP_MEMORY_MB;
+    int usedMb = Math.max(0, totalMb - freeMb);
+    scriptTargets(peers, target("workstation", true, false, totalMb, usedMb, freeMb));
   }
 
   /** qits-system's {@code GET /system/api/targets}, answering exactly these {@link #target}s. */
@@ -415,57 +417,48 @@ public final class Fixture {
         FakePeers.Scripted.ok("[" + String.join(",", targets) + "]"));
   }
 
-  /** Per-type slot counts, in qits-system's order: ci, workspace, desk. */
-  public static int[] slots(int ci, int workspace, int desk) {
-    return new int[] {ci, workspace, desk};
-  }
-
   /**
-   * One target as qits-system lists it — the fields the gate reads and a few it does not, so a
-   * reader that required more than the rule needs would be caught here.
+   * One target as qits-system lists it with {@code releaseMemory} (qits-3828).
    */
   public static String target(
       String name,
-      int slotsTotal,
-      int[] reservations,
-      int[] used,
       boolean connected,
-      boolean quarantined) {
+      boolean quarantined,
+      int releaseTotalMb,
+      int releaseUsedMb,
+      int releaseFreeMb) {
     return "{\"id\":\""
         + java.util.UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8))
         + "\",\"name\":\""
         + name
-        + "\",\"slotsTotal\":"
-        + slotsTotal
-        + ",\"reservations\":"
-        + byType(reservations)
-        + ",\"used\":"
-        + byType(used)
-        + ",\"connected\":"
+        + "\",\"connected\":"
         + connected
         + ",\"quarantined\":"
         + quarantined
-        + ",\"registered\":true}";
+        + ",\"releaseMemory\":{\"total\":"
+        + releaseTotalMb
+        + ",\"used\":"
+        + releaseUsedMb
+        + ",\"free\":"
+        + releaseFreeMb
+        + "},\"registered\":true}";
   }
 
   /**
-   * {@link #target}, with the per-type {@code maximums} qits-system answers since qits-2094: {@code
-   * ci} capped at {@code ciMaximum}, {@code workspace} and {@code desk} null (no cap) — the shape
-   * {@code ws-proof} answered live.
+   * One target as qits-system lists it with {@code releaseMemory: null} (offers no release room,
+   * e.g., {@code localhost}).
    */
-  public static String target(
-      String name,
-      int slotsTotal,
-      int[] reservations,
-      int[] used,
-      boolean connected,
-      boolean quarantined,
-      int ciMaximum) {
-    String target = target(name, slotsTotal, reservations, used, connected, quarantined);
-    return target.substring(0, target.length() - 1)
-        + ",\"maximums\":{\"ci\":"
-        + ciMaximum
-        + ",\"workspace\":null,\"desk\":null}}";
+  public static String targetWithoutReleaseMemory(
+      String name, boolean connected, boolean quarantined) {
+    return "{\"id\":\""
+        + java.util.UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        + "\",\"name\":\""
+        + name
+        + "\",\"connected\":"
+        + connected
+        + ",\"quarantined\":"
+        + quarantined
+        + ",\"releaseMemory\":null,\"registered\":true}";
   }
 
   private static String byType(int[] counts) {

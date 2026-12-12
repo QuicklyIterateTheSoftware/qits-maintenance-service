@@ -646,19 +646,18 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>Reproduction (qits-1769, 2026-10-31 12:23 UTC)</b>: eight CI runs going on the platform and
-   * nothing queued — which a configured cap of four read as busy — while target {@code workstation}
-   * had two of its slots free for CI. Running runs are in {@code used.ci} already, so they are not
-   * subtracted again: exactly two go.
+   * <b>Release memory room across multiple targets (qits-3828)</b>: {@code workstation} offers
+   * 24000 MB (6 bump units) with 16000 MB used and 8000 MB free (2 free units), while {@code lab}
+   * offers 16000 MB (4 bump units) completely used (0 free). Running leases are in {@code
+   * releaseMemory.used} already, so exactly two go.
    */
   @Test
   void eightRunningRunsAndATargetWithTwoFreeSlotsDispatchTwo() {
     fiveReady();
     Fixture.scriptTargets(
         peers,
-        Fixture.target(
-            "workstation", 6, Fixture.slots(2, 0, 0), Fixture.slots(4, 0, 0), true, false),
-        Fixture.target("lab", 4, Fixture.slots(0, 0, 0), Fixture.slots(4, 0, 0), true, false));
+        Fixture.target("workstation", true, false, 24000, 16000, 8000),
+        Fixture.target("lab", true, false, 16000, 16000, 0));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("DISPATCH", decision.outcome(), decision.summary());
@@ -669,7 +668,7 @@ class BumpDispatchTest {
     assertEquals(0, asks("catalog-qits-r3"));
   }
 
-  /** Every target full: CI_BUSY, saying how it counted, and nothing opened — until a slot frees. */
+  /** Every target full: CI_BUSY, saying how it counted, and nothing opened — until memory frees. */
   @Test
   void everyTargetFullIsBusyAndAFreedSlotOpensOne() {
     Fixture.scriptCiRoom(peers, 0);
@@ -677,8 +676,8 @@ class BumpDispatchTest {
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome());
     assertEquals(
-        "no CI slot is free for a bump: 0 free CI slot(s) of 4, 0 queued run(s) and 0 bump(s)"
-            + " waiting to reach qits-ci",
+        "no release room is free for a bump: 0 free release slot(s) of 4 (0 of 16000 MB), 0 queued"
+            + " run(s) and 0 bump(s) waiting",
         decision.summary());
     assertEquals(4, decision.capacity());
     assertEquals(0, decision.free());
@@ -690,9 +689,8 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>AN AUTOMATION ROW OF OURS STILL REQUESTED COUNTS AGAINST THE ROOM.</b> It is a build this
-   * service asked for that qits-ci has not accepted yet, so it is in no listing either peer answers.
-   * Once qits-ci accepts it, its lease is counted there and not again here.
+   * <b>AN AUTOMATION ROW OF OURS STILL REQUESTED COUNTS AGAINST THE ROOM.</b> Once it moves out of
+   * REQUESTED it stops being counted here.
    */
   @Test
   void aRequestedAutomationRowCountsAgainstTheRoom() {
@@ -723,13 +721,12 @@ class BumpDispatchTest {
     assertEquals(0, decision.free());
     assertEquals(1, decision.inFlight());
     assertTrue(
-        decision.summary().contains("1 free CI slot(s) of 4, 0 queued run(s) and 1 bump(s) waiting"),
+        decision
+            .summary()
+            .contains("1 free release slot(s) of 4 (4000 of 16000 MB), 0 queued run(s) and 1 bump(s) waiting"),
         decision.summary());
     assertTrue(dispatcher.tick().isEmpty());
 
-    // The targets are unchanged: only the row's own status moved, REQUESTED to dispatched, so it
-    // stops being counted here. It is enough that `requested` dropping to zero is what frees the
-    // room, not a coincidence of a roomier fixture.
     store.bumpDispatched(requested, "e-other", List.of("run-other"));
     assertEquals(1, dispatcher.explain(Instant.now()).free(), "a dispatched row is not counted twice");
     assertEquals(1, dispatcher.tick().size());
@@ -769,10 +766,9 @@ class BumpDispatchTest {
   void aQuarantinedOrDisconnectedTargetIsIgnored() {
     Fixture.scriptTargets(
         peers,
-        Fixture.target("quarantined", 8, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), true, true),
-        Fixture.target(
-            "disconnected", 8, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), false, false),
-        Fixture.target("full", 4, Fixture.slots(0, 0, 0), Fixture.slots(4, 0, 0), true, false));
+        Fixture.target("quarantined", true, true, 32000, 0, 32000),
+        Fixture.target("disconnected", false, false, 32000, 0, 32000),
+        Fixture.target("full", true, false, 16000, 16000, 0));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome(), decision.summary());
@@ -781,89 +777,56 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>Reproduction (qits-2094): A TARGET AT ITS CI MAXIMUM HAS NO ROOM</b>, however many of its
-   * slots are idle. Live, {@code ws-proof} answered 8 slots, {@code maximums.ci = 2} and both CI
-   * leases in use; the gate counted one free slot of seven, while qits-system would grant nothing
-   * there. The maximum caps the capacity too.
+   * <b>A TARGET WITH LESS FREE RELEASE MEMORY THAN ONE BUMP UNIT IS BUSY</b> (qits-3828), while a
+   * target offering {@code releaseMemory: null} contributes neither capacity nor room.
    */
   @Test
-  void aTargetAtItsCiMaximumIsBusy() {
+  void aTargetBelowOneBumpUnitOfFreeReleaseMemoryIsBusy() {
     Fixture.scriptTargets(
         peers,
-        Fixture.target(
-            "ws-proof", 8, Fixture.slots(0, 0, 0), Fixture.slots(2, 0, 0), true, false, 2));
+        Fixture.targetWithoutReleaseMemory("localhost", true, false),
+        Fixture.target("ws-proof", true, false, 12000, 9000, 3000));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome(), decision.summary());
-    assertEquals(2, decision.capacity());
+    assertEquals(3, decision.capacity());
     assertEquals(0, decision.free());
     assertTrue(dispatcher.tick().isEmpty());
     assertEquals(0, asks(Fixture.CATALOG_ID));
   }
 
   /**
-   * The maximum caps; it does not replace the slot rule. Below it the room is the smaller of the
-   * two, and a target that answers no {@code maximums} at all — every qits-system before qits-2094
-   * — is read exactly as before.
+   * <b>LIVE ESTATE SHAPE (qits-3828)</b>: {@code localhost} offers no release memory while {@code
+   * qits-laptop} (6000 MB), {@code ws-proof} (12000 MB) and {@code workstation} (24000 MB) offer
+   * 1 + 3 + 6 = 10 bump slots, even when their deprecated {@code maximums.ci} is 0.
    */
   @Test
-  void aCiMaximumCapsTheRoomAndATargetWithoutOneIsReadAsBefore() {
+  void releaseMemoryAcrossLiveEstateTargetsDispatchesBumps() {
     fiveReady();
     Fixture.scriptTargets(
         peers,
-        Fixture.target(
-            "ws-proof", 8, Fixture.slots(0, 0, 0), Fixture.slots(1, 0, 0), true, false, 3));
-    BumpDispatcher.Decision capped = dispatcher.explain(Instant.now());
-    assertEquals("DISPATCH", capped.outcome(), capped.summary());
-    assertEquals(3, capped.capacity());
-    assertEquals(2, capped.free(), "3 - 1 under the maximum, though 7 slots are idle");
+        Fixture.targetWithoutReleaseMemory("localhost", true, false),
+        Fixture.target("qits-laptop", true, false, 6000, 0, 6000),
+        Fixture.target("ws-proof", true, false, 12000, 4000, 8000),
+        Fixture.target("workstation", true, false, 24000, 20000, 4000));
 
-    Fixture.scriptTargets(
-        peers,
-        Fixture.target("ws-proof", 8, Fixture.slots(0, 0, 0), Fixture.slots(1, 0, 0), true, false));
-    BumpDispatcher.Decision uncapped = dispatcher.explain(Instant.now());
-    assertEquals(8, uncapped.capacity());
-    assertEquals(7, uncapped.free());
-  }
-
-  /**
-   * <b>WHAT IS RESERVED FOR THE OTHER TYPES AND NOT USED BY THEM STAYS FREE FOR THEM</b> — unless
-   * the reservations add up to more than the total, when qits-system's {@code SlotAllocator}
-   * ignores them and so does this (qits-1769 mirrors its {@code fits} exactly).
-   */
-  @Test
-  void reservationsAboveTheTotalAreIgnored() {
-    fiveReady();
-    // Σr = 0 + 2 + 1 = 3 ≤ 4: the three unused workspace/desk reservations leave one slot for CI.
-    Fixture.scriptTargets(
-        peers,
-        Fixture.target("reserved", 4, Fixture.slots(0, 2, 1), Fixture.slots(0, 0, 0), true, false));
-    BumpDispatcher.Decision honoured = dispatcher.explain(Instant.now());
-    assertEquals(1, honoured.free());
-    assertEquals(1, honoured.capacity());
-
-    // Σr = 0 + 3 + 2 = 5 > 4: ignored, every slot is free for CI.
-    Fixture.scriptTargets(
-        peers,
-        Fixture.target(
-            "overbooked", 4, Fixture.slots(0, 3, 2), Fixture.slots(0, 0, 0), true, false));
-    BumpDispatcher.Decision ignored = dispatcher.explain(Instant.now());
-    assertEquals(4, ignored.free());
-    assertEquals(4, ignored.capacity());
+    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
+    assertEquals("DISPATCH", decision.outcome(), decision.summary());
+    assertEquals(10, decision.capacity());
+    assertEquals(4, decision.free(), "1 + 2 + 1 free bump slots");
     assertEquals(4, dispatcher.tick().size());
   }
 
   /**
-   * <b>NO TARGET THAT COULD EVER HOST CI IS {@code NO_SLOTS}</b>, not a busy queue: none connected
-   * and unquarantined, or every slot of the ones that are reserved for other types.
+   * <b>NO TARGET OFFERING RELEASE MEMORY IS {@code NO_SLOTS}</b>, not a busy queue: none connected
+   * and unquarantined, or every eligible one has {@code releaseMemory: null}.
    */
   @Test
   void noTargetThatCanHostCiIsNoSlots() {
     Fixture.scriptTargets(
         peers,
-        Fixture.target("away", 6, Fixture.slots(0, 0, 0), Fixture.slots(0, 0, 0), false, false),
-        Fixture.target(
-            "agents-only", 2, Fixture.slots(0, 1, 1), Fixture.slots(0, 0, 0), true, false));
+        Fixture.target("away", false, false, 24000, 0, 24000),
+        Fixture.targetWithoutReleaseMemory("localhost", true, false));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("NO_SLOTS", decision.outcome());
@@ -895,16 +858,14 @@ class BumpDispatchTest {
     assertEquals(0, asks(Fixture.CATALOG_ID));
   }
 
-  /** A target missing what the rule needs is unreadable, never guessed as idle. */
+  /** A target missing {@code releaseMemory} is unreadable, never guessed as empty. */
   @Test
-  void aTargetMissingItsUsedCountsIsUnreadable() {
+  void aTargetMissingReleaseMemoryIsUnreadable() {
     Fixture.scriptCiQueueEmpty(peers);
     peers.answer(
         PeerTarget.SYSTEM,
         SystemClient.TARGETS_PATH,
-        FakePeers.Scripted.ok(
-            "[{\"name\":\"lab\",\"slotsTotal\":6,\"reservations\":{},\"connected\":true,"
-                + "\"quarantined\":false}]"));
+        FakePeers.Scripted.ok("[{\"name\":\"lab\",\"connected\":true,\"quarantined\":false}]"));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_UNREADABLE", decision.outcome());
@@ -1066,7 +1027,7 @@ class BumpDispatchTest {
     assertEquals("DISPATCH", decision.outcome());
     assertEquals(
         "the next 2 bumps are qits-ready-c, qits-knot-a (breaking a cycle, it waits on"
-            + " qits-knot-b) (4 of 4 CI slot(s) free for bumps)",
+            + " qits-knot-b) (4 of 4 release slot(s) free for bumps)",
         decision.summary());
 
     assertEquals(List.of("qits-ready-c", "qits-knot-a"), repositoriesOf(dispatcher.tick()));

@@ -1705,4 +1705,4 @@ paths:
         - qits:ci-run
 info:
   title: qits-platform-maintenance API
-  version: 2026.1211.163630
+  version: 2026.1212.2534

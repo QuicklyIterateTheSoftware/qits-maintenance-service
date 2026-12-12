@@ -64,13 +64,9 @@ import org.jboss.logging.Logger;
  * day, so the gate read busy while real slots were free (2026-10-31: 8 active against the cap,
  * nothing queued, and target {@code workstation} had 2 of its 6 slots free for CI). The room is now
  * read where the leases are granted: {@link SystemClient#targets()}, one read of {@code GET
- * /system/api/targets}. Per connected, unquarantined target, {@link SystemClient.Target#freeCi()} is
- * how many more CI leases qits-system's {@code SlotAllocator.fits} would grant there — {@code T −
- * n_total − Σ_{u≠ci} max(0, r[u] − n[u])}, or {@code T − n_total} when {@code Σ r > T} and the
- * reservations are ignored, floored at zero — and never more than the target's own CI maximum
- * leaves ({@code maximums.ci − used.ci}) where it declares one (qits-2094: {@code ws-proof}, 8 slots
- * with {@code maximums.ci = 2} and both in use, read as 1 free of 7 while qits-system would grant it
- * nothing). Then {@code free = max(0, Σ free_t − ciQueued − requested)}: the runs qits-ci already
+ * /system/api/targets}. Per connected, unquarantined target, {@link SystemClient.Target#freeRelease()}
+ * counts how many concurrent bumps fit into {@code releaseMemory.free} in units of {@link
+ * SystemClient#BUMP_MEMORY_MB} MB (qits-3828). Then {@code free = max(0, Σ free_t − ciQueued − requested)}: the runs qits-ci already
  * holds QUEUED claim that room first, and so does each of this service's own automation rows it has
  * not accepted yet (a {@code REQUESTED} row is in no listing either peer answers). Those rows are
  * also what the automation dispatch starts by the same read ({@link CiRoom}, qits-3233), which
@@ -221,8 +217,9 @@ public class BumpDispatcher {
    * @param outcome the short name of the gate that answered
    * @param summary the sentence for a person
    * @param inFlight automation rows not yet ended, or null when the gate answered before asking
-   * @param capacity how many CI leases the connected, unquarantined targets could hold at once
-   *     ({@link SystemClient.Targets#ciCapacity()}), null when it was not asked or could not be read
+   * @param capacity how many concurrent bumps the connected, unquarantined targets' release memory
+   *     could hold at once ({@link SystemClient.Targets#releaseCapacity()}), null when not asked or
+   *     unreadable
    * @param free how many bumps this tick may send — the targets' free CI slots minus qits-ci's
    *     queued runs minus our REQUESTED rows, floored at zero — null when it was not asked or could
    *     not be read
@@ -405,7 +402,7 @@ public class BumpDispatcher {
     if (capacity == 0) {
       return new Decision(
           "NO_SLOTS",
-          "no connected, unquarantined target can host a CI run ("
+          "no connected, unquarantined target offers release memory ("
               + targets.eligible().size()
               + " of "
               + targets.targets().size()
@@ -423,15 +420,19 @@ public class BumpDispatcher {
     if (free == 0) {
       return new Decision(
           "CI_BUSY",
-          "no CI slot is free for a bump: "
+          "no release room is free for a bump: "
               + poolFree
-              + " free CI slot(s) of "
+              + " free release slot(s) of "
               + capacity
-              + ", "
+              + " ("
+              + targets.releaseMemoryFreeMb()
+              + " of "
+              + targets.releaseMemoryTotalMb()
+              + " MB), "
               + ciQueued
               + " queued run(s) and "
               + requested
-              + " bump(s) waiting to reach qits-ci",
+              + " bump(s) waiting",
           inFlight,
           capacity,
           0,
@@ -477,7 +478,7 @@ public class BumpDispatcher {
             + free
             + " of "
             + capacity
-            + " CI slot(s) free for bumps)",
+            + " release slot(s) free for bumps)",
         inFlight,
         capacity,
         free,

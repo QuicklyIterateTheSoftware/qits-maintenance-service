@@ -2,45 +2,55 @@ package eu.wohlben.qits.maintenance.bump;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@link SystemClient.Target}'s CI room under a per-type maximum (qits-2094): the slot rule
- * qits-1769 mirrors from qits-system's {@code SlotAllocator}, capped by {@code maximums.ci} where a
- * target declares one. Live, {@code ws-proof} answered 8 slots, {@code maximums.ci = 2} and both CI
- * leases in use — no room by qits-system's rule — and the gate counted one free slot of seven.
+ * {@link SystemClient.Target}'s release room from {@code releaseMemory} (qits-3828): bump capacity
+ * and free room are derived from each connected, unquarantined target's release memory in units of
+ * {@link SystemClient#BUMP_MEMORY_MB} MB rather than deprecated {@code ci} slots.
  */
 class SystemTargetTest {
 
-  private static SystemClient.Target target(
-      int total, Map<String, Integer> used, Map<String, Integer> maximums) {
-    return new SystemClient.Target("ws-proof", total, Map.of(), used, true, false, maximums);
+  private static SystemClient.Target target(int totalMb, int usedMb, int freeMb) {
+    return new SystemClient.Target(
+        "ws-proof", true, false, new SystemClient.ReleaseMemory(totalMb, usedMb, freeMb));
   }
 
   @Test
-  void aTargetAtItsCiMaximumHasNoRoom() {
-    SystemClient.Target target = target(8, Map.of("ci", 2, "workspace", 1), Map.of("ci", 2));
-    assertEquals(0, target.freeCi());
-    assertEquals(2, target.ciCapacity());
+  void aTargetWithoutReleaseMemoryOffersNoRoom() {
+    SystemClient.Target target = new SystemClient.Target("localhost", true, false, null);
+    assertEquals(0, target.freeRelease());
+    assertEquals(0, target.releaseCapacity());
+    assertEquals(0, target.releaseMemoryTotalMb());
+    assertEquals(0, target.releaseMemoryFreeMb());
   }
 
   @Test
-  void belowItsMaximumTheSmallerOfTheTwoCounts() {
-    assertEquals(2, target(8, Map.of("ci", 1), Map.of("ci", 3)).freeCi(), "3 - 1, not 7");
-    assertEquals(1, target(4, Map.of("ci", 1, "workspace", 2), Map.of("ci", 3)).freeCi(), "4 - 3");
+  void freeAndCapacityAreCountedInBumpMemoryUnits() {
+    SystemClient.Target laptop = target(6000, 0, 6000);
+    assertEquals(1, laptop.releaseCapacity());
+    assertEquals(1, laptop.freeRelease());
+
+    SystemClient.Target wsProof = target(12000, 4000, 8000);
+    assertEquals(3, wsProof.releaseCapacity());
+    assertEquals(2, wsProof.freeRelease());
+
+    SystemClient.Target workstation = target(24000, 12000, 12000);
+    assertEquals(6, workstation.releaseCapacity());
+    assertEquals(3, workstation.freeRelease());
   }
 
   @Test
-  void usedAboveTheMaximumIsNoRoomRatherThanNegative() {
-    assertEquals(0, target(8, Map.of("ci", 3), Map.of("ci", 2)).freeCi());
+  void freeBelowOneBumpUnitIsZeroRoom() {
+    SystemClient.Target busy = target(12000, 9000, 3000);
+    assertEquals(3, busy.releaseCapacity());
+    assertEquals(0, busy.freeRelease());
   }
 
   @Test
-  void noMaximumOrOneForAnotherTypeLeavesTheSlotRuleAlone() {
-    assertEquals(6, target(8, Map.of("ci", 2), Map.of()).freeCi());
-    assertEquals(8, target(8, Map.of("ci", 2), Map.of()).ciCapacity());
-    assertEquals(6, target(8, Map.of("ci", 2), Map.of("workspace", 1)).freeCi());
-    assertEquals(8, target(8, Map.of("ci", 2), Map.of("workspace", 1)).ciCapacity());
+  void zeroOrNegativeTotalOffersNoRoomEvenIfFreeIsPositive() {
+    SystemClient.Target zero = target(0, 0, 4000);
+    assertEquals(0, zero.releaseCapacity());
+    assertEquals(0, zero.freeRelease());
   }
 }
