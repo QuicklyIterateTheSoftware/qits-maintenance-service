@@ -142,9 +142,7 @@ class ProjectsPactFileTest {
           interaction.path("comments").path("references").path("qits-call").path("operationId").asText();
       JsonNode response = interaction.path("response");
       switch (operation) {
-        case ProjectsContract.ADD_WORK_COMMENT,
-            ProjectsContract.SET_WORK_STATUS,
-            ProjectsContract.WITHDRAW_RELEASE_REQUEST -> {
+        case ProjectsContract.ADD_WORK_COMMENT, ProjectsContract.SET_WORK_STATUS -> {
           assertTrue(response.path("body").isMissingNode(), operation + " binds a body");
           assertTrue(response.path("headers").path("Content-Type").isMissingNode(), operation);
         }

@@ -459,8 +459,8 @@ public final class StoryCatalog {
    * steps rather than a second fixture.
    */
   public static void arm() {
-    // qits-projects is started for the release ask only: the catalog is the githost's (qits-3387).
-    StoryPeers.named(StoryTarget.PROJECTS);
+    // qits-release is started for the release ask only: the catalog is the githost's (qits-3387).
+    StoryPeers.named(StoryTarget.RELEASE);
     StoryPeers githost = StoryPeers.named(StoryTarget.GITHOST);
     StoryPeers artifacts = StoryPeers.named(StoryTarget.ARTIFACTS);
     StoryPeers mirror = StoryPeers.named(StoryTarget.MIRROR);

@@ -227,8 +227,8 @@ class ScanReconciliationTest {
   void anUnreadableRequestListingNeverFailsTheScan() {
     seedTheGhost("2026.811.1");
     peers.answer(
-        PeerTarget.PROJECTS,
-        "/projects/api/repositories/r-" + GHOST + "/release-requests",
+        PeerTarget.RELEASE,
+        "/release/api/repositories/r-" + GHOST + "/release-requests",
         FakePeers.Scripted.unreachable("connection refused"));
 
     catalogListingUndeclaring(GHOST, Fixture.REPOSITORY);
@@ -463,7 +463,7 @@ class ScanReconciliationTest {
       json.append("{\"kind\":\"BRANCH\",\"name\":\"").append(sources[i]).append("\"}");
     }
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         requests + "/" + requestId,
         FakePeers.Scripted.ok(json.append("]}}").toString()));
   }

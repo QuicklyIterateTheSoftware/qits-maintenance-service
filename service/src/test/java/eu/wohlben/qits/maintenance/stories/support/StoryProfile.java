@@ -167,14 +167,15 @@ public class StoryProfile extends PackagedSurfaceIT.PackagedUnderTarget {
     Map<String, String> overrides = new LinkedHashMap<>(super.getConfigOverrides());
 
     // Every shipped peer address expands QITS_DOMAIN, which has no default and which failsafe keeps
-    // out of the forked JVM (pom.xml) — so the launched artifact is given one (qits-1424). The two
-    // peers no story stands in for (deployments, system) then name a host that resolves nowhere,
-    // which is the posture a dead alias used to give them.
+    // out of the forked JVM (pom.xml) — so the launched artifact is given one (qits-1424). The
+    // peers no story stands in for (deployments, system, and qits-projects since the release ask
+    // moved to qits-release, qits-3841) then name a host that resolves nowhere, which is the
+    // posture a dead alias used to give them.
     overrides.put("QITS_DOMAIN", "example.test");
     overrides.put("QITS_RESOURCE_DB_URL", databaseUrl());
     overrides.put("QITS_RESOURCE_EVENTSTREAM_URL", eventstreamUrl());
 
-    overrides.put("qits.maintenance.targets.projects-url", url(StoryTarget.PROJECTS));
+    overrides.put("qits.maintenance.targets.release-url", url(StoryTarget.RELEASE));
     overrides.put("qits.maintenance.targets.githost-url", url(StoryTarget.GITHOST));
     overrides.put(
         "qits.maintenance.registries.maven-url",

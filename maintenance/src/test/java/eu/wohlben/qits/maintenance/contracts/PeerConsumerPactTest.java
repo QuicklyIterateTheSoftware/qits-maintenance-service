@@ -49,6 +49,7 @@ class PeerConsumerPactTest {
           "qits-artifacts-goservice", ArtifactsContract.CONTRACT,
           "qits-githost-goservice", GitHostContract.CONTRACT,
           "qits-mirror-service", MirrorContract.CONTRACT,
+          "qits-release-service", ReleaseContract.CONTRACT,
           "qits-system-service", SystemContract.CONTRACT);
 
   @TestFactory

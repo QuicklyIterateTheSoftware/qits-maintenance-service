@@ -21,16 +21,21 @@ package eu.wohlben.qits.maintenance.peer;
 public enum PeerTarget {
 
   /**
-   * qits-projects — the RELEASE ASK, since the release door was retired, and the SBOM check's
-   * tickets. The catalog moved to {@link #GITHOST} (qits-3387).
-   *
-   * <p>A bump that ends SUCCEEDED opens a release request here on the branch it just pushed:
-   * {@code POST /projects/api/repositories/<repoId>/release-requests}, addressed by the catalog row's
-   * own id. See {@link eu.wohlben.qits.maintenance.bump.ReleaseRequestClient}. It is the same
-   * credential every peer read already mints — the route admits {@code qits:system}, which is what
-   * {@link PeerClient} presents — so the write cost this service nothing a read did not already have.
+   * qits-projects — the SBOM check's tickets ({@code /work…}). The catalog moved to {@link #GITHOST}
+   * (qits-3387) and the release ask to {@link #RELEASE} (qits-3841).
    */
   PROJECTS("qits.maintenance.targets.projects-url"),
+
+  /**
+   * qits-release — the RELEASE ASK and every other release-request call (qits-3841; the routes
+   * left qits-projects at the qits-3381 cutover). A bump opens a main-only release request here:
+   * {@code POST /release/api/repositories/<repoId>/release-requests}, addressed by the catalog row's
+   * own id, and the dispatcher reads, joins and withdraws requests under the same collection. See
+   * {@link eu.wohlben.qits.maintenance.bump.ReleaseRequestClient}. It is the same credential every
+   * peer read already mints — the routes admit {@code qits:system}, which is what {@link PeerClient}
+   * presents.
+   */
+  RELEASE("qits.maintenance.targets.release-url"),
 
   /**
    * qits-githost — the manifests, read at one revision per repository, and since qits-3387 the

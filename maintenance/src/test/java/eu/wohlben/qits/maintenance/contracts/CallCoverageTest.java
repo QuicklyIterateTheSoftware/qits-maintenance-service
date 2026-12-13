@@ -69,7 +69,13 @@ class CallCoverageTest {
           LatestResolver.class.getSimpleName() + "#published",
           "the maven-metadata.xml read resolve(MAVEN, …) makes, and nothing in this service calls it",
           ReleaseRequestClient.class.getSimpleName() + "#requestMainOnly",
-          "requestRelease with the repository's main branch: the same createReleaseRequest call");
+          "requestRelease with the repository's main branch: the same createReleaseRequest call",
+          ReleaseRequestClient.class.getSimpleName() + "#requestRelease",
+          "qits-release records createReleaseRequest with a body of branch alone, and the ask"
+              + " always sends priority too (qits-3841, see ReleaseContract)",
+          ReleaseRequestClient.class.getSimpleName() + "#history",
+          "qits-release records listRepositoryReleaseRequests with no ?state=all (qits-3841, see"
+              + " ReleaseContract)");
 
   /** The classes whose token mint the qits-idp pact rows: the one {@code qits} oidc client. */
   static final Set<Class<?>> MINTED_BY_IDP_CONTRACT = Set.of(PeerTokens.class);
@@ -80,6 +86,7 @@ class CallCoverageTest {
   static String provider(PeerTarget target) {
     return switch (target) {
       case PROJECTS -> GoldenMasters.PROVIDER;
+      case RELEASE -> ReleaseContract.RELEASE.repository();
       case GITHOST -> GitHostContract.GITHOST.repository();
       case DEPLOYMENTS -> DeploymentsContract.DEPLOYMENTS.repository();
       case SYSTEM -> SystemContract.SYSTEM.repository();

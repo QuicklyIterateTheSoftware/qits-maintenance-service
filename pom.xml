@@ -78,6 +78,9 @@
         <qits.certificates-golden-masters.version>2026.1211.95247</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1211.114629</qits.system-golden-masters.version>
+        <!-- qits-release (qits-3841): every release-request call, since qits-projects stopped
+             serving them (contracts/ReleaseContract). -->
+        <qits.release-golden-masters.version>2026.1213.70639</qits.release-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
@@ -277,6 +280,12 @@
                 <groupId>${project.groupId}</groupId>
                 <artifactId>qits-system-golden-masters</artifactId>
                 <version>${qits.system-golden-masters.version}</version>
+            </dependency>
+            <dependency>
+                <!-- Test scope at every declaration site: recordings a test reads, never code. -->
+                <groupId>${project.groupId}</groupId>
+                <artifactId>qits-release-golden-masters</artifactId>
+                <version>${qits.release-golden-masters.version}</version>
             </dependency>
             <dependency>
                 <!-- Test scope at every declaration site. -->

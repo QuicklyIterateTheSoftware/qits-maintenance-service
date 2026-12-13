@@ -292,7 +292,7 @@ public class MaintenanceRefusalIT {
     // that pays most is qits-ci: nothing refused here may reach a pipeline.
     ReportAssertions.assertEdgeCount(CATEGORY_SLUG, MALFORMED_SLUG, 4);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.GITHOST);
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.PROJECTS);
+    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.RELEASE);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.ARTIFACTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, MALFORMED_SLUG, StoryTarget.MIRROR);
     ReportAssertions.assertOnlyEdgesFrom(

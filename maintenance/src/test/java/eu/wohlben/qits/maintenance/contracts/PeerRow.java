@@ -1,5 +1,6 @@
 package eu.wohlben.qits.maintenance.contracts;
 
+import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.bump.SystemClient;
 import eu.wohlben.qits.maintenance.bump.changelog.ChangelogClient;
 import eu.wohlben.qits.maintenance.catalog.CatalogReader;
@@ -69,7 +70,8 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
       GitHostRefs refs,
       GitHostReader git,
       PactJars pactJars,
-      CatalogReader catalog) {
+      CatalogReader catalog,
+      ReleaseRequestClient releases) {
 
     static Peers over(PeerClient peers) {
       return new Peers(
@@ -85,7 +87,8 @@ record PeerRow(GoldenInteraction interaction, Call call, List<GoldenInteraction>
           Clients.wire(new GitHostRefs(), peers),
           Clients.wire(new GitHostReader(), peers),
           Clients.wire(new PactJars(), peers),
-          Clients.wire(new CatalogReader(), peers));
+          Clients.wire(new CatalogReader(), peers),
+          Clients.wire(new ReleaseRequestClient(), peers));
     }
   }
 

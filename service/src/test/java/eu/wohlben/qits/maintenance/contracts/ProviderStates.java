@@ -1140,7 +1140,7 @@ public class ProviderStates {
     // Owed since the scan found it so (qits-2094): the stamp a tick would have written.
     store.recordOwed(Set.of(REPOSITORY), Set.of(), SCANNED);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         ReleaseRequestClient.REQUESTS_PATH_PREFIX
             + REPOSITORY_ID
             + ReleaseRequestClient.REQUESTS_PATH_SUFFIX,

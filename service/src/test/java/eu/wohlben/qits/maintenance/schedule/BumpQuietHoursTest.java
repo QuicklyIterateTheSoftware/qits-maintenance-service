@@ -76,7 +76,7 @@ class BumpQuietHoursTest {
     Fixture.scriptBranchAbsent(peers);
     Fixture.scriptCiQueueEmpty(peers);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         Fixture.RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.ok(
             "{\"requests\":[],\"request\":{\"id\":\"8e1f0c3a-2b4d-4e6f-8a9b-0c1d2e3f4a5b\","

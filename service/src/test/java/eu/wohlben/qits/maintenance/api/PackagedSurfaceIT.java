@@ -130,6 +130,7 @@ public class PackagedSurfaceIT {
           // the launched artifact refuses to boot (qits-1424). Never dialled — every peer is dead.
           Map.entry("QITS_DOMAIN", "example.test"),
           Map.entry("qits.maintenance.targets.projects-url", dead),
+          Map.entry("qits.maintenance.targets.release-url", dead),
           Map.entry("qits.maintenance.targets.githost-url", dead),
           Map.entry("qits.maintenance.targets.deployments-url", dead),
           Map.entry("qits.maintenance.targets.system-url", dead),

@@ -404,7 +404,7 @@ public class TokenValidationBootstrapIT {
     // idp, the listing, the store), plus a directed negative per peer. Every one of those five is UP and answering in this catalogue, which is what makes
     // the absence a decision rather than a limitation.
     ReportAssertions.assertEdgeCount(CATEGORY, ACCEPTED_SLUG, 4);
-    ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.PROJECTS);
+    ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.RELEASE);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.GITHOST);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.ARTIFACTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY, ACCEPTED_SLUG, StoryTarget.MIRROR);

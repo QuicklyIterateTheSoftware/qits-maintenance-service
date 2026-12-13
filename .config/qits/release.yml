@@ -38,6 +38,9 @@ contracts:
     qits-events-service: { packages: [maven] }
     qits-mirror-service: { packages: [maven] }
     qits-system-service: { packages: [maven] }
+    # Every release-request call (qits-3841, contracts/ReleaseContract): qits-projects no longer
+    # serves those routes, so they left the qits-projects pact.
+    qits-release-service: { packages: [maven] }
 # THE SITE IS SPELLED, AND IT NAMES THE COMPONENT. `true` derives it from the REPOSITORY name,
 # which would put the retired tier modifier in a storage id and then MOVE that id the day the
 # repository is renamed — a bundle's history stranded under a name nothing publishes to any

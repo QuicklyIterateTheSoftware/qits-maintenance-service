@@ -107,7 +107,7 @@ public final class StoryNetwork {
    */
   public static void install() {
     NetworkTaps.restAssured(StoryTarget.SERVICE);
-    farSide(StoryTarget.PROJECTS);
+    farSide(StoryTarget.RELEASE);
     farSide(StoryTarget.GITHOST);
     farSide(StoryTarget.ARTIFACTS);
     farSide(StoryTarget.MIRROR);

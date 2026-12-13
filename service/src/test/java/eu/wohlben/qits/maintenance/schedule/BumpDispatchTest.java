@@ -122,7 +122,7 @@ class BumpDispatchTest {
   private void answersMainOnly(String catalogId, String repository) {
     String id = requestIdOf(repository);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         collection(catalogId),
         FakePeers.Scripted.ok(
             "{\"requests\":[],\"request\":{\"id\":\"" + id + "\",\"state\":\"PENDING\"}}"));
@@ -132,7 +132,7 @@ class BumpDispatchTest {
   /** What qits-projects says one request is now. */
   private void requestIs(String catalogId, String requestId, String state) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         collection(catalogId) + "/" + requestId,
         FakePeers.Scripted.ok(
             "{\"request\":{\"id\":\"" + requestId + "\",\"state\":\"" + state + "\"}}"));
@@ -220,7 +220,7 @@ class BumpDispatchTest {
   void anOpenRequestOfAnyKindHoldsItsRepository() {
     Fixture.scriptCiQueueEmpty(peers);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         Fixture.RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.ok(
             "{\"requests\":[{\"id\":\"a-persons\",\"state\":\"PENDING\",\"mergedSha\":null}]}"));
@@ -236,7 +236,7 @@ class BumpDispatchTest {
   private void scriptListing(String catalogId, String repository, String requestsJson) {
     String id = requestIdOf(repository);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         collection(catalogId),
         FakePeers.Scripted.ok(
             "{\"requests\":"
@@ -344,7 +344,7 @@ class BumpDispatchTest {
   void anUnreadableListingHolds() {
     Fixture.scriptCiQueueEmpty(peers);
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         Fixture.RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.unreachable("connection refused"));
 

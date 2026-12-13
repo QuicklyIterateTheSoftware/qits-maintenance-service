@@ -1,7 +1,6 @@
 package eu.wohlben.qits.maintenance.contracts;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import au.com.dius.pact.consumer.dsl.DslPart;
@@ -10,7 +9,6 @@ import au.com.dius.pact.consumer.dsl.PactDslJsonBody;
 import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.V4Pact;
 import com.fasterxml.jackson.databind.JsonNode;
-import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
 import eu.wohlben.qits.maintenance.sbomcheck.TicketClient;
 import eu.wohlben.qits.maintenance.testing.contracts.GoldenMasters;
 import eu.wohlben.qits.maintenance.testing.contracts.GoldenMasters.Trigger;
@@ -26,24 +24,14 @@ import java.util.function.Supplier;
  * pacts/qits-maintenance-service_qits-projects-service.json}) are built from, so the file and the
  * verified behaviour cannot drift apart.
  *
- * <p><b>One row per (trigger, call).</b> The trigger names the scheduled method (or the bus event)
- * whose path makes the call — this consumer's own trigger vocabulary:
+ * <p><b>One row per (trigger, call).</b> The trigger names the scheduled method whose path makes
+ * the call — this consumer's own trigger vocabulary: {@code SbomCheckService.file} / {@code
+ * .closeIfResolved}, the daily SBOM check's ticket doors ({@link TicketClient}): file, read,
+ * comment, drop.
  *
- * <ul>
- *   <li>{@code SbomCheckService.file} / {@code .closeIfResolved} — the daily SBOM check's ticket
- *       doors ({@link TicketClient}): file, read, comment, drop;
- *   <li>{@code BumpService.sweep} — a finished bump: {@link ReleaseRequestClient#state} (has the
- *       fold moved?) and {@link ReleaseRequestClient#withdraw} (nothing left to bump);
- *   <li>{@code BumpDispatcher.tick} — {@link ReleaseRequestClient#openRequests}, to find a request
- *       to join;
- *   <li>the {@code triggerReleaseRequestAutomations} and {@code runReleaseRequestAutomation} doors —
- *       {@link ReleaseRequestClient#state}, for the branch the request is folded onto (qits-1158);
- *       the re-run also for its state and fold;
- *   <li>{@code AutomationBranchSweep.sweep} — {@link ReleaseRequestClient#state}, to tell a closed
- *       request's automation branch from a live one;
- *   <li>the {@code SoftwareRelease} and {@code SCMRelease} events — {@code UpstreamReplan}'s
- *       {@link ReleaseRequestClient#openRequests}.
- * </ul>
+ * <p><b>The release-request rows are not here any more</b> (qits-3841). qits-projects no longer
+ * serves those routes; {@link eu.wohlben.qits.maintenance.bump.ReleaseRequestClient} calls
+ * qits-release, and its rows are {@code ReleaseContract}'s, against qits-release's golden masters.
  *
  * <p><b>Each row binds only what its client reads</b> ({@code consumes}, see {@link
  * GoldenMasters#interaction(PactBuilder, String, String, Trigger, DslPart, List)}); a row whose
@@ -55,13 +43,7 @@ import java.util.function.Supplier;
  * target.</b> {@link TicketClient#drop} reads only the status, so any recorded {@code
  * setWorkStatus} 200 proves what it depends on.
  *
- * <p><b>{@code request.conflict} is not bound.</b> {@link ReleaseRequestClient#state} reads it, as
- * the object qits-projects answers, only when {@code detail} is null; no recorded state answers a
- * conflict without a {@code detail}, so no row reaches that read.
- *
- * <p><b>No call is pending</b> ({@link #PENDING} is empty): the history read of a release whose
- * request went obsolete mid-publish, the last row that waited, binds qits-projects' recorded state
- * {@value #A_REPOSITORY_WITH_A_TAGGED_RELEASE_WHOSE_REQUEST_WENT_OBSOLETE_MID_PUBLISH}.
+ * <p><b>No call is pending</b> ({@link #PENDING} is empty).
  */
 final class ProjectsContract {
 
@@ -69,31 +51,10 @@ final class ProjectsContract {
   static final String A_MAINTENANCE_TICKET_IN_DETAIL = "a maintenance ticket in detail";
   static final String A_TICKET_WITH_A_COMMENT = "a ticket with a comment";
   static final String A_REPORTED_TICKET = "a reported ticket";
-  static final String A_RELEASE_REQUEST_AWAITING_APPROVAL = "a release request awaiting approval";
-  static final String A_WITHDRAWN_RELEASE_REQUEST = "a withdrawn release request";
-  static final String A_REPOSITORY_WITH_A_BRANCH_TO_RELEASE =
-      "a repository with a branch to release";
-  static final String A_RELEASE_REQUEST_OPEN_TO_ANOTHER_BRANCH =
-      "a release request open to another branch";
-  static final String A_REPOSITORY_WITH_A_RELEASE_NOT_MERGED_TO_MAIN =
-      "a repository with a release not merged to main";
-  static final String A_REPOSITORY_WITH_A_TAGGED_RELEASE_WHOSE_REQUEST_WENT_OBSOLETE_MID_PUBLISH =
-      "a repository with a tagged release whose request went obsolete mid-publish";
-
   static final String CREATE_WORK = "createWork";
   static final String GET_WORK = "getWork";
   static final String ADD_WORK_COMMENT = "addWorkComment";
   static final String SET_WORK_STATUS = "setWorkStatus";
-  static final String GET_RELEASE_REQUEST = "getReleaseRequest";
-  static final String LIST_REPOSITORY_RELEASE_REQUESTS = "listRepositoryReleaseRequests";
-  static final String WITHDRAW_RELEASE_REQUEST = "withdrawReleaseRequest";
-  static final String CREATE_RELEASE_REQUEST = "createReleaseRequest";
-  static final String ADD_RELEASE_REQUEST_SOURCE = "addReleaseRequestSource";
-
-  /** The branches the two release-request states seed: what a bump would have pushed. */
-  private static final String BUMP_BRANCH = "feature/export";
-
-  private static final String JOINED_BRANCH = "fix/rounding";
 
   private static final String TITLE = "SBOM missing for left-pad (npm)";
   private static final String IMPETUS =
@@ -106,8 +67,6 @@ final class ProjectsContract {
   private static final String CLOSING_TEXT =
       "Resolved: every version listed here now has an ingested SBOM or is no longer in"
           + " qits-artifacts (1.0.0: INGESTED). Closed by qits-maintenance's SBOM check.";
-  private static final String WITHDRAW_REASON =
-      "nothing is left to bump: every pin the request carried is current";
 
   /** {@code createWork}: the new ticket's id and qualified id. ({@code slug} is read only when
    * {@code qualifiedId} is missing, which qits-projects never answers.) */
@@ -116,56 +75,8 @@ final class ProjectsContract {
   /** {@code getWork}: whether the ticket is still open, and still a MAINTENANCE one. */
   static final List<String> TICKET_STATE = List.of("status", "ticketType");
 
-  /**
-   * {@link ReleaseRequestClient#state}: the request's state, why, its fold, the branch it is folded
-   * onto, its branches. ({@code qualifiedId} is read too, and is not bound: no pinned golden master
-   * records it yet, and an absent one reads as none.)
-   */
-  static final List<String> RELEASE_STATE =
-      List.of(
-          "request.state",
-          "request.detail",
-          "request.mergedSha",
-          "request.backingBranch",
-          "request.sources[].kind",
-          "request.sources[].name");
-
-  /** {@link ReleaseRequestClient#openRequests}: each request's id, state, fold and CI gate. */
-  static final List<String> OPEN_REQUESTS =
-      List.of(
-          "requests[].id",
-          "requests[].state",
-          "requests[].mergedSha",
-          "requests[].gates[kind=CI].kind",
-          "requests[].gates[kind=CI].state");
-
   /** The status alone. */
   static final List<String> STATUS_ONLY = List.of();
-
-  /** {@link ReleaseRequestClient#requestRelease}: the new request's id and state. */
-  static final List<String> OPENED = List.of("request.id", "request.state");
-
-  /** {@link ReleaseRequestClient#join}: the request's state after the join. */
-  static final List<String> JOINED = List.of("request.state");
-
-  /**
-   * {@link ReleaseRequestClient#history}: each request that cut a version. ({@code
-   * pipeline.phases[]} is read too, and is not bound: no pinned state records a publish run.)
-   */
-  static final List<String> HISTORY =
-      List.of("requests[].id", "requests[].version", "requests[].state");
-
-  /**
-   * {@link ReleaseRequestClient#history} where a cut request's publish matters (qits-1133): the
-   * history's own fields plus the {@code PUBLISH} phase off {@code pipeline.phases[]}.
-   */
-  static final List<String> HISTORY_WITH_PUBLISH =
-      List.of(
-          "requests[].id",
-          "requests[].version",
-          "requests[].state",
-          "requests[].pipeline.phases[].phase",
-          "requests[].pipeline.phases[].state");
 
   /** What the consumer does with its clients for one row, asserting what that code path reads. */
   @FunctionalInterface
@@ -221,118 +132,6 @@ final class ProjectsContract {
   private static final Call DROP =
       (clients, params) -> clients.tickets().drop(params.get("qualifiedId"));
 
-  /** {@code GET …/release-requests/{requestId}}: the request's state, fold and branch sources. */
-  private static Call releaseState(String state) {
-    return (clients, params) -> {
-      ReleaseRequestClient.ReleaseState read =
-          clients.releases().state(params.get("repositoryId"), params.get("requestId"));
-      JsonNode recorded = GoldenMasters.json(state, GET_RELEASE_REQUEST).path("request");
-      assertTrue(read.readable(), read.sentence());
-      assertEquals(recorded.path("state").asText(), read.state());
-      assertEquals(textOrNull(recorded.path("mergedSha")), read.mergedSha());
-      assertEquals(textOrNull(recorded.path("backingBranch")), read.backingBranch());
-      // The mock serves every element of an array as the one merged template, so the names
-      // repeat; what the contract proves is that each BRANCH source comes back as a branch name.
-      int sources = recorded.path("sources").size();
-      assertEquals(sources, read.branches().size());
-      read.branches().forEach(name -> assertFalse(name.isBlank()));
-    };
-  }
-
-  /** {@code GET …/release-requests}: the repository's open requests and their CI gate. */
-  private static final Call OPEN =
-      (clients, params) -> {
-        ReleaseRequestClient.Listing listing =
-            clients.releases().openRequests(params.get("repositoryId"));
-        assertTrue(listing.readable(), listing.error());
-        JsonNode recorded =
-            GoldenMasters.json(A_RELEASE_REQUEST_AWAITING_APPROVAL, LIST_REPOSITORY_RELEASE_REQUESTS)
-                .path("requests")
-                .path(0);
-        assertEquals(1, listing.requests().size());
-        ReleaseRequestClient.Listed listed = listing.requests().get(0);
-        assertEquals(recorded.path("id").asText(), listed.id());
-        assertEquals(recorded.path("state").asText(), listed.state());
-        assertEquals(recorded.path("mergedSha").asText(), listed.mergedSha());
-        assertEquals("PASSED", listed.ciGate());
-      };
-
-  /** {@code POST …/release-requests/{requestId}/withdraw}: a bump request with nothing left. */
-  private static final Call WITHDRAW =
-      (clients, params) -> {
-        ReleaseRequestClient.RequestResult result =
-            clients
-                .releases()
-                .withdraw(params.get("repositoryId"), params.get("requestId"), WITHDRAW_REASON);
-        assertEquals(ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome());
-      };
-
-  /** {@code POST …/release-requests}: a pushed bump branch asks for its release. */
-  private static final Call OPEN_REQUEST =
-      (clients, params) -> {
-        ReleaseRequestClient.RequestResult result =
-            clients.releases().requestRelease(params.get("repositoryId"), BUMP_BRANCH);
-        JsonNode recorded =
-            GoldenMasters.json(A_REPOSITORY_WITH_A_BRANCH_TO_RELEASE, CREATE_RELEASE_REQUEST)
-                .path("request");
-        assertEquals(ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome());
-        assertEquals(recorded.path("id").asText(), result.requestId());
-      };
-
-  /** {@code POST …/release-requests/{requestId}/sources}: a bump branch joins an open request. */
-  private static final Call JOIN =
-      (clients, params) -> {
-        ReleaseRequestClient.RequestResult result =
-            clients
-                .releases()
-                .join(
-                    params.get("repositoryId"),
-                    params.get("requestId"),
-                    JOINED_BRANCH,
-                    ReleaseRequestClient.LOWEST);
-        assertEquals(ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome());
-      };
-
-  /** {@code GET …/release-requests?state=all}: every request that cut a version. */
-  private static final Call HISTORY_READ =
-      (clients, params) -> {
-        ReleaseRequestClient.History history =
-            clients.releases().history(params.get("repositoryId"));
-        assertTrue(history.readable(), history.error());
-        assertFalse(history.cuts().isEmpty());
-      };
-
-  /**
-   * {@code GET …/release-requests?state=all}: a cut request that went OBSOLETE while its publish
-   * still ran — a release that is not, or not yet, published for good.
-   */
-  private static final Call HISTORY_MID_PUBLISH_READ =
-      (clients, params) -> {
-        ReleaseRequestClient.History history =
-            clients.releases().history(params.get("repositoryId"));
-        assertTrue(history.readable(), history.error());
-        assertFalse(history.cuts().isEmpty());
-        history
-            .cuts()
-            .forEach(
-                cut -> {
-                  assertFalse(cut.version().isBlank());
-                  assertFalse(cut.state().isBlank());
-                });
-      };
-
-  private static final Supplier<DslPart> OPEN_REQUEST_BODY =
-      () ->
-          new PactDslJsonBody()
-              .stringValue("branch", BUMP_BRANCH)
-              .stringValue("priority", ReleaseRequestClient.LOWEST);
-
-  private static final Supplier<DslPart> JOIN_BODY =
-      () ->
-          new PactDslJsonBody()
-              .stringValue("branch", JOINED_BRANCH)
-              .stringValue("priority", ReleaseRequestClient.LOWEST);
-
   private static final Supplier<DslPart> CREATE_WORK_REQUEST =
       () ->
           new PactDslJsonBody()
@@ -351,9 +150,6 @@ final class ProjectsContract {
 
   private static final Supplier<DslPart> DROP_REQUEST =
       () -> new PactDslJsonBody().stringValue("target", "DROPPED").stringValue("outcome", "OBSOLETE");
-
-  private static final Supplier<DslPart> WITHDRAW_REQUEST =
-      () -> new PactDslJsonBody().stringValue("reason", WITHDRAW_REASON);
 
   static final List<Case> CASES =
       List.of(
@@ -398,91 +194,7 @@ final class ProjectsContract {
               ADD_WORK_COMMENT,
               CLOSE_COMMENT_REQUEST,
               STATUS_ONLY,
-              CLOSE_COMMENT),
-          new Case(
-              Trigger.schedule("BumpService.sweep"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              GET_RELEASE_REQUEST,
-              null,
-              RELEASE_STATE,
-              releaseState(A_RELEASE_REQUEST_AWAITING_APPROVAL)),
-          new Case(
-              Trigger.schedule("BumpService.sweep"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              WITHDRAW_RELEASE_REQUEST,
-              WITHDRAW_REQUEST,
-              STATUS_ONLY,
-              WITHDRAW),
-          new Case(
-              Trigger.operation("triggerReleaseRequestAutomations"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              GET_RELEASE_REQUEST,
-              null,
-              RELEASE_STATE,
-              releaseState(A_RELEASE_REQUEST_AWAITING_APPROVAL)),
-          new Case(
-              Trigger.operation("runReleaseRequestAutomation"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              GET_RELEASE_REQUEST,
-              null,
-              RELEASE_STATE,
-              releaseState(A_RELEASE_REQUEST_AWAITING_APPROVAL)),
-          new Case(
-              Trigger.schedule("AutomationBranchSweep.sweep"),
-              A_WITHDRAWN_RELEASE_REQUEST,
-              GET_RELEASE_REQUEST,
-              null,
-              RELEASE_STATE,
-              releaseState(A_WITHDRAWN_RELEASE_REQUEST)),
-          new Case(
-              Trigger.schedule("BumpDispatcher.tick"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              LIST_REPOSITORY_RELEASE_REQUESTS,
-              null,
-              OPEN_REQUESTS,
-              OPEN),
-          new Case(
-              Trigger.event("SoftwareRelease"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              LIST_REPOSITORY_RELEASE_REQUESTS,
-              null,
-              OPEN_REQUESTS,
-              OPEN),
-          new Case(
-              Trigger.event("SCMRelease"),
-              A_RELEASE_REQUEST_AWAITING_APPROVAL,
-              LIST_REPOSITORY_RELEASE_REQUESTS,
-              null,
-              OPEN_REQUESTS,
-              OPEN),
-          new Case(
-              Trigger.schedule("BumpService.sweep"),
-              A_REPOSITORY_WITH_A_BRANCH_TO_RELEASE,
-              CREATE_RELEASE_REQUEST,
-              OPEN_REQUEST_BODY,
-              OPENED,
-              OPEN_REQUEST),
-          new Case(
-              Trigger.schedule("BumpService.sweep"),
-              A_RELEASE_REQUEST_OPEN_TO_ANOTHER_BRANCH,
-              ADD_RELEASE_REQUEST_SOURCE,
-              JOIN_BODY,
-              JOINED,
-              JOIN),
-          new Case(
-              Trigger.schedule("BumpDispatcher.tick"),
-              A_REPOSITORY_WITH_A_RELEASE_NOT_MERGED_TO_MAIN,
-              LIST_REPOSITORY_RELEASE_REQUESTS,
-              null,
-              HISTORY,
-              HISTORY_READ),
-          new Case(
-              Trigger.schedule("BumpDispatcher.tick"),
-              A_REPOSITORY_WITH_A_TAGGED_RELEASE_WHOSE_REQUEST_WENT_OBSOLETE_MID_PUBLISH,
-              LIST_REPOSITORY_RELEASE_REQUESTS,
-              null,
-              HISTORY_WITH_PUBLISH,
-              HISTORY_MID_PUBLISH_READ));
+              CLOSE_COMMENT));
 
   /**
    * The rows waiting for a qits-projects state, each with the sentence {@code
@@ -519,9 +231,5 @@ final class ProjectsContract {
           builder, c.state(), c.operationId(), c.trigger(), requestBody, c.consumes());
     }
     return builder.toPact();
-  }
-
-  private static String textOrNull(JsonNode node) {
-    return node == null || node.isNull() || node.isMissingNode() ? null : node.asText();
   }
 }

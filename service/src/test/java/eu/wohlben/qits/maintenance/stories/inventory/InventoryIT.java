@@ -214,7 +214,7 @@ public class InventoryIT {
     // not depend on the catalog being up, that a repository's detail page does not re-read its
     // manifests, and that reading who pins a dependency asks no registry what is newest. The count
     // closes it: four edges, and a fifth would be one of the five arrows below appearing.
-    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, SLUG, StoryTarget.PROJECTS);
+    ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, SLUG, StoryTarget.RELEASE);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, SLUG, StoryTarget.GITHOST);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, SLUG, StoryTarget.ARTIFACTS);
     ReportAssertions.assertNoEdgesTo(CATEGORY_SLUG, SLUG, StoryTarget.MIRROR);

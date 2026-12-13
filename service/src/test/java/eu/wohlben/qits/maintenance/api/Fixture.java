@@ -480,7 +480,7 @@ public final class Fixture {
    */
   public static void scriptReleaseRequestAccepted(FakePeers peers, String requestId) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.ok(
             "{\"request\":{\"id\":\"" + requestId + "\",\"repoId\":\"" + CATALOG_ID
@@ -499,7 +499,7 @@ public final class Fixture {
   public static void scriptReleaseRequestState(
       FakePeers peers, String requestId, String state, String detail) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         RELEASE_REQUESTS_PATH + "/" + requestId,
         FakePeers.Scripted.ok(
             "{\"request\":{\"id\":\"" + requestId + "\",\"repoId\":\"" + CATALOG_ID
@@ -511,7 +511,7 @@ public final class Fixture {
   /** …and does not answer at all, which must never be read as "the release has stopped". */
   public static void scriptReleaseRequestStateUnreachable(FakePeers peers, String requestId) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         RELEASE_REQUESTS_PATH + "/" + requestId,
         FakePeers.Scripted.unreachable("connection refused"));
   }
@@ -537,7 +537,7 @@ public final class Fixture {
    */
   public static void scriptUnmergedRelease(FakePeers peers) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         RELEASE_LISTING_PATH,
         FakePeers.Scripted.ok(
             "{\"requests\":["
@@ -574,13 +574,13 @@ public final class Fixture {
   /** qits-projects answers something else — a 5xx, a refusal, an auth failure. */
   public static void scriptReleaseRequestAnswers(FakePeers peers, int status, String body) {
     peers.answer(
-        PeerTarget.PROJECTS, RELEASE_REQUESTS_PATH, FakePeers.Scripted.status(status, body));
+        PeerTarget.RELEASE, RELEASE_REQUESTS_PATH, FakePeers.Scripted.status(status, body));
   }
 
   /** qits-projects is not there at all: no status, a transport failure. */
   public static void scriptReleaseRequestUnreachable(FakePeers peers) {
     peers.answer(
-        PeerTarget.PROJECTS,
+        PeerTarget.RELEASE,
         RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.unreachable("connection refused"));
   }

@@ -989,7 +989,8 @@ environment without a rebuild.
 
 | key | default | what it decides |
 |---|---|---|
-| `qits.maintenance.targets.projects-url` | `https://projects.qits.${QITS_DOMAIN}` | where the catalog is |
+| `qits.maintenance.targets.projects-url` | `https://projects.qits.${QITS_DOMAIN}` | where the SBOM check files its tickets |
+| `qits.maintenance.targets.release-url` | `https://release.qits.${QITS_DOMAIN}` | where release requests are opened, read, joined and withdrawn (qits-release; qits-3841) |
 | `qits.maintenance.targets.githost-url` | `https://githost.qits.${QITS_DOMAIN}` | where the manifests are |
 | `qits.maintenance.targets.ci-url` | `https://ci.qits.${QITS_DOMAIN}` | which CI applies a bump |
 | `qits.maintenance.targets.deployments-url` | `https://deployments.qits.${QITS_DOMAIN}` | which versions serve or would roll back; `GET /pins` keeps what those releases declared |
@@ -1131,7 +1132,7 @@ claim is not optional — it is a route this service cannot use without it.
 | what | why |
 |---|---|
 | role `qits:system` | the machine role qits-orchestrator's client carries. It covers qits-projects' catalog, qits-githost's content policy, qits-ci's trigger and — since qits-ci a3ecce2 — the read-only run and repository routes the bump poller follows. |
-| a qits-projects serving `POST /repositories/{repoId}/release-requests` | **The release ask, and it needs nothing new here.** That route admits `qits:system` beside `qits:admin`, so the `qits` client's bearer already opens it and no `qits:admin` lands on a service — the bootstrap's "qits:admin is a person's role" doctrine stands. Until that qits-projects release is deployed the ask is a 404, recorded as a refusal and asked again after `bump.dispatch.refusal-ttl`. |
+| a qits-release serving `POST /release/api/repositories/{repoId}/release-requests` | **The release ask, and it needs nothing new here.** That route admits `qits:system` beside `qits:admin`, so the `qits` client's bearer already opens it and no `qits:admin` lands on a service — the bootstrap's "qits:admin is a person's role" doctrine stands. The routes left qits-projects at the qits-3381 cutover; since qits-3841 every release-request call goes to `qits.maintenance.targets.release-url` and none to qits-projects. |
 | claim `project` = `*` | qits-ci's trigger calls `machineAuth.requireProject("*")`, which passes only for a token literally granted every project. The bump names one repository but the trigger route demands them all. Today the only such grant is qits-artifacts'; this service needs its own. |
 | audience `qits-platform` | **The only audience the `qits` client asks for now** (C4) — one platform audience for every peer, not one per service. Nothing to grant beyond it: C2 makes `qits-platform` always allowed for any client, so the per-service audience list below is no longer needed for this service's own calls. |
 

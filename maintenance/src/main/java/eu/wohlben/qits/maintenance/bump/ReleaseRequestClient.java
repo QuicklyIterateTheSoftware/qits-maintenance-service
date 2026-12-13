@@ -13,17 +13,22 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 /**
- * The release ask: the one call this service makes to qits-projects that is not a read, and the
+ * The release ask: the one call this service makes to qits-release that is not a read, and the
  * only thing besides the qits-ci trigger that it asks anybody to do.
+ *
+ * <p><b>Every call here goes to qits-release</b> ({@link PeerTarget#RELEASE}, qits-3841). The
+ * release-request routes moved there from qits-projects at the qits-3381 cutover and qits-projects
+ * no longer serves them, so there is no fallback: {@code qits.maintenance.targets.release-url}
+ * defaults to qits-release's edge host like every other target, and the paths are qits-release's
+ * {@code /release/api/repositories/<repoId>/release-requests…}. Where the prose below says
+ * qits-projects about a release request, read qits-release: it is the history of the route.
  *
  * <h2>What the ask is</h2>
  *
- * <p>{@code POST /projects/api/repositories/<repoId>/release-requests} does not merge anything and
+ * <p>{@code POST /release/api/repositories/<repoId>/release-requests} does not merge anything and
  * does not release anything. It OPENS a release request: qits-projects folds the repository's
  * default branch, this branch and every released tag still in flight onto {@code release/<id>},
  * settles the quality gates against that fold, and the Auto Release arm tags it once they pass.
@@ -76,8 +81,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  *       grant lands rather than needing the bump to be re-run.
  * </ul>
  *
- * <p><b>The credential is the one every catalog read already uses</b> — {@link
- * PeerTarget#PROJECTS}, audience {@code qits-platform}. The route admits {@code qits:admin} and
+ * <p><b>The credential is the one every catalog read already uses</b> — the machine token,
+ * audience {@code qits-platform}. The route admits {@code qits:admin} and
  * {@code qits:system}, and {@link PeerClient} presents {@code qits:system} on every call, so no
  * person's role and no sixth oidc client is needed. That is the whole of what the door cost and this
  * does not.
@@ -85,11 +90,8 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 @ApplicationScoped
 public class ReleaseRequestClient {
 
-  /** qits-projects' release-request collection, one repository's. The id half is per call. */
-  public static final String REQUESTS_PATH_PREFIX = "/projects/api/repositories/";
-
-  /** qits-release's release-request collection (qits-3381 cutover). */
-  public static final String RELEASE_REQUESTS_PATH_PREFIX = "/release/api/repositories/";
+  /** qits-release's release-request collection, one repository's. The id half is per call. */
+  public static final String REQUESTS_PATH_PREFIX = "/release/api/repositories/";
 
   /** …and the tail after the repository id. */
   public static final String REQUESTS_PATH_SUFFIX = "/release-requests";
@@ -117,22 +119,11 @@ public class ReleaseRequestClient {
 
   @Inject PeerClient peers;
 
-  @ConfigProperty(name = "qits.maintenance.targets.release-url")
-  Optional<String> releaseUrl = Optional.empty();
-
-  private boolean useRelease() {
-    return releaseUrl != null && releaseUrl.map(String::strip).filter(s -> !s.isBlank()).isPresent();
+  private static PeerTarget releaseTarget() {
+    return PeerTarget.RELEASE;
   }
 
-  private PeerTarget releaseTarget() {
-    return PeerTarget.PROJECTS;
-  }
-
-  private String requestsPrefix() {
-    if (useRelease()) {
-      String base = releaseUrl.get().strip().replaceAll("/+$", "");
-      return base + RELEASE_REQUESTS_PATH_PREFIX;
-    }
+  private static String requestsPrefix() {
     return REQUESTS_PATH_PREFIX;
   }
 
@@ -183,7 +174,7 @@ public class ReleaseRequestClient {
     ObjectNode body = JSON.createObjectNode();
     body.put("branch", branch);
     body.put("priority", "LOWEST");
-    if (useRelease() && changes != null && !changes.isEmpty()) {
+    if (changes != null && !changes.isEmpty()) {
       var arr = body.putArray("changes");
       for (Change c : changes) {
         ObjectNode item = arr.addObject();
@@ -386,7 +377,7 @@ public class ReleaseRequestClient {
     }
 
     /**
-     * <b>Whether the request's current fold is in flight (qits-3008)</b>: PENDING, with its pre-run
+     * <b>Whether the request's current fold is in flight (qits-3008)</b>: PENDING (or qits-release's FOLDED), with its pre-run
      * {@code RUNNING} — its automations at work on the fold — or its {@code QA} run queued or
      * running. An upstream release does not re-plan such a fold: re-folding it restarts the
      * automations or cancels the run, and with releases leapfrogging an urgent request never
@@ -397,7 +388,7 @@ public class ReleaseRequestClient {
      * — is NOT in flight: that gate waits precisely so the upstream's bump lands before QA builds.
      */
     public boolean foldInFlight() {
-      return "PENDING".equals(state)
+      return ("PENDING".equals(state) || "FOLDED".equals(state))
           && ("RUNNING".equals(preRun) || "PENDING".equals(qa) || "RUNNING".equals(qa));
     }
 
@@ -440,9 +431,13 @@ public class ReleaseRequestClient {
     }
   }
 
-  /** The states in which a request still takes a branch. */
+  /**
+   * The states in which a request still takes a branch. {@code FOLDED} is qits-release's state for
+   * a request whose fold landed and whose gates are settling (qits-3841): open, and in flight —
+   * qits-projects called the same moment {@code PENDING}.
+   */
   private static final Set<String> OPEN_STATES =
-      Set.of("PENDING", "READY", "REJECTED", "FAILED", "CONFLICTED");
+      Set.of("PENDING", "FOLDED", "READY", "REJECTED", "FAILED", "CONFLICTED");
 
   /**
    * What a repository's listing said.
@@ -669,32 +664,42 @@ public class ReleaseRequestClient {
     return null;
   }
 
-  /** The {@code CI} gate's state off {@code gates}, or off {@code qualityGates} where that is all. */
+  /**
+   * The {@code CI} gate's state. qits-release answers it on {@code pipeline.gates} (kind {@code CI})
+   * and on {@code qualityGates} (kind {@code ci}) and has no top-level {@code gates}; the top-level
+   * list is read first for qits-projects' older shape. See {@link #gate}.
+   */
   private static String ciGate(JsonNode request) {
-    for (String field : List.of("gates", "qualityGates")) {
-      if (request == null || !request.hasNonNull(field) || !request.get(field).isArray()) {
-        continue;
-      }
-      for (JsonNode gate : request.get(field)) {
-        if ("CI".equals(text(gate, "kind"))) {
-          return text(gate, "state");
-        }
-      }
-    }
-    return null;
+    return gate(request, "CI");
   }
 
   /**
-   * The {@code DEPLOYMENT} gate's state off {@code gates}, or off {@code qualityGates} where that is
-   * all — the same read as {@link #ciGate}, for the other kind (qits-1251).
+   * The {@code DEPLOYMENT} gate's state — the same read as {@link #ciGate}, for the other kind
+   * (qits-1251). qits-release answers it on {@code pipeline.gates} only.
    */
   private static String deploymentGate(JsonNode request) {
-    for (String field : List.of("gates", "qualityGates")) {
-      if (request == null || !request.hasNonNull(field) || !request.get(field).isArray()) {
+    return gate(request, "DEPLOYMENT");
+  }
+
+  /**
+   * One gate's state, by kind, off the first list that names it: {@code gates}, then {@code
+   * pipeline.gates}, then {@code qualityGates}. The kind is compared ignoring case, because
+   * qits-release spells it {@code CI} on the pipeline and {@code ci} on the quality gates
+   * (qits-3841: reading only the top-level list and only the upper case read every qits-release
+   * request as having no CI gate at all).
+   */
+  static String gate(JsonNode request, String kind) {
+    if (request == null) {
+      return null;
+    }
+    for (JsonNode gates :
+        List.of(request.path("gates"), request.path("pipeline").path("gates"),
+            request.path("qualityGates"))) {
+      if (!gates.isArray()) {
         continue;
       }
-      for (JsonNode gate : request.get(field)) {
-        if ("DEPLOYMENT".equals(text(gate, "kind"))) {
+      for (JsonNode gate : gates) {
+        if (kind.equalsIgnoreCase(text(gate, "kind"))) {
           return text(gate, "state");
         }
       }
@@ -795,7 +800,7 @@ public class ReleaseRequestClient {
     }
 
     /** The states in which a release is still on its way. */
-    private static final Set<String> ON_ITS_WAY = Set.of("PENDING", "READY");
+    private static final Set<String> ON_ITS_WAY = Set.of("PENDING", "FOLDED", "READY");
 
     /**
      * The states in which a version has been cut. <b>FINALIZED and OBSOLETE are here, not among

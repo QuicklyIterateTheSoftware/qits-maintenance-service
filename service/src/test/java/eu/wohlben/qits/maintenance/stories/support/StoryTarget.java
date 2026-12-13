@@ -33,15 +33,15 @@ public final class StoryTarget {
   // --- the five peers -----------------------------------------------------------------------------
 
   /**
-   * THE RELEASE ASK, since the release door was retired. The catalog — every repository this
-   * service is responsible for — was read here too until qits-3387 moved it to the githost.
+   * THE RELEASE ASK, since the release door was retired: qits-release since qits-3841 (the routes
+   * left qits-projects at the qits-3381 cutover, and qits-projects stood in for it here until then).
    *
    * <p>A bump that pushed a branch opens a release request on it here, rather than leaving the
    * branch for a per-repository CI trigger to notice. Nothing merges and nothing is released at that
    * call — the quality gates settle the request and Auto Release tags it afterwards — so what a
    * diagram shows is a request being OPENED and never a release happening.
    */
-  public static final String PROJECTS = "qits-projects";
+  public static final String RELEASE = "qits-release";
 
   /** Where the manifests are, read at one revision per repository, and the catalog (qits-3387). */
   public static final String GITHOST = "qits-githost";
@@ -55,14 +55,14 @@ public final class StoryTarget {
   // --- the wire surface --------------------------------------------------------------------------
 
   /**
-   * qits-projects' repository routes: the PREFIX the release ask is built on. The catalog listing
-   * itself is the githost's since qits-3387 ({@code StoryCatalog.CATALOG_PATH}).
+   * qits-release's repository routes: the PREFIX the release ask is built on (qits-3841). The
+   * catalog listing itself is the githost's since qits-3387 ({@code StoryCatalog.CATALOG_PATH}).
    */
-  public static final String CATALOG = "/projects/api/repositories";
+  public static final String CATALOG = "/release/api/repositories";
 
   /**
    * The release ask, as {@code ReleaseRequestClient} spells it for one repository. <b>The catalog
-   * id is in the path</b>, because that id IS how qits-projects addresses a repository — a label
+   * id is in the path</b>, because that id IS how qits-release addresses a repository — a label
    * without it would not say which repository was handed on.
    */
   public static String releaseRequests(String repoId) {

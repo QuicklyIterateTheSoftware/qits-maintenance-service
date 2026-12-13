@@ -1,8 +1,11 @@
 package eu.wohlben.qits.maintenance.bump;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -133,5 +136,57 @@ class ReleaseRequestClientTest {
   void aListingWithoutEitherFieldIsNeverInFlight() {
     assertFalse(
         new ReleaseRequestClient.Listed("req-1", "PENDING", "abc", "PENDING").foldInFlight());
+  }
+
+  // --- qits-release's shapes (qits-3841) -------------------------------------------------------
+
+  /**
+   * FOLDED is qits-release's state for a request whose fold landed and whose gates are settling:
+   * it still takes a branch, and it is on its way rather than stalled. Missing it read every such
+   * request as closed — the dispatcher opened a second request beside it, and the sweep took it
+   * for a request that had stopped.
+   */
+  @Test
+  void aFoldedRequestIsOpenAndOnItsWay() {
+    assertTrue(listed("FOLDED", "PENDING").open());
+    ReleaseRequestClient.ReleaseState state =
+        new ReleaseRequestClient.ReleaseState("FOLDED", null, null);
+    assertTrue(state.open());
+    assertFalse(state.stalled());
+    assertFalse(state.withdrawn());
+  }
+
+  @Test
+  void aFoldedFoldWithItsPreRunOrQaRunningIsInFlight() {
+    assertTrue(fold("FOLDED", "RUNNING", "WAITING_FOR_PRE_RUN").foldInFlight());
+    assertTrue(fold("FOLDED", "PASSED", "RUNNING").foldInFlight());
+    assertFalse(fold("FOLDED", "PASSED", "SUCCESS").foldInFlight());
+  }
+
+  /**
+   * qits-release answers no top-level {@code gates}: the CI and DEPLOYMENT gates are on {@code
+   * pipeline.gates} (upper case) and the quality gates spell {@code ci} in lower case.
+   */
+  @Test
+  void theGatesAreReadOffQitsReleasesPipelineAndQualityGates() throws Exception {
+    ObjectMapper json = new ObjectMapper();
+    var pipeline =
+        json.readTree(
+            "{\"pipeline\":{\"gates\":[{\"kind\":\"AUTOMATIONS\",\"state\":\"PASSED\"},"
+                + "{\"kind\":\"CI\",\"state\":\"FAILED\"},"
+                + "{\"kind\":\"DEPLOYMENT\",\"state\":\"PENDING\"}]},"
+                + "\"qualityGates\":[{\"kind\":\"ci\",\"state\":\"FAILED\"}]}");
+    assertEquals("FAILED", ReleaseRequestClient.gate(pipeline, "CI"));
+    assertEquals("PENDING", ReleaseRequestClient.gate(pipeline, "DEPLOYMENT"));
+
+    var qualityOnly =
+        json.readTree("{\"qualityGates\":[{\"kind\":\"ci\",\"state\":\"PASSED\"}]}");
+    assertEquals("PASSED", ReleaseRequestClient.gate(qualityOnly, "CI"));
+
+    var topLevel = json.readTree("{\"gates\":[{\"kind\":\"CI\",\"state\":\"RUNNING\"}]}");
+    assertEquals("RUNNING", ReleaseRequestClient.gate(topLevel, "CI"));
+
+    assertNull(ReleaseRequestClient.gate(json.readTree("{\"pipeline\":{\"gates\":[]}}"), "CI"));
+    assertNull(ReleaseRequestClient.gate(null, "CI"));
   }
 }
