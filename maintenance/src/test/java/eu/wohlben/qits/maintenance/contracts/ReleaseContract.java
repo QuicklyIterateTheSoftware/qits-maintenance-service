@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import eu.wohlben.qits.maintenance.bump.ReleaseRequestClient;
+import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.pact.consumer.GoldenInteraction;
 import eu.wohlben.qits.pact.consumer.GoldenMasters;
 import eu.wohlben.qits.pact.consumer.Trigger;
@@ -30,22 +31,17 @@ import java.util.List;
  *   <li>the {@code triggerReleaseRequestAutomations} and {@code runReleaseRequestAutomation} doors
  *       and {@code AutomationBranchSweep.sweep} — {@link ReleaseRequestClient#state};
  *   <li>the {@code SoftwareRelease} and {@code SCMRelease} events — {@code UpstreamReplan}'s {@link
- *       ReleaseRequestClient#openRequests}.
+ *       ReleaseRequestClient#openRequests};
+ *   <li>{@code BumpDispatcher.tick} — {@link ReleaseRequestClient#requestRelease} (through {@code
+ *       requestMainOnly}, the same call, which {@code CallCoverageTest.NO_ROW_OF_ITS_OWN} names),
+ *       with {@code priority} and a bump's {@code changes}, and {@link
+ *       ReleaseRequestClient#history}, {@code ?state=all}.
  * </ul>
  *
- * <p><b>Two calls have no row yet, because qits-release records neither the way this client
- * sends it</b> (both are named in {@code CallCoverageTest.NO_ROW_OF_ITS_OWN}):
- *
- * <ul>
- *   <li>{@link ReleaseRequestClient#requestRelease} / {@code requestMainOnly} — {@code
- *       createReleaseRequest} is recorded with a body of {@code branch} alone, and the ask always
- *       sends {@code priority} (and a bump's {@code changes}); the pact mock refuses the extra
- *       keys, and a row built on the recorded body would pact a request this service never sends;
- *   <li>{@link ReleaseRequestClient#history} — {@code ?state=all} on {@code
- *       listRepositoryReleaseRequests}, which no state records with that query.
- * </ul>
- *
- * Each gets its row the release of {@code qits-release-golden-masters} that records it.
+ * <p>The ask and the history got their rows with qits-3875, once qits-release recorded {@code
+ * createReleaseRequest} with the body this client sends (it had recorded {@code branch} alone,
+ * which the pact mock would refuse the ask against) and {@code listRepositoryReleaseRequests} with
+ * {@code ?state=all}.
  *
  * <p><b>The open listing is recorded on a FOLDED request</b> — qits-release's state for a fold that
  * landed and whose gates are settling — so the row also proves that the client counts FOLDED as
@@ -57,11 +53,14 @@ final class ReleaseContract {
 
   static final String A_GREEN_BUILD = "a mirrored release request with a green build";
   static final String A_FOLDED_REQUEST = "a folded release request with two branches";
+  static final String A_DEPENDENCY_BUMP = "a repository with a dependency bump to release";
+  static final String A_FINALIZED_REQUEST = "a project with a finalized release request";
 
   static final String GET_RELEASE_REQUEST = "getReleaseRequest";
   static final String LIST_REPOSITORY_RELEASE_REQUESTS = "listRepositoryReleaseRequests";
   static final String WITHDRAW_RELEASE_REQUEST = "withdrawReleaseRequest";
   static final String ADD_RELEASE_REQUEST_SOURCE = "addReleaseRequestSource";
+  static final String CREATE_RELEASE_REQUEST = "createReleaseRequest";
 
   /**
    * {@link ReleaseRequestClient#state}: the request's state, its fold, the branch it is folded
@@ -89,6 +88,25 @@ final class ReleaseContract {
           "requests[].mergedSha",
           "requests[].pipeline.phases[].phase",
           "requests[].pipeline.phases[].state");
+
+  /** {@link ReleaseRequestClient#requestRelease}: the request opened, and its state. */
+  static final List<String> REQUESTED = List.of("request.id", "request.state");
+
+  /**
+   * {@link ReleaseRequestClient#history}: each request's id, the version it cut and its state. The
+   * {@code PUBLISH} phase off {@code pipeline.phases[]} ({@code Cut.publish}) is read too and is not
+   * bound: the recorded history's PENDING request has a null {@code pipeline}, which
+   * qits-pact-consumer cannot express as a matcher yet (an object null in some elements).
+   */
+  static final List<String> HISTORY =
+      List.of("requests[].id", "requests[].version", "requests[].state");
+
+  /** The bump the recorded ask carries — the body the golden master was recorded with. */
+  private static final String BUMP_BRANCH = "maintenance/bump-qits-integrations";
+
+  private static final Change BUMP_CHANGE =
+      new Change(
+          "npm", "package.json", "@qits/ui-components", "2026.1201.90000", "2026.1209.120000", null);
 
   /** {@link ReleaseRequestClient#join}: the request's state after the join. */
   static final List<String> JOINED = List.of("request.state");
@@ -151,6 +169,40 @@ final class ReleaseContract {
         assertEquals(ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome());
       };
 
+  private static final PeerRow.Call REQUEST =
+      (peers, p) -> {
+        ReleaseRequestClient.RequestResult result =
+            peers.releases().requestRelease(p.get("repoId"), BUMP_BRANCH, List.of(BUMP_CHANGE));
+        assertEquals(
+            ReleaseRequestClient.RequestResult.Outcome.REQUESTED, result.outcome(), result.message());
+        JsonNode recorded = RELEASE.json(A_DEPENDENCY_BUMP, CREATE_RELEASE_REQUEST).path("request");
+        assertEquals(recorded.path("id").asText(), result.requestId());
+        assertTrue(
+            result.message().endsWith(" is " + recorded.path("state").asText()), result.message());
+      };
+
+  private static final PeerRow.Call HISTORY_READ =
+      (peers, p) -> {
+        ReleaseRequestClient.History history = peers.releases().history(p.get("repoId"));
+        assertTrue(history.readable(), history.error());
+        // The mock serves every request as the one merged template, so each comes back as a cut
+        // with the recorded FINALIZED request's version.
+        JsonNode finalized = null;
+        for (JsonNode request :
+            RELEASE.json(A_FINALIZED_REQUEST, LIST_REPOSITORY_RELEASE_REQUESTS).path("requests")) {
+          if ("FINALIZED".equals(request.path("state").asText())) {
+            finalized = request;
+          }
+        }
+        assertTrue(finalized != null, "the recorded history holds a FINALIZED request");
+        assertFalse(history.cuts().isEmpty(), "a request that cut a version is a cut");
+        for (ReleaseRequestClient.Cut cut : history.cuts()) {
+          assertFalse(cut.id().isBlank());
+          assertEquals(finalized.path("version").asText(), cut.version());
+          assertFalse(cut.state().isBlank());
+        }
+      };
+
   private static PeerRow row(Trigger trigger, String state, String operationId, List<String> consumes,
       PeerRow.Call call) {
     GoldenInteraction interaction = GoldenInteraction.of(trigger, state, operationId);
@@ -196,6 +248,20 @@ final class ReleaseContract {
             ADD_RELEASE_REQUEST_SOURCE,
             JOINED,
             JOIN));
+    rows.add(
+        row(
+            Trigger.schedule("BumpDispatcher.tick"),
+            A_DEPENDENCY_BUMP,
+            CREATE_RELEASE_REQUEST,
+            REQUESTED,
+            REQUEST));
+    rows.add(
+        row(
+            Trigger.schedule("BumpDispatcher.tick"),
+            A_FINALIZED_REQUEST,
+            LIST_REPOSITORY_RELEASE_REQUESTS,
+            HISTORY,
+            HISTORY_READ));
     return List.copyOf(rows);
   }
 
