@@ -44,7 +44,8 @@ import org.jboss.logging.Logger;
  * <p>A repository is OWED when one of its INTERNAL pins is behind the newest release ({@link
  * PendingChanges}, read off main). Where the repository already has an open release request, that
  * request's pre-run writes the bump — its {@code dependency-bump} automation plans every pin at the
- * fold, and {@code UpstreamReplan} re-plans it when an upstream releases. Where it has none, this
+ * fold, and the tick asks that request again when an upstream releases after it opened ({@code
+ * reask}, qits-3933). Where it has none, this
  * opens one: a MAIN-ONLY {@code LOWEST} request, remembered as this service's ({@code
  * mt_release_request}, purpose {@code MAIN_ONLY}) with the pending set it was opened for. Its
  * pre-run writes the bump — one commit, one build — and a pre-run that finds nothing to write
@@ -262,14 +263,94 @@ public class BumpDispatcher {
     Instant now = Instant.now();
     // The one caller that RECORDS the walk (qits-2094): owed_since is stamped and cleared here and
     // nowhere else, so the standing and explain() stay reads.
-    Decision decision = explain(now, () -> assess(now));
+    List<Assessment> walked = new ArrayList<>(1);
+    Decision decision =
+        explain(
+            now,
+            () -> {
+              Assessment assessment = assess(now);
+              walked.add(assessment);
+              return assessment;
+            });
     List<UUID> sent = new ArrayList<>();
     int stillOwed = decision.owed();
     for (BumpOrder.Pick pick : decision.picks()) {
       stillOwed--;
       dispatch(pick, decision.owed(), stillOwed).ifPresent(sent::add);
     }
+    // The switches answered before the walk when it is empty: nothing is asked for then either.
+    for (Assessment assessment : walked) {
+      for (BumpOrder.Candidate candidate : assessment.candidates()) {
+        if (candidate.held()) {
+          reask(candidate);
+        }
+      }
+    }
     return List.copyOf(sent);
+  }
+
+  /**
+   * <b>A held repository whose pending set moved past what its open main-only request was asked
+   * for is asked again, onto that same request</b> (qits-3933).
+   *
+   * <p>qits-release stores a request's bump as the change list it was asked for, and its {@code
+   * dependency-bump} automation writes exactly that list. The list was fixed when this service
+   * opened the request, and an open request HOLDS its repository, so nothing ever told it about an
+   * upstream that finalized after it opened — {@code UpstreamReplan} used to, and went with the
+   * automation engine in qits-3382. Measured 2026-12-14: qprod-rr-14 and qaged-rr-16 opened at
+   * 14:46Z owing {@code qits/workspace-base} 2026.1214.132217, 2026.1214.144512 finalized at
+   * 14:56Z, and both bumps wrote 132217 at 15:02Z — one more release cycle per hop of the chain.
+   *
+   * <p>The ask is the same main-only ask that opened the request: qits-release converges it onto
+   * the request {@code main} is already a source of and replaces the stored change list. Only a
+   * request this service opened, and only while it is open, is asked again — a person's request
+   * was never asked for a bump here, and a request past open has cut its tag. The memo moves to
+   * the new set, so the same set is asked for once.
+   */
+  private void reask(BumpOrder.Candidate candidate) {
+    Optional<MtRepository> row = store.repository(candidate.repository());
+    String repoId = row.map(repository -> repository.catalogId).orElse(null);
+    if (repoId == null || repoId.isBlank()) {
+      return;
+    }
+    Optional<MtReleaseRequest> memo =
+        store.newestOpenedRequest(candidate.repository(), MtReleaseRequest.MAIN_ONLY);
+    if (memo.isEmpty()
+        || memo.get().withdrawnAt != null
+        || sameChanges(storedChanges(memo.get().changes), candidate.changes())) {
+      return;
+    }
+    String requestId = memo.get().requestId;
+    ReleaseRequestClient.Listing listing = requests(repoId);
+    if (!listing.readable()
+        || listing.requests().stream()
+            .noneMatch(request -> request.open() && requestId.equals(request.id()))) {
+      return;
+    }
+    String main = row.get().mainBranchOrDefault();
+    ReleaseRequestClient.RequestResult result =
+        releases.requestMainOnly(repoId, main, candidate.changes());
+    switch (result.outcome()) {
+      case REQUESTED -> {
+        store.recordOpenedRequest(
+            result.requestId(),
+            candidate.repository(),
+            main,
+            MtReleaseRequest.MAIN_ONLY,
+            candidate.changes(),
+            Instant.now());
+        listings.remove(repoId);
+        LOG.infof(
+            "Asked the open release request %s of %s again for its %d pending dependencies: an"
+                + " upstream released after it opened (answered %s).",
+            requestId, candidate.repository(), candidate.changes().size(), result.requestId());
+      }
+      case RETRY ->
+          LOG.warnf(
+              "The renewed bump ask of %s on %s was not answered: %s; the next tick asks again",
+              candidate.repository(), requestId, result.message());
+      default -> refuse(candidate, result.message());
+    }
   }
 
   /** The gates, in the order they are asked, with nothing done about the answer. */
@@ -565,7 +646,8 @@ public class BumpDispatcher {
 
   /**
    * Whether a repository owed a bump is HELD: it has ANY open release request — whose pre-run
-   * carries the bump, and which the upstream hook re-plans — or a release of it is still going OUT
+   * carries the bump, and which {@code reask} asks again when it is this service's main-only one
+   * and the pending set moved (qits-3933) — or a release of it is still going OUT
    * (qits-1251: {@code RELEASED}, its publish and deployment not yet FAILED — see {@link
    * ReleaseRequestClient.Listed#inFlight()}) — or the main-only request this service last opened for
    * the same pending set is on its way, shipped, or was withdrawn with no bump anywhere in its

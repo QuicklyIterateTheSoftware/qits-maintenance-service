@@ -475,6 +475,56 @@ class BumpDispatchTest {
   }
 
   /**
+   * <b>Reproduction (qits-3933): an upstream that releases after the request opened is asked onto
+   * that request.</b> The request was opened for X and is still open, so it holds its repository;
+   * Y finalizes before its bump runs. The tick asks the same request again with Y — no second
+   * request — and asks once: the memo moved with it.
+   */
+  @Test
+  void aLateReleaseIsAskedOntoTheOpenMainOnlyRequest() {
+    Fixture.scriptCiQueueEmpty(peers);
+    UUID id = only(dispatcher.tick());
+    scriptListing(
+        Fixture.CATALOG_ID, Fixture.REPOSITORY, "[{\"id\":\"" + id + "\",\"state\":\"FOLDED\"}]");
+    assertFalse(
+        store.releaseRequest(id.toString()).orElseThrow().changes.contains("2029.101.1"),
+        "opened for the release before");
+
+    store.recordLatestIfNewer(
+        Ecosystem.MAVEN, "eu.wohlben.qits:qits-eventstream", "2029.101.1", "test", Instant.now());
+
+    assertTrue(dispatcher.tick().isEmpty(), "held by its open request: nothing new is opened");
+    List<String> asked =
+        peers.bodiesFor(collection(Fixture.CATALOG_ID)).stream()
+            .filter(java.util.Objects::nonNull)
+            .toList();
+    assertEquals(2, asked.size(), "the open request is asked again");
+    String again = asked.get(1);
+    assertTrue(again.contains("\"branch\":\"main\""), again);
+    assertTrue(again.contains("\"to\":\"2029.101.1\""), again);
+    assertTrue(
+        store.releaseRequest(id.toString()).orElseThrow().changes.contains("2029.101.1"),
+        "the memo moved to the newer set");
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(2, asks(Fixture.CATALOG_ID), "the same set is asked for once");
+  }
+
+  /** A request this service did not open is never asked for a bump, however the set moves. */
+  @Test
+  void aPersonsOpenRequestIsNotAskedWhenTheSetMoves() {
+    Fixture.scriptCiQueueEmpty(peers);
+    scriptListing(
+        Fixture.CATALOG_ID, Fixture.REPOSITORY, "[{\"id\":\"a-persons\",\"state\":\"PENDING\"}]");
+    assertTrue(dispatcher.tick().isEmpty());
+    store.recordLatestIfNewer(
+        Ecosystem.MAVEN, "eu.wohlben.qits:qits-eventstream", "2029.101.1", "test", Instant.now());
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(0, asks(Fixture.CATALOG_ID));
+  }
+
+  /**
    * A repository that cannot be asked for — no catalog id to address qits-projects with — is
    * refused once and set aside, still reported, rather than picked again every tick.
    */
