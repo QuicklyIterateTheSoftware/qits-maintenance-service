@@ -128,6 +128,16 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <!-- OpenTelemetry.noop() for the peer test clients (TestPeerClient, ContractPeerClient,
+                 MisdirectedConnectionTest), which build QitsHttpClients without a tracer. Declared
+                 rather than taken transitively from qits-http-core: its 2026.1213.225125 pom ships
+                 the dependency without a version, so maven drops all of its transitives (qits-3875).
+                 Version from the quarkus-bom. -->
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <!-- ProjectsConsumerPactTest/ProjectsPactFileTest (contracts/): this service's
                  consumer pact against qits-projects' /work and release-request APIs (epics
                  qits-965/qits-546). Plain JUnit 5 — the clients talk over the JDK's HttpClient,
