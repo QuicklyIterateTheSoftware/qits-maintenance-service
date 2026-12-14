@@ -104,6 +104,56 @@ class PendingChangesTest {
     assertEquals("dependency:eu.wohlben.qits:qits-eventstream", change.location());
   }
 
+  /** release-tools.Dockerfile's pin as the scanner records it (qits-3889). */
+  private static MtPin releaseToolsPin(String version) {
+    MtPin pin = pin(Ecosystem.DOCKER, "qits/qits-release", version, "release-tools.Dockerfile");
+    pin.location = "arg:QITS_RELEASE_IMAGE";
+    return pin;
+  }
+
+  /**
+   * A qits-release release moves release-tools' ARG pin FORWARD, carrying the argument's name as
+   * the location the bump step anchors on. The calver is compared by number, not by string: {@code
+   * 2026.1214.4808} (00:48:08) is newer than {@code 2026.1213.224315}, and {@code 2026.1214.134357}
+   * newer than {@code 2026.1214.4808}.
+   */
+  @Test
+  void aQitsReleaseReleaseMovesTheReleaseToolsArgPinForward() {
+    for (String[] step :
+        List.of(
+            new String[] {"2026.1213.224315", "2026.1214.4808"},
+            new String[] {"2026.1214.4808", "2026.1214.134357"})) {
+      Map<String, MtLatest> latest =
+          PendingChanges.index(List.of(latest(Ecosystem.DOCKER, "qits/qits-release", step[1])));
+
+      List<PendingChanges.Pending> pending =
+          PendingChanges.of(List.of(releaseToolsPin(step[0])), latest, SPLIT);
+
+      assertEquals(1, pending.size(), step[0] + " -> " + step[1]);
+      Change change = pending.get(0).change();
+      assertEquals("docker", change.ecosystem());
+      assertEquals("qits/qits-release", change.name());
+      assertEquals("release-tools.Dockerfile", change.manifestPath());
+      assertEquals(step[0], change.from());
+      assertEquals(step[1], change.to());
+      assertEquals("arg:QITS_RELEASE_IMAGE", change.location());
+    }
+  }
+
+  /**
+   * Never backwards: a pin already ahead of the latest this service knows — the hand edit to
+   * {@code 2026.1214.4808} beside a latest of {@code 2026.1213.224315} — is offered nothing.
+   */
+  @Test
+  void aReleaseToolsArgPinAheadOfTheLatestIsNeverMovedBack() {
+    Map<String, MtLatest> latest =
+        PendingChanges.index(
+            List.of(latest(Ecosystem.DOCKER, "qits/qits-release", "2026.1213.224315")));
+
+    assertTrue(
+        PendingChanges.of(List.of(releaseToolsPin("2026.1214.4808")), latest, SPLIT).isEmpty());
+  }
+
   @Test
   void anUpToDatePinIsNotPending() {
     MtPin pin = pin(Ecosystem.MAVEN, "g:a", "1.2.3", "pom.xml");

@@ -257,6 +257,47 @@ class ManifestScannerTest {
     assertEquals("arg:WORKSPACE_BASE", pin.location());
   }
 
+  /**
+   * qits-build-images-oci's {@code release-tools.Dockerfile} (qits-3889): the qits-release binary is
+   * copied out of an image named in an {@code ARG} default whose registry HOST is itself a build
+   * argument — {@code registry.qits.${QITS_DOMAIN}} — and which no FROM names at all; the build
+   * stage {@code FROM ${QITS_RELEASE_IMAGE} AS qits-release} is only ever {@code COPY --from=}. The host is
+   * dropped before the {@code $} test, so the pin is {@code qits/qits-release} at its tag, addressed
+   * by the argument's name, and every other ARG on the file (a bare declaration, a host-less
+   * expression, a stage's tagless FROM) is not a pin.
+   */
+  @Test
+  void theReleaseToolsArgPinWithABuildArgHostIsThePlatformImage() {
+    Host host =
+        new Host()
+            .tree("", new TreeLookup.TreeEntry("release-tools.Dockerfile", "blob"))
+            .blob(
+                "release-tools.Dockerfile",
+                """
+                # syntax=docker/dockerfile:1
+                ARG QITS_DOMAIN
+                ARG QITS_RELEASE_IMAGE=registry.qits.${QITS_DOMAIN}/qits/qits-release:2026.1214.4808
+                ARG CI_SLOT_IMAGE
+
+                FROM ${QITS_RELEASE_IMAGE} AS qits-release
+
+                FROM ${CI_SLOT_IMAGE} AS release-tools
+                COPY --from=qits-release --chmod=0755 /work/qits-release-service /usr/local/bin/qits-release-service
+
+                FROM release-tools AS check
+                """);
+
+    List<ParsedPin> pins = read(host).pins();
+
+    assertEquals(1, pins.size(), "only the image default is a pin: " + pins);
+    ParsedPin pin = pins.get(0);
+    assertEquals(Ecosystem.DOCKER, pin.ecosystem());
+    assertEquals("qits/qits-release", pin.name(), "the build-arg host is an address, not the name");
+    assertEquals("2026.1214.4808", pin.version());
+    assertEquals("release-tools.Dockerfile", pin.manifestPath());
+    assertEquals("arg:QITS_RELEASE_IMAGE", pin.location(), "the anchor the bump step edits by");
+  }
+
   /** The other spelling of a qualified build file, which qits-projects-daemon uses. */
   @Test
   void aQualifiedDockerfileIsReadUnderEitherSpelling() {
