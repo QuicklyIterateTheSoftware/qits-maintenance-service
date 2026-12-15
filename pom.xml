@@ -70,7 +70,7 @@
              hand-edit one to chase a release. -->
         <qits.deployments-golden-masters.version>2026.1211.125436</qits.deployments-golden-masters.version>
         <qits.artifacts-goservice-golden-masters.version>2026.1213.221827</qits.artifacts-goservice-golden-masters.version>
-        <qits.githost-golden-masters.version>2026.1213.220939</qits.githost-golden-masters.version>
+        <qits.githost-golden-masters.version>2026.1215.14125</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1211.202737</qits.idp-golden-masters.version>
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, served per
              handshake, so a new one needs no restart. -->
