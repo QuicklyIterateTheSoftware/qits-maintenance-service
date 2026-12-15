@@ -77,7 +77,7 @@
         <qits.certificates-client.version>2026.1214.142000</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1211.95247</qits.certificates-golden-masters.version>
         <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
-        <qits.system-golden-masters.version>2026.1211.114629</qits.system-golden-masters.version>
+        <qits.system-golden-masters.version>2026.1215.223543</qits.system-golden-masters.version>
         <!-- qits-release (qits-3841): every release-request call, since qits-projects stopped
              serving them (contracts/ReleaseContract). -->
         <qits.release-golden-masters.version>2026.1215.223540</qits.release-golden-masters.version>
