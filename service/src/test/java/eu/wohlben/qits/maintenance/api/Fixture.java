@@ -383,12 +383,18 @@ public final class Fixture {
   /** The docs store's changelog listing route, up to the repository name. */
   public static final String CHANGELOG_PATH = "/artifacts/docs/docs/@changelog/";
 
-  /** The slots of the one target {@link #scriptCiRoom} scripts: the room a tick can fill at most. */
+  /** The bump room of the one target {@link #scriptCiRoom} scripts: what a tick can fill at most. */
   public static final int POOL_SLOTS = 4;
 
   /**
-   * Room on CI for every bump a tick could send: qits-system's one target has all {@link
-   * #POOL_SLOTS} slots free — the state the dispatch gate waits for.
+   * The requests every node keeps for normal development, as the shipped {@code
+   * qits.maintenance.bump.dispatch.reserve-per-node} says (qits-4019).
+   */
+  public static final int RESERVE = 1;
+
+  /**
+   * Room for every bump a tick could send: qits-system's one target takes {@link #POOL_SLOTS} more
+   * requests than its reserve — the state the dispatch gate waits for.
    *
    * <p>Every test that expects the clock to hand a bump out has to say this: an UNSCRIPTED read is
    * a 404, and the gate reads an unreadable target listing as BUSY.
@@ -398,15 +404,13 @@ public final class Fixture {
   }
 
   /**
-   * {@code free} release bump slots (qits-3828): one connected, unquarantined target offering
-   * {@link #POOL_SLOTS} * {@link SystemClient#BUMP_MEMORY_MB} MB of release memory, with the rest
-   * used by active release leases.
+   * Room for {@code free} bumps (qits-4019): one connected, unquarantined target given {@link
+   * #POOL_SLOTS} + {@link #RESERVE} requests at once, holding the rest provisioned.
    */
   public static void scriptCiRoom(FakePeers peers, int free) {
-    int totalMb = POOL_SLOTS * SystemClient.BUMP_MEMORY_MB;
-    int freeMb = Math.max(0, free) * SystemClient.BUMP_MEMORY_MB;
-    int usedMb = Math.max(0, totalMb - freeMb);
-    scriptTargets(peers, target("workstation", true, false, totalMb, usedMb, freeMb));
+    scriptTargets(
+        peers,
+        target("workstation", true, false, POOL_SLOTS + RESERVE, POOL_SLOTS - Math.max(0, free)));
   }
 
   /** qits-system's {@code GET /system/api/targets}, answering exactly these {@link #target}s. */
@@ -418,15 +422,34 @@ public final class Fixture {
   }
 
   /**
-   * One target as qits-system lists it with {@code releaseMemory} (qits-3828).
+   * One target as qits-system lists it (qits-4019): given {@code requestsAtOnce} release requests,
+   * holding {@code provisioned}, each taking 4000 MB of its release memory, its memory and CPUs
+   * admitting every request its count leaves free.
+   */
+  public static String target(
+      String name, boolean connected, boolean quarantined, int requestsAtOnce, int provisioned) {
+    return target(
+        name,
+        connected,
+        quarantined,
+        requestsAtOnce,
+        provisioned,
+        Math.max(0, requestsAtOnce - provisioned));
+  }
+
+  /**
+   * {@link #target(String, boolean, boolean, int, int)} with the {@code requestsFree} qits-system's
+   * placement reports, which its memory or CPUs may hold below the count.
    */
   public static String target(
       String name,
       boolean connected,
       boolean quarantined,
-      int releaseTotalMb,
-      int releaseUsedMb,
-      int releaseFreeMb) {
+      int requestsAtOnce,
+      int provisioned,
+      int requestsFree) {
+    int total = requestsAtOnce * 4000;
+    int used = Math.min(total, provisioned * 4000);
     return "{\"id\":\""
         + java.util.UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8))
         + "\",\"name\":\""
@@ -436,11 +459,17 @@ public final class Fixture {
         + ",\"quarantined\":"
         + quarantined
         + ",\"releaseMemory\":{\"total\":"
-        + releaseTotalMb
+        + total
         + ",\"used\":"
-        + releaseUsedMb
+        + used
         + ",\"free\":"
-        + releaseFreeMb
+        + (total - used)
+        + ",\"requestsAtOnce\":"
+        + requestsAtOnce
+        + ",\"provisioned\":"
+        + provisioned
+        + ",\"requestsFree\":"
+        + requestsFree
         + "},\"registered\":true}";
   }
 

@@ -398,6 +398,20 @@ class GoldenMasterRecordingTest {
               "/maintenance/api/bumps/standing",
               Map.of(),
               null),
+          // The bumps menu's standing (qits-4019): nothing owed, and a bump in flight beside one
+          // that waits on it.
+          Interaction.read(
+              ProviderStates.NOTHING_OWED_A_BUMP,
+              "getBumpStanding",
+              "/maintenance/api/bumps/standing",
+              Map.of(),
+              null),
+          Interaction.read(
+              ProviderStates.BUMPS_HELD_AND_BLOCKED,
+              "getBumpStanding",
+              "/maintenance/api/bumps/standing",
+              Map.of(),
+              null),
           // The dependencies page (MaintenanceApi.dependencies), unfiltered; one row per name.
           new Interaction(
               ProviderStates.MANIFESTS_THAT_PIN_ARTIFACTS,

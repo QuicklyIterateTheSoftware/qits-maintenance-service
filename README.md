@@ -269,10 +269,10 @@ pending set it was opened for, and it is the one kind of request that plans EXTE
 | switches | `bump.enabled`, `bump.internal.auto`, `automations.dependency-bump.enabled` | `DISABLED` |
 | owed | is any OK repository's `dependencies` group pending, and not HELD | `NOTHING_OWED` |
 | clock | is this a `bump.dispatch.quiet-hours` hour | `QUIET_HOURS` |
-| capacity | how many CI slots the targets have free (`Σ free_t - ciQueued - our REQUESTED rows`, qits-1769) | `CI_UNREADABLE` (busy), `NO_SLOTS`, `CI_BUSY` |
+| capacity | how many more release requests the nodes take for bumps (`Σ max(0, requestsFree_t - bump.dispatch.reserve-per-node) - bump requests no node holds yet`, qits-1769, qits-4019) | `CI_UNREADABLE` (busy), `NO_SLOTS`, `CI_BUSY` |
 | order | which owed repositories are READY — bottom of the chain first | `WAITING_ON_RELEASES` |
 
-**HELD** is a repository with any open release request (its own pre-run carries the bump), or one
+**HELD** is a repository with any open release request, or one
 whose newest main-only request was opened for exactly the pending set it has now and is on its way,
 shipped, or was withdrawn by its pre-run — the same set would only find nothing again. A person's
 withdrawal frees it, and a newer upstream release is a different pending set. An unreadable answer
@@ -280,6 +280,22 @@ holds. A repository owed a **re-offer** (its `dependency-bump` was stranded — 
 request, or committed past the fold that released) is never held by that memo, only by an open
 request or a release in flight (qits-3592). A repository whose ask cannot be made — no catalog id, a 4xx — is set aside for
 `bump.dispatch.refusal-ttl`.
+
+**An open request is asked for the bump, a person's too** (qits-4019). qits-release's
+`dependency-bump` writes only the change list this service asked for. So every tick asks the open
+request of each HELD repository for its owed set, through the same main-only ask: qits-release puts
+`main` on the active request (or the one queued behind a frozen one) and stores the list, and that
+request's pre-run writes the bump. It is asked again when the owed set moves (an upstream released),
+and qits-release runs the bump again for at most three newer asks. The last ask is kept in
+`mt_release_request` (a person's request as asked, never as opened), so a restart repeats none.
+
+**The room is requests, not memory** (qits-4019). qits-system gives each node `requestsAtOnce`
+release requests (qits-4005) and reports how many more its placement gives it now, `requestsFree`:
+the check that admits a request, asked once more for each, so this service never re-derives it. A
+bump is opened only into what is left once every node keeps `bump.dispatch.reserve-per-node`
+(default 1) free for normal development, less the bump requests it opened that no node holds yet
+(a node that holds one counts it as `provisioned`, so none is counted twice). The throttle is on purpose: bumps must not fill the nodes, and an open request carries
+its repository's bump anyway.
 
 **Bottom of the chain first.** `bump/BumpOrder` picks the candidates nothing else owed sits below,
 read off the **changes**: a candidate waits only while one of its own pending changes names
@@ -1014,6 +1030,7 @@ environment without a rebuild.
 | `qits.maintenance.bump.enabled` | `true` | whether a bump may be written at all: the dispatcher and every automation run that would commit |
 | `qits.maintenance.bump.internal.auto` | `true` | whether the dispatcher opens main-only release requests for the repositories owed a bump and without a request |
 | `qits.maintenance.bump.poll-interval` | `15s` | how often an unfinished automation run is looked at — and how often a dispatch is considered |
+| `qits.maintenance.bump.dispatch.reserve-per-node` | `1` | how many release requests every node keeps free for normal development; bumps take only what is left of its `requestsAtOnce` (qits-4019) |
 | `qits.maintenance.bump.dispatch.release-state-ttl` | `60s` | how long qits-projects' answer about one repository's open requests, or one request's state, is reused. `0` asks every tick |
 | `qits.maintenance.bump.dispatch.quiet-hours` | *(empty)* | hours the dispatcher opens nothing in: `HH:MM-HH:MM[,…]` in `time-zone`, end exclusive, midnight-wrapping allowed |
 | `qits.maintenance.bump.dispatch.retry-attempts` | `5` | how many times an automation is sent when qits-ci cannot be reached, answers 5xx (not 503) or records no run, before it ends FAILED |

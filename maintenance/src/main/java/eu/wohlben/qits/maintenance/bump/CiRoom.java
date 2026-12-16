@@ -4,14 +4,13 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 /**
- * HOW MUCH RELEASE ROOM THE ESTATE HAS NOW — read from qits-system's {@code GET
- * /system/api/targets}, where release memory is leased (qits-1769, updated for {@code
- * releaseMemory} in qits-3828).
+ * HOW MANY MORE RELEASE REQUESTS THE ESTATE TAKES NOW — read from qits-system's {@code GET
+ * /system/api/targets} (qits-1769; release memory in qits-3828; requests since qits-4019).
  *
- * <p>Per connected, unquarantined target, {@link SystemClient.Target#freeRelease()} is how many
- * concurrent maintenance bumps its free {@code releaseMemory} can host (in units of {@link
- * SystemClient#BUMP_MEMORY_MB} MB). Running release steps are not subtracted again: their memory is
- * in {@code releaseMemory.used} already. There is no setting.
+ * <p>Per connected, unquarantined target, {@link SystemClient.Target#freeRequests()} is its
+ * {@code requestsAtOnce} (qits-4005) less the requests it holds {@code provisioned}. A bump takes
+ * only what is left once every node keeps its reserve for normal development ({@link
+ * SystemClient.Target#freeForBumps(int)}).
  */
 @ApplicationScoped
 public class CiRoom {
@@ -42,27 +41,28 @@ public class CiRoom {
       return error == null;
     }
 
-    /** How many concurrent bumps the connected, unquarantined targets' release memory can hold. */
+    /** How many release requests the connected, unquarantined targets are given at once. */
     public int capacity() {
-      return targets.releaseCapacity();
+      return targets.requestsAtOnce();
     }
 
-    /** How many more bumps the targets' free release memory can host now. */
+    /** How many more release requests those targets take now. */
     public int poolFree() {
-      return targets.freeRelease();
+      return targets.freeRequests();
     }
 
     /**
-     * The slots free for a new bump: {@code max(0, poolFree − ciQueued − alsoWaiting)}, and 0 when
-     * the room could not be read or no target offers release memory at all.
+     * The requests free for new bumps: {@code max(0, Σ max(0, free_t − reserve) − ciQueued −
+     * alsoWaiting)}, and 0 when the room could not be read or no target takes a release request.
      *
-     * @param alsoWaiting rows this caller must leave room for
+     * @param alsoWaiting requests this caller asked for that no node holds yet
+     * @param reserve requests every node keeps free for normal development
      */
-    public int free(int alsoWaiting) {
+    public int free(int alsoWaiting, int reserve) {
       if (!readable() || capacity() == 0) {
         return 0;
       }
-      return Math.max(0, poolFree() - ciQueued - alsoWaiting);
+      return Math.max(0, targets.freeForBumps(reserve) - ciQueued - alsoWaiting);
     }
   }
 }

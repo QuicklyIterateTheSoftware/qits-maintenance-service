@@ -247,6 +247,16 @@ class ConsumerPactVerificationTest {
     return states.params(ProviderStates.BUMPS_OWED_TO_A_REPOSITORY);
   }
 
+  @State(ProviderStates.NOTHING_OWED_A_BUMP)
+  Map<String, String> nothingOwedABump() {
+    return states.params(ProviderStates.NOTHING_OWED_A_BUMP);
+  }
+
+  @State(ProviderStates.BUMPS_HELD_AND_BLOCKED)
+  Map<String, String> bumpsHeldAndBlocked() {
+    return states.params(ProviderStates.BUMPS_HELD_AND_BLOCKED);
+  }
+
   @State(ProviderStates.A_STORED_SBOM_CHECK_REPORT)
   Map<String, String> aStoredSbomCheckReport() {
     return states.params(ProviderStates.A_STORED_SBOM_CHECK_REPORT);

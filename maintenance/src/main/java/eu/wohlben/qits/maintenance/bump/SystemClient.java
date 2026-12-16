@@ -10,14 +10,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The one call this service makes to qits-system: how much release room the estate's targets have
- * (qits-1769, updated for {@code releaseMemory} in qits-3828), from one read of {@code GET
- * /system/api/targets}.
+ * The one call this service makes to qits-system: how many release requests the estate's targets
+ * can still take, from one read of {@code GET /system/api/targets} (qits-1769; by memory in
+ * qits-3828, by requests since qits-4019).
  *
- * <p><b>Why {@code releaseMemory} and not {@code ci} slots.</b> Since qits-release replaced qits-ci
- * (epic qits-3367), release builds run as memory-metered {@code RELEASE} leases against each
- * target's {@code releaseMemory} budget (in MB) rather than deprecated {@code ci} slot counts. A
- * connected, unquarantined target with {@code releaseMemory == null} offers no release capacity.
+ * <p><b>Why requests and not memory.</b> Since qits-4005 qits-system gives each node exactly as
+ * many release requests as it builds at once, {@code releaseMemory.requestsAtOnce}, and leaves the
+ * rest waiting unprovisioned. A bump is one more release request, so the room for one is how many
+ * more requests the node is given now, {@code releaseMemory.requestsFree}: qits-system's own
+ * admission check, asked once more for each, so this service never re-derives the figure and the
+ * two cannot disagree. Dividing free MB by a fixed request size (qits-3828) counted room the
+ * per-node cap does not give, and counted a request that waits at a gate, holding memory and
+ * building nothing, as busy. A connected, unquarantined target with {@code releaseMemory == null}
+ * takes no release request.
  *
  * <p><b>Nothing throws.</b> An unreachable qits-system, a body that is not an array, or a target
  * missing one of the fields the rule needs is an UNREADABLE {@link Targets}, carrying the sentence
@@ -26,25 +31,24 @@ import java.util.List;
 @ApplicationScoped
 public class SystemClient {
 
-  /** Every target qits-system knows, with its release memory budget. */
+  /** Every target qits-system knows, with its release memory and request cap. */
   public static final String TARGETS_PATH = "/system/api/targets";
-
-  /**
-   * Release memory budget counted as one concurrent maintenance bump slot, in megabytes (qits-3828).
-   * Matches the canonical 4 GB release step unit (4000 MB).
-   */
-  public static final int BUMP_MEMORY_MB = 4000;
 
   @Inject PeerClient peers;
 
   /**
-   * Release memory offered and in use on one target, in megabytes.
+   * Release memory and release requests on one target.
    *
    * @param total megabytes the target offers to release steps ({@code releaseMemory.total})
    * @param used megabytes currently leased by release steps ({@code releaseMemory.used})
    * @param free megabytes currently free for new release steps ({@code releaseMemory.free})
+   * @param requestsAtOnce how many release requests qits-system gives it at once (qits-4005)
+   * @param provisioned how many release requests it holds provisioned now (qits-4019)
+   * @param requestsFree how many more release requests qits-system's placement gives it now
+   *     (qits-4019): at most requestsAtOnce less provisioned, fewer while its memory or CPUs say no
    */
-  public record ReleaseMemory(int total, int used, int free) {}
+  public record ReleaseMemory(
+      int total, int used, int free, int requestsAtOnce, int provisioned, int requestsFree) {}
 
   /**
    * One target as the maintenance bump gate sees it.
@@ -52,7 +56,7 @@ public class SystemClient {
    * @param name the target's name, for a sentence
    * @param connected whether its runner is connected
    * @param quarantined whether it is quarantined
-   * @param releaseMemory the target's release memory budget in MB, or null when it offers none
+   * @param releaseMemory the target's release memory and request cap, or null when it offers none
    */
   public record Target(
       String name, boolean connected, boolean quarantined, ReleaseMemory releaseMemory) {
@@ -62,26 +66,38 @@ public class SystemClient {
       return connected && !quarantined;
     }
 
-    /**
-     * How many more concurrent bumps this target's currently free release memory can host, in units
-     * of {@link #BUMP_MEMORY_MB}. Zero when the target offers no release memory.
-     */
-    public int freeRelease() {
+    /** How many release requests it is given at once; 0 when it offers no release memory. */
+    public int requestsAtOnce() {
       if (releaseMemory == null || releaseMemory.total() <= 0) {
         return 0;
       }
-      return Math.max(0, releaseMemory.free()) / BUMP_MEMORY_MB;
+      return Math.max(0, releaseMemory.requestsAtOnce());
+    }
+
+    /** How many release requests it holds provisioned now; 0 when it offers no release memory. */
+    public int provisioned() {
+      return releaseMemory == null || releaseMemory.total() <= 0
+          ? 0
+          : Math.max(0, releaseMemory.provisioned());
     }
 
     /**
-     * How many concurrent bumps this target could hold at once when idle, in units of {@link
-     * #BUMP_MEMORY_MB}. Zero when the target offers no release memory.
+     * How many more release requests it takes now: qits-system's {@code requestsFree}, the figure
+     * its placement admits requests by; 0 when it offers no release memory.
      */
-    public int releaseCapacity() {
-      if (releaseMemory == null || releaseMemory.total() <= 0) {
-        return 0;
-      }
-      return releaseMemory.total() / BUMP_MEMORY_MB;
+    public int freeRequests() {
+      return releaseMemory == null || releaseMemory.total() <= 0
+          ? 0
+          : Math.max(0, releaseMemory.requestsFree());
+    }
+
+    /**
+     * How many more release requests it takes for BUMPS: {@link #freeRequests()} less {@code
+     * reserve}, floored at 0. The reserve is kept on every node, for the requests of normal
+     * development (qits-4019), and is not lent from one node to another.
+     */
+    public int freeForBumps(int reserve) {
+      return Math.max(0, freeRequests() - Math.max(0, reserve));
     }
 
     /** Total release memory offered by this target, in MB (0 when none). */
@@ -116,14 +132,29 @@ public class SystemClient {
       return targets.stream().filter(Target::eligible).toList();
     }
 
-    /** Concurrent bump slots free across the eligible targets' release memory, summed. */
-    public int freeRelease() {
-      return eligible().stream().mapToInt(Target::freeRelease).sum();
+    /** The eligible targets that take release requests at all. */
+    public int releaseTargets() {
+      return (int) eligible().stream().filter(target -> target.requestsAtOnce() > 0).count();
     }
 
-    /** Concurrent bump slots the eligible targets' release memory can hold at once, summed. */
-    public int releaseCapacity() {
-      return eligible().stream().mapToInt(Target::releaseCapacity).sum();
+    /** How many release requests the eligible targets are given at once, summed. */
+    public int requestsAtOnce() {
+      return eligible().stream().mapToInt(Target::requestsAtOnce).sum();
+    }
+
+    /** How many release requests the eligible targets hold provisioned now, summed. */
+    public int provisioned() {
+      return eligible().stream().mapToInt(Target::provisioned).sum();
+    }
+
+    /** How many more release requests the eligible targets take now, summed. */
+    public int freeRequests() {
+      return eligible().stream().mapToInt(Target::freeRequests).sum();
+    }
+
+    /** How many more the eligible targets take for bumps, each keeping {@code reserve}, summed. */
+    public int freeForBumps(int reserve) {
+      return eligible().stream().mapToInt(target -> target.freeForBumps(reserve)).sum();
     }
 
     /** Total release memory offered by eligible targets, in MB. */
@@ -145,9 +176,10 @@ public class SystemClient {
    * Every target qits-system lists, from one read of {@code GET /system/api/targets}.
    *
    * <p>A target must carry {@code connected}, {@code quarantined} and {@code releaseMemory} (either
-   * {@code null} or an object with integer {@code total}, {@code used} and {@code free}), or the
-   * whole answer is unreadable: guessing a missing field as empty would read as "no room" for the
-   * wrong reason.
+   * {@code null} or an object with integer {@code total}, {@code used}, {@code free}, {@code
+   * requestsAtOnce}, {@code provisioned} and {@code requestsFree}), or the whole answer is unreadable: guessing a missing
+   * field as empty would read as "no room" for the wrong reason, and guessing it as zero
+   * provisioned as room that is not there.
    */
   public Targets targets() {
     PeerAnswer answer = peers.get(PeerTarget.SYSTEM, TARGETS_PATH).answer();
@@ -175,17 +207,24 @@ public class SystemClient {
         if (!memoryNode.isObject()
             || !memoryNode.path("total").isInt()
             || !memoryNode.path("used").isInt()
-            || !memoryNode.path("free").isInt()) {
+            || !memoryNode.path("free").isInt()
+            || !memoryNode.path("requestsAtOnce").isInt()
+            || !memoryNode.path("provisioned").isInt()
+            || !memoryNode.path("requestsFree").isInt()) {
           return Targets.unreadable(
               "qits-system's target "
                   + name
-                  + " carried releaseMemory without integer total, used and free");
+                  + " carried releaseMemory without integer total, used, free, requestsAtOnce,"
+                  + " provisioned and requestsFree");
         }
         releaseMemory =
             new ReleaseMemory(
                 Math.max(0, memoryNode.get("total").asInt()),
                 Math.max(0, memoryNode.get("used").asInt()),
-                Math.max(0, memoryNode.get("free").asInt()));
+                Math.max(0, memoryNode.get("free").asInt()),
+                Math.max(0, memoryNode.get("requestsAtOnce").asInt()),
+                Math.max(0, memoryNode.get("provisioned").asInt()),
+                Math.max(0, memoryNode.get("requestsFree").asInt()));
       }
       targets.add(
           new Target(

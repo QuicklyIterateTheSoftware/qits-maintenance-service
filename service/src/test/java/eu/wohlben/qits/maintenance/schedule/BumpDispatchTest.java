@@ -247,18 +247,65 @@ class BumpDispatchTest {
     assertEquals(1, asks(Fixture.CATALOG_ID), "asked once");
   }
 
-  /** A repository with ANY open request is held: that request's own pre-run carries the bump. */
-  @Test
-  void anOpenRequestOfAnyKindHoldsItsRepository() {
-    Fixture.scriptCiQueueEmpty(peers);
+  /**
+   * A person's open request of an owed repository, as qits-release lists it, with the bump ask
+   * answered on that same request: qits-release puts {@code main} on the active request.
+   */
+  private void aPersonsRequestIsOpen() {
     peers.answer(
         PeerTarget.RELEASE,
         Fixture.RELEASE_REQUESTS_PATH,
         FakePeers.Scripted.ok(
-            "{\"requests\":[{\"id\":\"a-persons\",\"state\":\"PENDING\",\"mergedSha\":null}]}"));
+            "{\"requests\":[{\"id\":\"a-persons\",\"state\":\"PENDING\",\"mergedSha\":null}],"
+                + "\"request\":{\"id\":\"a-persons\",\"state\":\"PENDING\"}}"));
+  }
+
+  /**
+   * <b>Reproduction (qits-4019): a repository with ANY open request is held, and that request is
+   * ASKED for the bump.</b> qits-release's dependency-bump writes only what it was asked for; with no
+   * ask, qlana-rr-54 and qplam-rr-46 were open with no bump while their repositories owed 9 and 8.
+   * Nothing new is opened, the ask names main and the owed change, and the row says asked, not
+   * opened, so it holds nothing once the request ends.
+   */
+  @Test
+  void anOpenRequestOfAnyKindHoldsItsRepositoryAndIsAskedForItsBump() {
+    Fixture.scriptCiQueueEmpty(peers);
+    aPersonsRequestIsOpen();
+
+    assertTrue(dispatcher.tick().isEmpty(), "held: no request is opened");
+    assertEquals(1, asks(Fixture.CATALOG_ID), "the open request is asked for the bump");
+    String ask =
+        peers.bodiesFor(Fixture.RELEASE_REQUESTS_PATH).stream()
+            .filter(java.util.Objects::nonNull)
+            .findFirst()
+            .orElseThrow();
+    assertTrue(ask.contains("\"branch\":\"main\""), ask);
+    assertTrue(ask.contains("qits-eventstream"), ask);
+    MtReleaseRequest asked = store.releaseRequest("a-persons").orElseThrow();
+    assertFalse(asked.opened, "a person's request is not this service's");
+    assertNull(asked.purpose);
+    assertTrue(asked.changes.contains("qits-eventstream"), asked.changes);
 
     assertTrue(dispatcher.tick().isEmpty());
-    assertEquals(0, asks(Fixture.CATALOG_ID));
+    assertEquals(1, asks(Fixture.CATALOG_ID), "the same set is asked for once");
+    assertEquals(0, dispatcher.explain(Instant.now()).picks().size());
+  }
+
+  /**
+   * <b>The ask holds nothing once the request ends (qits-4019)</b>: a person's request that ended
+   * without the bump — its restarts used up, or the bump failed — leaves the repository owed, and
+   * the dispatcher opens its main-only request as for any repository with none.
+   */
+  @Test
+  void aPersonsRequestThatEndedLeavesTheBumpToAMainOnlyRequest() {
+    Fixture.scriptCiQueueEmpty(peers);
+    aPersonsRequestIsOpen();
+    assertTrue(dispatcher.tick().isEmpty());
+
+    answersMainOnly(Fixture.CATALOG_ID, Fixture.REPOSITORY);
+    UUID id = only(dispatcher.tick());
+    assertEquals(requestIdOf(Fixture.REPOSITORY), id.toString());
+    assertTrue(store.releaseRequest(id.toString()).orElseThrow().opened);
   }
 
   /**
@@ -357,7 +404,10 @@ class BumpDispatchTest {
     assertEquals(1, asks(Fixture.CATALOG_ID));
   }
 
-  /** Every OPEN state holds its repository, whatever it is. */
+  /**
+   * Every OPEN state holds its repository, whatever it is: no request is opened for it, and the open
+   * one is asked for the bump, so its pre-run writes it (qits-4019).
+   */
   @ParameterizedTest
   @ValueSource(strings = {"PENDING", "READY", "REJECTED", "FAILED", "CONFLICTED"})
   void everyOpenStateHoldsItsRepository(String state) {
@@ -368,7 +418,7 @@ class BumpDispatchTest {
         "[{\"id\":\"r-open\",\"state\":\"" + state + "\"}]");
 
     assertTrue(dispatcher.tick().isEmpty());
-    assertEquals(0, asks(Fixture.CATALOG_ID));
+    assertEquals(1, asks(Fixture.CATALOG_ID));
   }
 
   /** A listing that cannot be read holds, as every unreadable answer here does. */
@@ -565,18 +615,58 @@ class BumpDispatchTest {
     assertEquals(2, asks(Fixture.CATALOG_ID), "the same set is asked for once");
   }
 
-  /** A request this service did not open is never asked for a bump, however the set moves. */
+  /**
+   * A person's open request is asked again when the set moves (qits-4019): an upstream that released
+   * after the first ask is a newer list, and qits-release runs the bump again with it.
+   */
   @Test
-  void aPersonsOpenRequestIsNotAskedWhenTheSetMoves() {
+  void aPersonsOpenRequestIsAskedAgainWhenTheSetMoves() {
     Fixture.scriptCiQueueEmpty(peers);
-    scriptListing(
-        Fixture.CATALOG_ID, Fixture.REPOSITORY, "[{\"id\":\"a-persons\",\"state\":\"PENDING\"}]");
+    aPersonsRequestIsOpen();
     assertTrue(dispatcher.tick().isEmpty());
     store.recordLatestIfNewer(
         Ecosystem.MAVEN, "eu.wohlben.qits:qits-eventstream", "2029.101.1", "test", Instant.now());
 
     assertTrue(dispatcher.tick().isEmpty());
-    assertEquals(0, asks(Fixture.CATALOG_ID));
+    List<String> asked =
+        peers.bodiesFor(collection(Fixture.CATALOG_ID)).stream()
+            .filter(java.util.Objects::nonNull)
+            .toList();
+    assertEquals(2, asked.size());
+    assertTrue(asked.get(1).contains("\"to\":\"2029.101.1\""), asked.get(1));
+    assertTrue(store.releaseRequest("a-persons").orElseThrow().changes.contains("2029.101.1"));
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(2, asks(Fixture.CATALOG_ID));
+  }
+
+  /**
+   * <b>A repository the wrapper no longer declares blocks nobody (qits-4019)</b>: a retired service
+   * still owns an artifact its consumers pin, and still has a pending set of its own. It is no
+   * candidate, so it is never dispatched and never holds its consumers back: the consumer is READY.
+   */
+  @Test
+  void anUndeclaredProducerIsNeitherDispatchedNorBlocksItsConsumer() {
+    inventory.clear();
+    String retired = "qits-retired-service";
+    String consumer = "qits-consumer-service";
+    scanned(retired, "catalog-" + retired, internalPin("eu.wohlben.qits:qits-upstream"),
+        RepositoryStatus.UNDECLARED);
+    store.recordLatestIfNewer(
+        Ecosystem.MAVEN, "eu.wohlben.qits:qits-upstream", "2026.913.1", "test", Instant.now());
+    store.upsertArtifact(
+        Ecosystem.MAVEN, "eu.wohlben.qits:qits-retired-golden-masters", "2026.913.1", retired,
+        Instant.now());
+    owes(consumer, "eu.wohlben.qits:qits-retired-golden-masters");
+    Fixture.scriptCiQueueEmpty(peers);
+
+    BumpStandingDto standing = dispatcher.standing(Instant.now());
+    assertEquals(
+        List.of(consumer),
+        standing.standing().stream().map(BumpStandingDto.StandingEntryDto::repository).toList());
+    assertEquals("READY", standing.standing().get(0).reason());
+    assertEquals(List.of(consumer), repositoriesOf(dispatcher.tick()));
+    assertEquals(0, asks("catalog-" + retired));
   }
 
   /**
@@ -740,7 +830,7 @@ class BumpDispatchTest {
     assertEquals(0, asks(Fixture.CATALOG_ID));
   }
 
-  // --- the capacity gate (qits-1769: the room is READ from qits-system's targets) --------------
+  // --- the capacity gate (qits-1769, qits-4019: requests, READ from qits-system's targets) -------
 
   /** Five READY repositories, each owed one internal bump: more than any room below. */
   private void fiveReady() {
@@ -751,18 +841,17 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>Release memory room across multiple targets (qits-3828)</b>: {@code workstation} offers
-   * 24000 MB (6 bump units) with 16000 MB used and 8000 MB free (2 free units), while {@code lab}
-   * offers 16000 MB (4 bump units) completely used (0 free). Running leases are in {@code
-   * releaseMemory.used} already, so exactly two go.
+   * <b>The room is requests, across targets (qits-4019)</b>: {@code workstation} is given 6
+   * requests at once and holds 3, so it takes 3 more, one of which it keeps for normal development;
+   * {@code lab} is given 4 and holds 4. Exactly two go.
    */
   @Test
-  void eightRunningRunsAndATargetWithTwoFreeSlotsDispatchTwo() {
+  void aNodeWithThreeOfSixRequestsProvisionedTakesTwoBumps() {
     fiveReady();
     Fixture.scriptTargets(
         peers,
-        Fixture.target("workstation", true, false, 24000, 16000, 8000),
-        Fixture.target("lab", true, false, 16000, 16000, 0));
+        Fixture.target("workstation", true, false, 6, 3),
+        Fixture.target("lab", true, false, 4, 4));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("DISPATCH", decision.outcome(), decision.summary());
@@ -773,18 +862,22 @@ class BumpDispatchTest {
     assertEquals(0, asks("catalog-qits-r3"));
   }
 
-  /** Every target full: CI_BUSY, saying how it counted, and nothing opened — until memory frees. */
+  /**
+   * <b>The reserve is kept (qits-4019)</b>: a node whose only free request is its reserve takes no
+   * bump, and says how it counted; a request that ends frees one.
+   */
   @Test
-  void everyTargetFullIsBusyAndAFreedSlotOpensOne() {
+  void aNodeWhoseOnlyFreeRequestIsItsReserveIsBusyAndAnEndedRequestOpensOne() {
     Fixture.scriptCiRoom(peers, 0);
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome());
     assertEquals(
-        "no release room is free for a bump: 0 free release slot(s) of 4 (0 of 16000 MB), 0 queued"
-            + " run(s) and 0 bump(s) waiting",
+        "no release room is free for a bump: the nodes take 1 more of 5 release request(s) at once"
+            + " (4 provisioned), 1 per node are kept for normal development (1 node(s)), and 0 bump"
+            + " request(s) opened wait for a node",
         decision.summary());
-    assertEquals(4, decision.capacity());
+    assertEquals(5, decision.capacity());
     assertEquals(0, decision.free());
     assertTrue(dispatcher.tick().isEmpty());
     assertEquals(0, asks(Fixture.CATALOG_ID));
@@ -822,13 +915,11 @@ class BumpDispatchTest {
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome());
-    assertEquals(4, decision.capacity());
+    assertEquals(5, decision.capacity());
     assertEquals(0, decision.free());
     assertEquals(1, decision.inFlight());
     assertTrue(
-        decision
-            .summary()
-            .contains("1 free release slot(s) of 4 (4000 of 16000 MB), 0 queued run(s) and 1 bump(s) waiting"),
+        decision.summary().contains("the nodes take 2 more of 5 release request(s) at once"),
         decision.summary());
     assertTrue(dispatcher.tick().isEmpty());
 
@@ -851,7 +942,7 @@ class BumpDispatchTest {
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("DISPATCH", decision.outcome());
-    assertEquals(4, decision.capacity());
+    assertEquals(5, decision.capacity());
     assertEquals(0, decision.ciQueued());
     assertEquals(3, decision.free());
 
@@ -871,9 +962,9 @@ class BumpDispatchTest {
   void aQuarantinedOrDisconnectedTargetIsIgnored() {
     Fixture.scriptTargets(
         peers,
-        Fixture.target("quarantined", true, true, 32000, 0, 32000),
-        Fixture.target("disconnected", false, false, 32000, 0, 32000),
-        Fixture.target("full", true, false, 16000, 16000, 0));
+        Fixture.target("quarantined", true, true, 8, 0),
+        Fixture.target("disconnected", false, false, 8, 0),
+        Fixture.target("full", true, false, 4, 4));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome(), decision.summary());
@@ -882,15 +973,16 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>A TARGET WITH LESS FREE RELEASE MEMORY THAN ONE BUMP UNIT IS BUSY</b> (qits-3828), while a
-   * target offering {@code releaseMemory: null} contributes neither capacity nor room.
+   * <b>THE RESERVE IS NOT LENT FROM ONE NODE TO ANOTHER</b> (qits-4019): a node with one request
+   * free keeps it, however much room another node has free beyond its own reserve — here none —
+   * while a target offering {@code releaseMemory: null} contributes neither capacity nor room.
    */
   @Test
-  void aTargetBelowOneBumpUnitOfFreeReleaseMemoryIsBusy() {
+  void aNodesReserveIsKeptOnThatNode() {
     Fixture.scriptTargets(
         peers,
         Fixture.targetWithoutReleaseMemory("localhost", true, false),
-        Fixture.target("ws-proof", true, false, 12000, 9000, 3000));
+        Fixture.target("ws-proof", true, false, 3, 2));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("CI_BUSY", decision.outcome(), decision.summary());
@@ -901,25 +993,131 @@ class BumpDispatchTest {
   }
 
   /**
-   * <b>LIVE ESTATE SHAPE (qits-3828)</b>: {@code localhost} offers no release memory while {@code
-   * qits-laptop} (6000 MB), {@code ws-proof} (12000 MB) and {@code workstation} (24000 MB) offer
-   * 1 + 3 + 6 = 10 bump slots, even when their deprecated {@code maximums.ci} is 0.
+   * <b>LIVE ESTATE SHAPE (qits-4019, measured 2026-12-16)</b>: {@code localhost} offers no release
+   * memory while {@code qits-laptop}, {@code ws-proof} and {@code workstation} are given 3 + 3 + 6 =
+   * 12 requests at once and hold 1, 0 and 2. Each keeps one: 1 + 2 + 3 = 6 for bumps. The memory
+   * rule of qits-3828 read 16 and 11 off the same nodes.
    */
   @Test
-  void releaseMemoryAcrossLiveEstateTargetsDispatchesBumps() {
+  void theLiveEstateTakesSixBumpsAndKeepsOneRequestPerNode() {
     fiveReady();
     Fixture.scriptTargets(
         peers,
         Fixture.targetWithoutReleaseMemory("localhost", true, false),
-        Fixture.target("qits-laptop", true, false, 6000, 0, 6000),
-        Fixture.target("ws-proof", true, false, 12000, 4000, 8000),
-        Fixture.target("workstation", true, false, 24000, 20000, 4000));
+        Fixture.target("qits-laptop", true, false, 3, 1),
+        Fixture.target("ws-proof", true, false, 3, 0),
+        Fixture.target("workstation", true, false, 6, 2));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
     assertEquals("DISPATCH", decision.outcome(), decision.summary());
-    assertEquals(10, decision.capacity());
-    assertEquals(4, decision.free(), "1 + 2 + 1 free bump slots");
+    assertEquals(12, decision.capacity());
+    assertEquals(6, decision.free(), "1 + 2 + 3 requests free for bumps");
+    assertEquals(5, dispatcher.tick().size(), "all five owed go, several at once");
+  }
+
+  /** The request this dispatcher opened for {@code repository}, listed open; HELD by a node or not. */
+  private void listsItsBumpRequest(String repository, boolean placed) {
+    scriptListing(
+        "catalog-" + repository,
+        repository,
+        "[{\"id\":\""
+            + requestIdOf(repository)
+            + "\",\"state\":\"FOLDED\",\"placement\":{\"volume\":"
+            + (placed ? "\"HELD\"" : "null")
+            + "}}]");
+  }
+
+  /**
+   * <b>A BUMP REQUEST NO NODE HOLDS YET COUNTS AGAINST THE ROOM</b> (qits-4019): qits-system counts
+   * a request in a node's {@code provisioned} only once its work volume is held, so the tick after
+   * an opening, reading the same figure, must not open as many again. Once a node holds them they
+   * are counted there, and only there.
+   */
+  @Test
+  void aBumpRequestNoNodeHoldsYetCountsAgainstTheRoom() {
+    fiveReady();
+    Fixture.scriptCiRoom(peers, 2);
+
+    assertEquals(List.of("qits-r1", "qits-r2"), repositoriesOf(dispatcher.tick()));
+    // qits-release lists both, waiting for a node; qits-system's figure has not moved yet.
+    listsItsBumpRequest("qits-r1", false);
+    listsItsBumpRequest("qits-r2", false);
+    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
+    assertEquals("CI_BUSY", decision.outcome(), decision.summary());
+    assertTrue(
+        decision.summary().contains("2 bump request(s) opened wait for a node"),
+        decision.summary());
+    assertTrue(dispatcher.tick().isEmpty(), "the same room is not handed out twice");
+
+    // A node holds both now: qits-system counts them, and they are not counted twice.
+    listsItsBumpRequest("qits-r1", true);
+    listsItsBumpRequest("qits-r2", true);
+    Fixture.scriptCiRoom(peers, 0);
+    decision = dispatcher.explain(Instant.now());
+    assertEquals("CI_BUSY", decision.outcome(), decision.summary());
+    assertTrue(
+        decision.summary().contains("0 bump request(s) opened wait for a node"),
+        decision.summary());
+
+    // One ended and its node gives one more request: exactly one more bump goes.
+    Fixture.scriptCiRoom(peers, 1);
+    assertEquals(List.of("qits-r3"), repositoriesOf(dispatcher.tick()));
+  }
+
+  /**
+   * <b>THE QUOTA IS QITS-SYSTEM'S FIGURE, LESS THE RESERVE</b> (qits-4019, owner 2026-12-16): nodes
+   * given 2, 3 and 6 requests at once, holding 1, 1 and 2 live requests, give 1 + 2 + 4 more; each
+   * keeps 1 for normal development, so exactly 0 + 1 + 3 bumps open, however many are owed.
+   */
+  @Test
+  void nodesOfTwoThreeAndSixOpenExactlyTheirFreeRequestsLessTheReserve() {
+    inventory.clear();
+    for (int i = 1; i <= 9; i++) {
+      owes("qits-b" + i, "eu.wohlben.qits:qits-b" + i);
+    }
+    Fixture.scriptTargets(
+        peers,
+        Fixture.target("qits-laptop", true, false, 2, 1),
+        Fixture.target("ws-proof", true, false, 3, 1),
+        Fixture.target("workstation", true, false, 6, 2));
+
+    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
+    assertEquals("DISPATCH", decision.outcome(), decision.summary());
+    assertEquals(11, decision.capacity());
+    assertEquals(4, decision.free());
     assertEquals(4, dispatcher.tick().size());
+  }
+
+  /**
+   * <b>WHEN THE ALLOCATOR'S FIGURE CHANGES, THE QUOTA FOLLOWS</b> (qits-4019): the same nodes, but
+   * qits-system's placement gives the workstation only 2 more now (its memory or CPUs say no to the
+   * rest of its count). The bump quota reads that figure, never the count less what is held.
+   */
+  @Test
+  void theQuotaFollowsTheAllocatorsFigure() {
+    inventory.clear();
+    for (int i = 1; i <= 9; i++) {
+      owes("qits-b" + i, "eu.wohlben.qits:qits-b" + i);
+    }
+    Fixture.scriptTargets(
+        peers,
+        Fixture.target("qits-laptop", true, false, 2, 1, 1),
+        Fixture.target("ws-proof", true, false, 3, 1, 2),
+        Fixture.target("workstation", true, false, 6, 2, 2));
+
+    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
+    assertEquals("DISPATCH", decision.outcome(), decision.summary());
+    assertEquals(2, decision.free(), "0 + 1 + 1");
+    assertEquals(2, dispatcher.tick().size());
+
+    // Its CPUs are busy everywhere now: placement gives nothing, so no bump opens.
+    Fixture.scriptTargets(
+        peers,
+        Fixture.target("qits-laptop", true, false, 2, 1, 0),
+        Fixture.target("ws-proof", true, false, 3, 1, 0),
+        Fixture.target("workstation", true, false, 6, 2, 0));
+    assertEquals("CI_BUSY", dispatcher.explain(Instant.now()).outcome());
+    assertTrue(dispatcher.tick().isEmpty());
   }
 
   /**
@@ -930,7 +1128,7 @@ class BumpDispatchTest {
   void noTargetThatCanHostCiIsNoSlots() {
     Fixture.scriptTargets(
         peers,
-        Fixture.target("away", false, false, 24000, 0, 24000),
+        Fixture.target("away", false, false, 6, 0),
         Fixture.targetWithoutReleaseMemory("localhost", true, false));
 
     BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
@@ -961,6 +1159,38 @@ class BumpDispatchTest {
     assertFalse(decision.summary().contains("queue"), decision.summary());
     assertTrue(dispatcher.tick().isEmpty());
     assertEquals(0, asks(Fixture.CATALOG_ID));
+  }
+
+  /**
+   * A releaseMemory without {@code requestsAtOnce}, {@code provisioned} and {@code requestsFree} — a
+   * qits-system before qits-4005 and qits-4019 — is unreadable: a missing count guessed would be
+   * room that is not there.
+   */
+  @Test
+  void aReleaseMemoryWithoutRequestCountsIsUnreadable() {
+    Fixture.scriptCiQueueEmpty(peers);
+    peers.answer(
+        PeerTarget.SYSTEM,
+        SystemClient.TARGETS_PATH,
+        FakePeers.Scripted.ok(
+            "[{\"name\":\"lab\",\"connected\":true,\"quarantined\":false,\"releaseMemory\":"
+                + "{\"total\":8000,\"used\":0,\"free\":8000,\"requestsAtOnce\":2}}]"));
+
+    BumpDispatcher.Decision decision = dispatcher.explain(Instant.now());
+    assertEquals("CI_UNREADABLE", decision.outcome());
+    assertTrue(decision.summary().contains("requestsFree"), decision.summary());
+    assertTrue(dispatcher.tick().isEmpty());
+
+    // provisioned without requestsFree is unreadable too: the room is never re-derived from it.
+    peers.answer(
+        PeerTarget.SYSTEM,
+        SystemClient.TARGETS_PATH,
+        FakePeers.Scripted.ok(
+            "[{\"name\":\"lab\",\"connected\":true,\"quarantined\":false,\"releaseMemory\":"
+                + "{\"total\":8000,\"used\":0,\"free\":8000,\"requestsAtOnce\":2,"
+                + "\"provisioned\":0}}]"));
+    assertEquals("CI_UNREADABLE", dispatcher.explain(Instant.now()).outcome());
+    assertTrue(dispatcher.tick().isEmpty());
   }
 
   /** A target missing {@code releaseMemory} is unreadable, never guessed as empty. */
@@ -1132,7 +1362,8 @@ class BumpDispatchTest {
     assertEquals("DISPATCH", decision.outcome());
     assertEquals(
         "the next 2 bumps are qits-ready-c, qits-knot-a (breaking a cycle, it waits on"
-            + " qits-knot-b) (4 of 4 release slot(s) free for bumps)",
+            + " qits-knot-b) (4 of 5 release request(s) free for bumps, 1 per node kept for"
+            + " normal development)",
         decision.summary());
 
     assertEquals(List.of("qits-ready-c", "qits-knot-a"), repositoriesOf(dispatcher.tick()));
@@ -1157,7 +1388,7 @@ class BumpDispatchTest {
 
     standing
         .body("outcome", is("DISPATCH"))
-        .body("capacity", is(4))
+        .body("capacity", is(5))
         .body("free", is(4))
         .body("ciQueued", is(0))
         .body("owed", is(3))

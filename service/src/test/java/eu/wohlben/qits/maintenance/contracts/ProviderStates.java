@@ -126,6 +126,20 @@ public class ProviderStates {
       "a consumer whose ui interaction reaches two providers and an event";
 
   public static final String BUMPS_OWED_TO_A_REPOSITORY = "bumps owed to a repository";
+
+  /**
+   * The bumps menu's empty standing (qits-4019): nothing in the inventory owes a bump, and {@code
+   * getBumpStanding} answers NOTHING_OWED with an empty standing.
+   */
+  public static final String NOTHING_OWED_A_BUMP = "nothing owed a bump";
+
+  /**
+   * The bumps menu's in-flight and waiting rows (qits-4019): {@code contract-javalib} owes {@code
+   * qits-eventstream} and its open release request carries the bump (HELD); {@code
+   * contract-service} owes {@code contract-core}, which {@code contract-javalib} publishes, so it
+   * waits on it (BLOCKED).
+   */
+  public static final String BUMPS_HELD_AND_BLOCKED = "bumps held and blocked";
   public static final String A_STORED_SBOM_CHECK_REPORT = "a stored SBOM check report";
   public static final String A_FINISHED_SCAN = "a finished scan";
 
@@ -370,6 +384,8 @@ public class ProviderStates {
         A_CONSUMER_WHOSE_UI_INTERACTION_REACHES_TWO_PROVIDERS_AND_AN_EVENT,
         this::consumerWhoseUiInteractionReachesTwoProvidersAndAnEvent);
     states.put(BUMPS_OWED_TO_A_REPOSITORY, this::bumpsOwedToARepository);
+    states.put(NOTHING_OWED_A_BUMP, this::nothingOwedABump);
+    states.put(BUMPS_HELD_AND_BLOCKED, this::bumpsHeldAndBlocked);
     states.put(A_STORED_SBOM_CHECK_REPORT, this::storedSbomCheckReport);
     states.put(A_FINISHED_SCAN, this::finishedScan);
     states.put(A_CATALOGUE_WIDE_SCAN, this::catalogueWideScan);
@@ -1149,6 +1165,81 @@ public class ProviderStates {
     Map<String, String> params = new TreeMap<>();
     params.put("repoName", REPOSITORY);
     return new Setup(params, List.of());
+  }
+
+  /** Nothing scanned, so nothing owed (qits-4019): the standing is NOTHING_OWED and empty. */
+  private Setup nothingOwedABump() {
+    emptyEstate();
+    Fixture.scriptCiQueueEmpty(peers);
+    return new Setup(new TreeMap<>(), List.of());
+  }
+
+  /** The catalog id {@link #BUMPS_HELD_AND_BLOCKED} gives {@link #PINNED_REPOSITORY}. */
+  static final String PINNED_REPOSITORY_ID = "0c0a1d1e-0000-4000-8000-00000000a1b0";
+
+  /** See {@link #BUMPS_HELD_AND_BLOCKED}. */
+  private Setup bumpsHeldAndBlocked() {
+    emptyEstate();
+    owedOne(
+        PINNED_REPOSITORY,
+        PINNED_REPOSITORY_ID,
+        RepositoryArchetype.LIBRARY,
+        "eu.wohlben.qits:qits-eventstream",
+        "2026.811.1",
+        "property:qits.eventstream.version");
+    store.recordLatestIfNewer(
+        Ecosystem.MAVEN, "eu.wohlben.qits:qits-eventstream", "2026.821.3", "test", SCANNED);
+    owedOne(
+        REPOSITORY,
+        REPOSITORY_ID,
+        RepositoryArchetype.SERVICE,
+        VERSIONED_ARTIFACT,
+        "2026.811.1",
+        "dependency:" + VERSIONED_ARTIFACT);
+    store.upsertArtifact(
+        Ecosystem.MAVEN, VERSIONED_ARTIFACT, "2026.821.1", PINNED_REPOSITORY, SCANNED);
+    store.recordLatestIfNewer(Ecosystem.MAVEN, VERSIONED_ARTIFACT, "2026.821.1", "test", SCANNED);
+    store.recordOwed(Set.of(REPOSITORY), Set.of(), SCANNED);
+    // contract-javalib's release request is open: it carries the bump, so it is HELD.
+    peers.answer(
+        PeerTarget.RELEASE,
+        ReleaseRequestClient.REQUESTS_PATH_PREFIX
+            + PINNED_REPOSITORY_ID
+            + ReleaseRequestClient.REQUESTS_PATH_SUFFIX,
+        FakePeers.Scripted.ok(
+            "{\"requests\":[{\"id\":\"" + REQUEST_ID + "\",\"state\":\"FOLDED\"}]}"));
+    peers.answer(
+        PeerTarget.RELEASE,
+        ReleaseRequestClient.REQUESTS_PATH_PREFIX
+            + REPOSITORY_ID
+            + ReleaseRequestClient.REQUESTS_PATH_SUFFIX,
+        FakePeers.Scripted.ok("{\"requests\":[]}"));
+    Fixture.scriptCiQueueEmpty(peers);
+    return new Setup(new TreeMap<>(), List.of());
+  }
+
+  /** One repository scanned OK at {@link #HEAD_SHA} with one INTERNAL pin, owed when it is behind. */
+  private void owedOne(
+      String repository,
+      String catalogId,
+      RepositoryArchetype archetype,
+      String dependency,
+      String pinned,
+      String location) {
+    store.replaceInventory(
+        repository,
+        "qits",
+        catalogId,
+        archetype.name(),
+        "main",
+        RepositoryStatus.OK,
+        HEAD_SHA,
+        null,
+        List.of(ParsedPin.of(Ecosystem.MAVEN, "pom.xml", dependency, pinned, null, location)),
+        List.of(GroupConfig.Group.ofKind(GroupConfig.DEFAULT_GROUP, PinKind.INTERNAL)),
+        GroupSource.DEFAULT,
+        pin -> PinKind.INTERNAL,
+        SCANNED);
   }
 
   /**

@@ -20,10 +20,12 @@ import java.util.List;
  *     QUIET_HOURS}, {@code CI_UNREADABLE}, {@code NO_SLOTS}, {@code CI_BUSY}, {@code
  *     WAITING_ON_RELEASES} or {@code DISPATCH}
  * @param summary the same sentence the dispatcher would explain itself with
- * @param capacity how many CI leases qits-system's connected, unquarantined targets could hold at
- *     once (qits-1769), null when that gate was not reached or a read failed
- * @param free how many bumps a tick may send now — the targets' free CI slots minus {@code
- *     ciQueued} minus this service's requested rows, floored at zero — null likewise
+ * @param capacity how many release requests qits-system's connected, unquarantined targets are
+ *     given at once (qits-4019: the sum of their requestsAtOnce), null when that gate was not
+ *     reached or a read failed
+ * @param free how many bumps a tick may send now — each node's requestsFree (how many more requests
+ *     qits-system's placement gives it) less the reserve kept for normal development, summed, less
+ *     the bump requests opened that no node holds yet, floored at zero — null likewise
  * @param ciQueued the runs qits-ci holds queued, null likewise
  * @param owed how many repositories are owed a bump and could still be sent one — the length of
  *     {@code standing}, counted whichever gate answered

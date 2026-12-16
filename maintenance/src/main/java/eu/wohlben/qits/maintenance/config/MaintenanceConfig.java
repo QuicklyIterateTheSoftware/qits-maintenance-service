@@ -61,6 +61,9 @@ public class MaintenanceConfig {
   @ConfigProperty(name = "qits.maintenance.bump.dispatch.release-state-ttl")
   Duration bumpReleaseStateTtl;
 
+  @ConfigProperty(name = "qits.maintenance.bump.dispatch.reserve-per-node", defaultValue = "1")
+  int bumpReservePerNode;
+
   // OPTIONAL BECAUSE THE DEFAULT IS THE EMPTY STRING, and SmallRye converts an empty value to a
   // missing one: declared as a plain String this refuses to boot on the shipped default.
   @ConfigProperty(name = "qits.maintenance.bump.dispatch.quiet-hours")
@@ -142,6 +145,15 @@ public class MaintenanceConfig {
    */
   public boolean bumpInternalAuto() {
     return bumpInternalAuto;
+  }
+
+  /**
+   * How many release requests every node keeps free for normal development (qits-4019): a bump is
+   * opened only into what is left of a node's {@code requestsFree} (how many more requests
+   * qits-system's placement gives it now) once this reserve is taken off. Never below 0.
+   */
+  public int bumpReservePerNode() {
+    return Math.max(0, bumpReservePerNode);
   }
 
   /**

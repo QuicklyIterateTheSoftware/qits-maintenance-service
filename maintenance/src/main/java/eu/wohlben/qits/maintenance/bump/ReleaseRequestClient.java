@@ -359,10 +359,19 @@ public class ReleaseRequestClient {
    * @param qa the state of its newest {@code QA} phase ({@code pipeline.phases[]}: {@code
    *     WAITING_FOR_PRE_RUN}, {@code PENDING}, {@code RUNNING}, {@code SUCCESS}, ...), or null where
    *     it lists none (qits-3008)
+   * @param volume whether a node holds its work volume ({@code placement.volume}: {@code HELD} once
+   *     one does), or null where it lists none (qits-4019)
    */
   public record Listed(
       String id, String state, String mergedSha, String ciGate, String publish,
-      String deploymentGate, String preRun, String qa) {
+      String deploymentGate, String preRun, String qa, String volume) {
+
+    /** The eight-field shape every caller before qits-4019 constructed. */
+    public Listed(
+        String id, String state, String mergedSha, String ciGate, String publish,
+        String deploymentGate, String preRun, String qa) {
+      this(id, state, mergedSha, ciGate, publish, deploymentGate, preRun, qa, null);
+    }
 
     /** The four-field shape every caller before qits-1251 constructed. */
     public Listed(String id, String state, String mergedSha, String ciGate) {
@@ -390,6 +399,14 @@ public class ReleaseRequestClient {
     public boolean foldInFlight() {
       return ("PENDING".equals(state) || "FOLDED".equals(state))
           && ("RUNNING".equals(preRun) || "PENDING".equals(qa) || "RUNNING".equals(qa));
+    }
+
+    /**
+     * Whether a node holds its work volume (qits-4019): until one does, the request waits for a
+     * node, and qits-system counts it in no node's {@code provisioned}.
+     */
+    public boolean placed() {
+      return "HELD".equals(volume);
     }
 
     /** Whether the request still takes a branch: open, and not past its release. */
@@ -505,7 +522,8 @@ public class ReleaseRequestClient {
                 publish(request),
                 deploymentGate(request),
                 text(request.path("preRun"), "state"),
-                phase(request, "QA")));
+                phase(request, "QA"),
+                text(request.path("placement"), "volume")));
       }
     }
     return new Listing(all, null);

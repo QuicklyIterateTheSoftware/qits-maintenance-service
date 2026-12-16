@@ -1,7 +1,7 @@
 {
   "outcome": "DISPATCH",
-  "summary": "the next bump is contract-service (4 of 4 release slot(s) free for bumps)",
-  "capacity": 4,
+  "summary": "the next bump is contract-service (4 of 5 release request(s) free for bumps, 1 per node kept for normal development)",
+  "capacity": 5,
   "free": 4,
   "ciQueued": 0,
   "owed": 1,

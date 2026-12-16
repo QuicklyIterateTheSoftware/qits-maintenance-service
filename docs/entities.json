@@ -1432,7 +1432,7 @@
       "entity" : "eu.wohlben.qits.maintenance.entity.MtReleaseRequest",
       "table" : "mt_release_request",
       "marking" : "technical",
-      "reason" : "Internal dispatcher deduplication memo recording which main-only release requests BumpDispatcher opened and for which pending change set; read only by BumpDispatcher#held.",
+      "reason" : "Internal dispatcher deduplication memo recording which main-only release requests BumpDispatcher opened and for which pending change set, and which change set it last asked any open request for (qits-4019); read only by BumpDispatcher.",
       "projectionOf" : null,
       "knownGap" : null,
       "dtos" : [ ],

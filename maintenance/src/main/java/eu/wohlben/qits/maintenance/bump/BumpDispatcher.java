@@ -48,10 +48,10 @@ import org.jboss.logging.Logger;
  * <h2>What it does</h2>
  *
  * <p>A repository is OWED when one of its INTERNAL pins is behind the newest release ({@link
- * PendingChanges}, read off main). Where the repository already has an open release request, that
- * request's pre-run writes the bump — its {@code dependency-bump} automation plans every pin at the
- * fold, and the tick asks that request again when an upstream releases after it opened ({@code
- * reask}, qits-3933). Where it has none, this
+ * PendingChanges}, read off main). Where the repository already has an open release request — a
+ * person's or this service's — the tick asks that request for the bump, and asks again when an
+ * upstream releases after it ({@code reask}, qits-3933, qits-4019): qits-release's {@code
+ * dependency-bump} writes only what it was asked for. Where it has none, this
  * opens one: a MAIN-ONLY {@code LOWEST} request, remembered as this service's ({@code
  * mt_release_request}, purpose {@code MAIN_ONLY}) with the pending set it was opened for. Its
  * pre-run writes the bump — one commit, one build — and a pre-run that finds nothing to write
@@ -63,25 +63,26 @@ import org.jboss.logging.Logger;
  * are kept, because a main-only request is still a CI build: the capacity gate, bottom of the chain
  * first, longest owed first, the quiet hours and the refusal set.
  *
- * <h2>The capacity gate is READ from qits-system (qits-1769)</h2>
+ * <h2>The capacity gate is READ from qits-system (qits-1769, qits-4019)</h2>
  *
- * <p>qits-882 read free slots off qits-ci's runners; epic qits-1481 made a CI run a lease, so qits-ci
- * has none to report, and for a while a configured cap of 4 stood in, measured against qits-ci's
- * running-plus-queued count for EVERY run on the platform. That count sat at or above 4 most of the
- * day, so the gate read busy while real slots were free (2026-10-31: 8 active against the cap,
- * nothing queued, and target {@code workstation} had 2 of its 6 slots free for CI). The room is now
- * read where the leases are granted: {@link SystemClient#targets()}, one read of {@code GET
- * /system/api/targets}. Per connected, unquarantined target, {@link SystemClient.Target#freeRelease()}
- * counts how many concurrent bumps fit into {@code releaseMemory.free} in units of {@link
- * SystemClient#BUMP_MEMORY_MB} MB (qits-3828). Then {@code free = max(0, Σ free_t − ciQueued − requested)}: the runs qits-ci already
- * holds QUEUED claim that room first, and so does each of this service's own automation rows it has
- * not accepted yet (a {@code REQUESTED} row is in no listing either peer answers). Those rows are
- * also what the automation dispatch starts by the same read ({@link CiRoom}, qits-3233), which
- * subtracts only qits-ci's queue: so the automations come first, and a free lease is never counted
- * by both. A RUNNING run is
- * not subtracted — its lease is in a target's {@code used} already. Either read unreadable is {@code
- * CI_UNREADABLE}; no eligible target able to host CI at all is {@code NO_SLOTS}; no room is {@code
- * CI_BUSY}. There is no setting left to tune.
+ * <p>The room is read where the work volumes are granted: {@link SystemClient#targets()}, one read
+ * of {@code GET /system/api/targets}. Since qits-4005 each node is given exactly as many release
+ * requests as it builds at once ({@code releaseMemory.requestsAtOnce}) and the rest wait
+ * unprovisioned. The room for a bump is how many more requests qits-system's placement gives the
+ * node now ({@code releaseMemory.requestsFree}: the check that admits a request, asked once more for
+ * each, so this service never re-derives it and the two cannot disagree), less {@link
+ * MaintenanceConfig#bumpReservePerNode()} requests every node keeps for normal development. Summed
+ * over the connected, unquarantined nodes, less the requests this service opened that no node holds
+ * yet ({@link #unplacedBumps}): they wait for the same room. A bump request a node holds is in its
+ * {@code provisioned} already, so every open bump is counted once: {@code free = max(0, Σ max(0,
+ * requestsFree_t − reserve) − unplaced)}.
+ *
+ * <p>qits-3828 divided free release MB by a fixed 4000 MB instead. That counted room the per-node
+ * cap does not give, and kept none for anybody else: measured 2026-12-16, 16 "slots" and 11 free on
+ * nodes whose caps summed to 12, while bumps could take all of it. The throttle is on purpose (owner
+ * 2026-12-16): bumps must not fill the nodes and hold up normal development, and an open request
+ * carries its repository's bump anyway. Unreadable is {@code CI_UNREADABLE}; no node that takes a
+ * release request is {@code NO_SLOTS}; no room left is {@code CI_BUSY}.
  *
  * <h2>The gates, in the order they are asked</h2>
  *
@@ -97,11 +98,10 @@ import org.jboss.logging.Logger;
  *       judged by a step that was itself broken must not hold forever (qits-1696). A person's
  *       withdrawal frees it. An unreadable answer holds, as every read here does.
  *   <li><b>Is this a quiet hour</b> ({@link MaintenanceConfig#bumpQuietHours()}). Empty by default.
- *   <li><b>How much CI room the estate has</b> (qits-1769) — {@link SystemClient#targets()} and
- *       {@link CiClient#queue()}, and either unreadable is {@code CI_UNREADABLE}. {@code free = Σ
- *       free_t − ciQueued − requested} over the connected, unquarantined targets, floored at zero
- *       (see above); no such target able to host a CI lease at all is {@code NO_SLOTS} rather than
- *       {@code CI_BUSY}.
+ *   <li><b>How much release room the estate has</b> (qits-1769, qits-4019) — {@link
+ *       SystemClient#targets()}, unreadable is {@code CI_UNREADABLE}; see above for the rule. No
+ *       target that takes a release request at all is {@code NO_SLOTS} rather than {@code
+ *       CI_BUSY}.
  *   <li><b>Which owed repositories are READY</b> — up to {@code free} of them, from {@link
  *       BumpOrder#nextUpTo}: an upstream that is itself owed goes before its consumer, and never more
  *       than one cycle break per tick — made with whatever room the READY ones left, so a knot is
@@ -203,6 +203,8 @@ public class BumpDispatcher {
   /** How long one rescan of one main head stands before it is asked for again: a scan can fail. */
   static final java.time.Duration RESCAN_AGAIN = java.time.Duration.ofMinutes(10);
 
+
+
   /**
    * Repositories whose request was REFUSED, and when — not asked for again for {@link
    * MaintenanceConfig#bumpRefusalTtl()}.
@@ -241,12 +243,11 @@ public class BumpDispatcher {
    * @param outcome the short name of the gate that answered
    * @param summary the sentence for a person
    * @param inFlight automation rows not yet ended, or null when the gate answered before asking
-   * @param capacity how many concurrent bumps the connected, unquarantined targets' release memory
-   *     could hold at once ({@link SystemClient.Targets#releaseCapacity()}), null when not asked or
-   *     unreadable
-   * @param free how many bumps this tick may send — the targets' free CI slots minus qits-ci's
-   *     queued runs minus our REQUESTED rows, floored at zero — null when it was not asked or could
-   *     not be read
+   * @param capacity how many release requests the connected, unquarantined targets are given at
+   *     once ({@link SystemClient.Targets#requestsAtOnce()}), null when not asked or unreadable
+   * @param free how many bumps this tick may send — each node's requestsAtOnce less what it holds
+   *     provisioned and less the reserve, summed, less the requests opened but not yet provisioned,
+   *     floored at zero — null when it was not asked or could not be read
    * @param ciQueued the runs qits-ci holds QUEUED, null when it was not asked or could not be read
    * @param owed how many repositories are owed a bump and could still be sent one
    * @param held how many of those are held by a request already on its way
@@ -313,22 +314,29 @@ public class BumpDispatcher {
   }
 
   /**
-   * <b>A held repository whose pending set moved past what its open main-only request was asked
-   * for is asked again, onto that same request</b> (qits-3933).
+   * <b>An open release request of an owed repository is asked for the bump it owes, a person's
+   * request too</b> (qits-3933, qits-4019).
    *
-   * <p>qits-release stores a request's bump as the change list it was asked for, and its {@code
-   * dependency-bump} automation writes exactly that list. The list was fixed when this service
-   * opened the request, and an open request HOLDS its repository, so nothing ever told it about an
-   * upstream that finalized after it opened — {@code UpstreamReplan} used to, and went with the
-   * automation engine in qits-3382. Measured 2026-12-14: qprod-rr-14 and qaged-rr-16 opened at
-   * 14:46Z owing {@code qits/workspace-base} 2026.1214.132217, 2026.1214.144512 finalized at
-   * 14:56Z, and both bumps wrote 132217 at 15:02Z — one more release cycle per hop of the chain.
+   * <p>qits-release writes a request's bump only when this service asked for it: its {@code
+   * dependency-bump} automation writes exactly the change list it was asked for, and with no ask it
+   * answers "qits-maintenance asked for no dependency bump on this request". The engine that used to
+   * plan every pin at every request's fold went with qits-3382, and from then on only this service's
+   * own main-only requests were asked. Yet an open request HOLDS its repository, on the belief that
+   * its pre-run carries the bump. Measured 2026-12-16: qlana-rr-54, qplam-rr-46 and qrels-rr-141 were
+   * open with no bump while their repositories owed 9, 8 and 3; each would release without them,
+   * and each bump would then cost one more request.
    *
-   * <p>The ask is the same main-only ask that opened the request: qits-release converges it onto
-   * the request {@code main} is already a source of and replaces the stored change list. Only a
-   * request this service opened, and only while it is open, is asked again — a person's request
-   * was never asked for a bump here, and a request past open has cut its tag. The memo moves to
-   * the new set, so the same set is asked for once.
+   * <p>The ask is the same main-only ask that opens a request: qits-release puts {@code main} on the
+   * repository's active request, or on the one queued behind it when the active one is frozen, and
+   * stores the change list there (qits-release {@code AskBump}). So a person's request carries the
+   * bump in its own pre-run, and no request is opened for it. An upstream that releases after the
+   * ask moves the owed set and asks again; qits-release runs a bump again for at most {@code
+   * BumpRestarts} newer asks, so a person's request is never held back for long.
+   *
+   * <p><b>Asked once per set.</b> The memo of this service's own main-only request moves to the new
+   * set as before. A person's request gets a row that says it was ASKED, not opened ({@link
+   * MaintenanceStore#recordAskedRequest}): an opened memo would hold the repository on that set
+   * once the request ends. A request past open has cut its tag and is never asked.
    */
   private void reask(BumpOrder.Candidate candidate) {
     Optional<MtRepository> row = store.repository(candidate.repository());
@@ -336,47 +344,69 @@ public class BumpDispatcher {
     if (repoId == null || repoId.isBlank()) {
       return;
     }
-    Optional<MtReleaseRequest> memo =
-        store.newestOpenedRequest(candidate.repository(), MtReleaseRequest.MAIN_ONLY);
-    if (memo.isEmpty()
-        || memo.get().withdrawnAt != null
-        || sameChanges(storedChanges(memo.get().changes), candidate.changes())) {
+    ReleaseRequestClient.Listing listing = requests(repoId);
+    if (!listing.readable()) {
       return;
     }
-    String requestId = memo.get().requestId;
-    ReleaseRequestClient.Listing listing = requests(repoId);
-    if (!listing.readable()
-        || listing.requests().stream()
-            .noneMatch(request -> request.open() && requestId.equals(request.id()))) {
+    Set<String> open = new LinkedHashSet<>();
+    for (ReleaseRequestClient.Listed request : listing.requests()) {
+      if (request.open() && request.id() != null) {
+        open.add(request.id());
+      }
+    }
+    if (open.isEmpty()) {
+      // Held by a release in flight, or by the memo of a request that ended: nothing takes a bump.
       return;
+    }
+    for (String id : open) {
+      Optional<MtReleaseRequest> known = store.releaseRequest(id);
+      if (known.isPresent()
+          && known.get().changes != null
+          && sameChanges(storedChanges(known.get().changes), candidate.changes())) {
+        return;
+      }
     }
     String main = row.get().mainBranchOrDefault();
     String stale = pinsBehindMain(row.get());
     if (stale != null) {
-      LOG.infof("The open request %s of %s is not asked again: %s.", requestId, candidate.repository(), stale);
+      LOG.infof(
+          "The open request of %s is not asked for its bump: %s.", candidate.repository(), stale);
       return;
     }
     ReleaseRequestClient.RequestResult result =
         releases.requestMainOnly(repoId, main, candidate.changes());
     switch (result.outcome()) {
       case REQUESTED -> {
-        store.recordOpenedRequest(
-            result.requestId(),
-            candidate.repository(),
-            main,
-            MtReleaseRequest.MAIN_ONLY,
-            candidate.changes(),
-            Instant.now());
+        boolean ours = store.openedByMaintenance(result.requestId());
+        if (ours) {
+          store.recordOpenedRequest(
+              result.requestId(),
+              candidate.repository(),
+              main,
+              MtReleaseRequest.MAIN_ONLY,
+              candidate.changes(),
+              Instant.now());
+        } else {
+          store.recordAskedRequest(
+              result.requestId(), candidate.repository(), main, candidate.changes(), Instant.now());
+        }
         listings.remove(repoId);
         LOG.infof(
-            "Asked the open release request %s of %s again for its %d pending dependencies: an"
-                + " upstream released after it opened (answered %s).",
-            requestId, candidate.repository(), candidate.changes().size(), result.requestId());
+            ours
+                ? "Asked the open release request %2$s of %1$s again for its %3$d pending"
+                    + " dependencies: an upstream released after it opened."
+                : "Asked the open release request %2$s of %1$s for its %3$d pending dependencies:"
+                    + " its pre-run writes the bump.",
+            candidate.repository(),
+            result.requestId(),
+            candidate.changes().size());
       }
       case RETRY ->
           LOG.warnf(
-              "The renewed bump ask of %s on %s was not answered: %s; the next tick asks again",
-              candidate.repository(), requestId, result.message());
+              "The bump ask of %s on its open request was not answered: %s; the next tick asks"
+                  + " again",
+              candidate.repository(),
+              result.message());
       default -> refuse(candidate, result.message());
     }
   }
@@ -511,7 +541,7 @@ public class BumpDispatcher {
     if (capacity == 0) {
       return new Decision(
           "NO_SLOTS",
-          "no connected, unquarantined target offers release memory ("
+          "no connected, unquarantined target takes a release request ("
               + targets.eligible().size()
               + " of "
               + targets.targets().size()
@@ -525,23 +555,25 @@ public class BumpDispatcher {
           List.of());
     }
     int poolFree = room.poolFree();
-    int free = room.free(requested);
+    int reserve = config.bumpReservePerNode();
+    int opening = unplacedBumps(candidates);
+    int free = room.free(requested + opening, reserve);
     if (free == 0) {
       return new Decision(
           "CI_BUSY",
-          "no release room is free for a bump: "
+          "no release room is free for a bump: the nodes take "
               + poolFree
-              + " free release slot(s) of "
+              + " more of "
               + capacity
-              + " ("
-              + targets.releaseMemoryFreeMb()
-              + " of "
-              + targets.releaseMemoryTotalMb()
-              + " MB), "
-              + ciQueued
-              + " queued run(s) and "
-              + requested
-              + " bump(s) waiting",
+              + " release request(s) at once ("
+              + targets.provisioned()
+              + " provisioned), "
+              + reserve
+              + " per node are kept for normal development ("
+              + targets.releaseTargets()
+              + " node(s)), and "
+              + opening
+              + " bump request(s) opened wait for a node",
           inFlight,
           capacity,
           0,
@@ -587,7 +619,9 @@ public class BumpDispatcher {
             + free
             + " of "
             + capacity
-            + " release slot(s) free for bumps)",
+            + " release request(s) free for bumps, "
+            + reserve
+            + " per node kept for normal development)",
         inFlight,
         capacity,
         free,
@@ -702,6 +736,34 @@ public class BumpDispatcher {
     }
     return main + " is at " + head.headSha() + " and its pins were read at " + row.headSha
         + "; it is scanned again and the next tick decides on what main pins now";
+  }
+
+  /**
+   * The requests this service opened that no node holds yet (qits-4019): open, on the listing of a
+   * HELD candidate (the repository is owed until the request ships, and {@link #held} has read that
+   * listing already), and without a work volume ({@link ReleaseRequestClient.Listed#placed}).
+   * qits-system counts a request in a node's {@code provisioned} only once its volume is held, so
+   * without these the tick after an opening would see the same room and open as many again.
+   */
+  private int unplacedBumps(List<BumpOrder.Candidate> candidates) {
+    int unplaced = 0;
+    for (BumpOrder.Candidate candidate : candidates) {
+      if (!candidate.held()) {
+        continue;
+      }
+      String repoId =
+          store.repository(candidate.repository()).map(row -> row.catalogId).orElse(null);
+      if (repoId == null || repoId.isBlank()) {
+        continue;
+      }
+      ReleaseRequestClient.Listing listing = requests(repoId);
+      for (ReleaseRequestClient.Listed request : listing.requests()) {
+        if (request.open() && !request.placed() && store.openedByMaintenance(request.id())) {
+          unplaced++;
+        }
+      }
+    }
+    return unplaced;
   }
 
   private void refuse(BumpOrder.Candidate candidate, String why) {

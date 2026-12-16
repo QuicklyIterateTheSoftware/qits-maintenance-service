@@ -4739,6 +4739,41 @@ public class MaintenanceStore implements PanacheRepositoryBase<MtRepository, Str
         });
   }
 
+  /**
+   * Records the bump this service ASKED an open request for, on a request it did not open — a
+   * person's (qits-4019). The row keeps {@code opened} false, so nothing reads it as a main-only
+   * memo: it holds no repository and is no dispatch. A row this service did open keeps what it is,
+   * and only its changes move. Idempotent.
+   *
+   * @param changes the owed set the request was asked for
+   */
+  @ActivateRequestContext
+  public void recordAskedRequest(
+      String requestId, String repository, String branch, List<?> changes, Instant now) {
+    if (requestId == null || requestId.isBlank()) {
+      return;
+    }
+    DbRetry.runInNewTx(
+        "record that release request " + requestId + " was asked for a bump",
+        () -> {
+          MtReleaseRequest row = MtReleaseRequest.findById(requestId);
+          boolean fresh = row == null;
+          if (fresh) {
+            row = new MtReleaseRequest();
+            row.requestId = requestId;
+            row.repository = repository;
+            row.opened = false;
+            row.branch = branch;
+          }
+          row.changes = writeJson(changes == null ? List.of() : changes);
+          row.updatedAt = now;
+          if (fresh) {
+            row.persist();
+          }
+          getEntityManager().flush();
+        });
+  }
+
   /** The newest request this service opened for one repository for one purpose. */
   @ActivateRequestContext
   public Optional<MtReleaseRequest> newestOpenedRequest(String repository, String purpose) {

@@ -741,6 +741,29 @@
       ]
     },
     {
+      "name": "bumps held and blocked",
+      "slug": "bumps-held-and-blocked",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBumpStanding",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/standing",
+          "status": 200,
+          "file": "bumps-held-and-blocked/getBumpStanding.json",
+          "frozen": {
+            "ids": [],
+            "instants": [
+              "$.standing[*].owedSince"
+            ],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
       "name": "bumps owed to a repository",
       "slug": "bumps-owed-to-a-repository",
       "params": {
@@ -1317,6 +1340,27 @@
           "path": "/maintenance/api/repositories/{repoName}/dependents",
           "status": 200,
           "file": "no-such-repository/listRepositoryDependents.json",
+          "frozen": {
+            "ids": [],
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "nothing owed a bump",
+      "slug": "nothing-owed-a-bump",
+      "params": {},
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "getBumpStanding",
+          "method": "GET",
+          "path": "/maintenance/api/bumps/standing",
+          "status": 200,
+          "file": "nothing-owed-a-bump/getBumpStanding.json",
           "frozen": {
             "ids": [],
             "instants": [],

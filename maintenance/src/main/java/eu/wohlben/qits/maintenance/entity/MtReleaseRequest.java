@@ -16,8 +16,8 @@ import java.time.Instant;
 @Technical(
     reason =
         "Internal dispatcher deduplication memo recording which main-only release requests"
-            + " BumpDispatcher opened and for which pending change set; read only by"
-            + " BumpDispatcher#held.")
+            + " BumpDispatcher opened and for which pending change set, and which change set it"
+            + " last asked any open request for (qits-4019); read only by BumpDispatcher.")
 @Entity
 @Table(name = "mt_release_request")
 public class MtReleaseRequest extends PanacheEntityBase {
@@ -50,7 +50,10 @@ public class MtReleaseRequest extends PanacheEntityBase {
   @Column(length = 255)
   public String branch;
 
-  /** The pending changes a MAIN_ONLY request was opened for, a JSON array. */
+  /**
+   * The pending changes a MAIN_ONLY request was opened for, or the owed set a request this service
+   * did not open was last asked for (qits-4019), a JSON array.
+   */
   @Column(columnDefinition = "text")
   public String changes;
 

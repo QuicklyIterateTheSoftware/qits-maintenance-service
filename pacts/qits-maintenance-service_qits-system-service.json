@@ -239,6 +239,9 @@
               "quarantined": false,
               "releaseMemory": {
                 "free": 4000,
+                "provisioned": 1,
+                "requestsAtOnce": 2,
+                "requestsFree": 1,
                 "total": 8000,
                 "used": 4000
               }
@@ -288,6 +291,30 @@
               ]
             },
             "$[*].releaseMemory.free": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$[*].releaseMemory.provisioned": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$[*].releaseMemory.requestsAtOnce": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$[*].releaseMemory.requestsFree": {
               "combine": "AND",
               "matchers": [
                 {
