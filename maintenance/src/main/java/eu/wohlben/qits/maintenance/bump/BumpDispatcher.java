@@ -10,14 +10,20 @@ import eu.wohlben.qits.maintenance.entity.MtLatest;
 import eu.wohlben.qits.maintenance.entity.MtPin;
 import eu.wohlben.qits.maintenance.entity.MtReleaseRequest;
 import eu.wohlben.qits.maintenance.entity.MtRepository;
+import eu.wohlben.qits.maintenance.githost.FileLookup;
+import eu.wohlben.qits.maintenance.githost.GitHostReader;
+import eu.wohlben.qits.maintenance.githost.TreeLookup;
 import eu.wohlben.qits.maintenance.latest.LatestResolver;
 import eu.wohlben.qits.maintenance.manifest.GroupConfig;
 import eu.wohlben.qits.maintenance.model.BumpStatus;
 import eu.wohlben.qits.maintenance.model.RepositoryStatus;
+import eu.wohlben.qits.maintenance.model.ScanScope;
 import eu.wohlben.qits.maintenance.pending.Change;
 import eu.wohlben.qits.maintenance.pending.PactAdoptions;
 import eu.wohlben.qits.maintenance.pending.PendingChanges;
 import eu.wohlben.qits.maintenance.persistence.MaintenanceStore;
+import eu.wohlben.qits.maintenance.scan.ScanService;
+import eu.wohlben.qits.maintenance.scan.ScanTrigger;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.time.Instant;
@@ -100,6 +106,9 @@ import org.jboss.logging.Logger;
  *       BumpOrder#nextUpTo}: an upstream that is itself owed goes before its consumer, and never more
  *       than one cycle break per tick — made with whatever room the READY ones left, so a knot is
  *       no longer starved by unrelated READY work (qits-1696).
+ *   <li><b>Is main still where the pins were read</b> (qits-3995): main's head is read before a
+ *       request is opened or asked again, and a head other than {@code head_sha} opens nothing and
+ *       scans the repository again — see {@link #pinsBehindMain}.
  * </ol>
  *
  * <h2>The standing is readable (qits-1696)</h2>
@@ -179,6 +188,20 @@ public class BumpDispatcher {
 
   /** The version lists a shared maven property is decided against (qits-1206). */
   @Inject LatestResolver resolver;
+
+  /** Where main's head is read before a request is opened (qits-3995). */
+  @Inject GitHostReader gitHost;
+
+  /** What re-reads a repository whose main moved past its pins (qits-3995). */
+  @Inject ScanService scans;
+
+  /** The main head a rescan was last asked for, and when, per repository (qits-3995). */
+  private record Rescan(String head, Instant at) {}
+
+  private final Map<String, Rescan> rescanned = new ConcurrentHashMap<>();
+
+  /** How long one rescan of one main head stands before it is asked for again: a scan can fail. */
+  static final java.time.Duration RESCAN_AGAIN = java.time.Duration.ofMinutes(10);
 
   /**
    * Repositories whose request was REFUSED, and when — not asked for again for {@link
@@ -328,6 +351,11 @@ public class BumpDispatcher {
       return;
     }
     String main = row.get().mainBranchOrDefault();
+    String stale = pinsBehindMain(row.get());
+    if (stale != null) {
+      LOG.infof("The open request %s of %s is not asked again: %s.", requestId, candidate.repository(), stale);
+      return;
+    }
     ReleaseRequestClient.RequestResult result =
         releases.requestMainOnly(repoId, main, candidate.changes());
     switch (result.outcome()) {
@@ -596,6 +624,11 @@ public class BumpDispatcher {
       return Optional.empty();
     }
     String main = row.get().mainBranchOrDefault();
+    String stale = pinsBehindMain(row.get());
+    if (stale != null) {
+      LOG.infof("The main-only release request of %s is not opened: %s.", candidate.repository(), stale);
+      return Optional.empty();
+    }
     ReleaseRequestClient.RequestResult result =
         releases.requestMainOnly(repoId, main, candidate.changes());
     switch (result.outcome()) {
@@ -633,6 +666,42 @@ public class BumpDispatcher {
         return Optional.empty();
       }
     }
+  }
+
+  /**
+   * <b>Why this repository's pins cannot be trusted to name a bump main still lacks</b>, or null
+   * when they can (qits-3995).
+   *
+   * <p>The pending set is computed from the pins the last scan read, at {@code head_sha}. When main
+   * has moved since — an earlier request's bump landed, a release scan read the tag rather than
+   * main, or the scan could not reach the git host and kept old pins (qits-3024) — main may already
+   * pin every version the set names. Opened anyway, the request's bump writes nothing, and a
+   * request with no commit used to hold the queue, run its automations and build. Measured
+   * 2026-12-15/16: nine main-only requests released with a fold equal to main. So main's head is
+   * read first, ONE git-host call, and a request is asked for only when it is the commit the pins
+   * were read at. Otherwise that repository is scanned again, once per head, and the next tick
+   * decides on what main pins now. An unreadable main opens nothing either.
+   */
+  String pinsBehindMain(MtRepository row) {
+    String main = row.mainBranchOrDefault();
+    TreeLookup head = gitHost.head(row.project, row.name, main);
+    if (head.status() != FileLookup.Status.FOUND || head.headSha() == null) {
+      return main + " could not be read ("
+          + (head.message() == null ? head.status() : head.message())
+          + "), so its pins are not proved current";
+    }
+    if (head.headSha().equals(row.headSha)) {
+      rescanned.remove(row.name);
+      return null;
+    }
+    Instant now = Instant.now();
+    Rescan last = rescanned.get(row.name);
+    if (last == null || !head.headSha().equals(last.head()) || last.at().plus(RESCAN_AGAIN).isBefore(now)) {
+      rescanned.put(row.name, new Rescan(head.headSha(), now));
+      scans.request(ScanScope.INTERNAL, row.name, ScanTrigger.EVENT);
+    }
+    return main + " is at " + head.headSha() + " and its pins were read at " + row.headSha
+        + "; it is scanned again and the next tick decides on what main pins now";
   }
 
   private void refuse(BumpOrder.Candidate candidate, String why) {
@@ -729,7 +798,24 @@ public class BumpDispatcher {
       state = releases.state(row.catalogId, requestId);
       releaseStates.put(requestId, new Seen(state, now));
     }
+    if (state.withdrawn() && foundNothing(state.detail())) {
+      // qits-release withdrew it because its fold added nothing to main (qits-3995). That is the
+      // "found nothing" the hold above is for, so it is recorded as one: without it the same
+      // pending set was asked for again on the next tick, and withdrawn again, for ever.
+      store.requestWithdrawn(requestId, state.detail(), now);
+      return true;
+    }
     return !state.withdrawn();
+  }
+
+  /**
+   * What qits-release's withdrawal of a fold that adds nothing to main says (qits-3995), and what a
+   * person who withdrew such a request by hand wrote before it did.
+   */
+  static final String ADDS_NOTHING = "adds nothing to main";
+
+  static boolean foundNothing(String detail) {
+    return detail != null && detail.contains(ADDS_NOTHING);
   }
 
   /**
