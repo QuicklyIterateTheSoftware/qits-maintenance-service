@@ -189,6 +189,38 @@ class BumpDispatchTest {
     assertTrue(store.bumps(Fixture.REPOSITORY, 50).isEmpty(), "no bump row, no group branch");
   }
 
+  /**
+   * <b>PUBLISH ONLY IF CHANGED (qits-3995).</b> Main moved past the commit the pins were read at — an
+   * earlier bump landed, or a release scan read the tag — so main may already pin what the pending
+   * set names, and a request opened on it would carry no commit. Nothing is asked for; the
+   * repository is scanned again at main, and the next tick decides on what main pins now.
+   */
+  @Test
+  void aMainThatMovedPastThePinsOpensNothingAndIsScannedAgain() {
+    Fixture.scriptCiQueueEmpty(peers);
+    String moved = "bb22cc33dd44ee55ff6677889900aabbccddeeff";
+    Fixture.scriptForeignBranchAt(peers, "main", moved);
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(0, asks(Fixture.CATALOG_ID), "no release ask on pins main has moved past");
+    queue.awaitIdle(Duration.ofSeconds(60));
+    assertEquals(moved, store.repository(Fixture.REPOSITORY).orElseThrow().headSha);
+
+    // Main, read again, pins nothing behind: nothing is owed and nothing is opened.
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(0, asks(Fixture.CATALOG_ID));
+  }
+
+  /** A main that cannot be read proves nothing about the pins, so it opens nothing either. */
+  @Test
+  void anUnreadableMainOpensNothing() {
+    Fixture.scriptCiQueueEmpty(peers);
+    Fixture.scriptForeignBranchUnreachable(peers, "main");
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(0, asks(Fixture.CATALOG_ID));
+  }
+
   /** Nothing owed is nothing opened. */
   @Test
   void nothingIsOpenedWhenNothingIsOwed() {
@@ -460,6 +492,29 @@ class BumpDispatchTest {
 
     assertEquals(1, dispatcher.tick().size(), "a withdrawn request is no request");
     assertEquals(2, asks(Fixture.CATALOG_ID));
+  }
+
+  /**
+   * <b>qits-release withdrew it because its fold added nothing to main</b> (qits-3995): that is the
+   * found-nothing withdrawal the hold is for, so it is recorded and the same pending set is held,
+   * rather than asked for again on the next tick and withdrawn again, for ever.
+   */
+  @Test
+  void aRequestQitsReleaseWithdrewAsEmptyHoldsTheSamePendingSet() {
+    Fixture.scriptCiQueueEmpty(peers);
+    UUID id = only(dispatcher.tick());
+    peers.answer(
+        PeerTarget.RELEASE,
+        collection(Fixture.CATALOG_ID) + "/" + id,
+        FakePeers.Scripted.ok(
+            "{\"request\":{\"id\":\"" + id + "\",\"state\":\"WITHDRAWN\",\"detail\":\"Withdrawn: the"
+                + " fold adds nothing to main once its source automations ran; nothing to build or"
+                + " release (publish only if changed)\"}}"));
+
+    assertTrue(dispatcher.tick().isEmpty());
+    assertTrue(dispatcher.tick().isEmpty());
+    assertEquals(1, asks(Fixture.CATALOG_ID));
+    assertNotNull(store.releaseRequest(id.toString()).orElseThrow().withdrawnAt);
   }
 
   /** A newer upstream release is a different pending set, and a different request. */
@@ -1314,6 +1369,11 @@ class BumpDispatchTest {
     if (catalogId != null) {
       answersMainOnly(catalogId, repository);
     }
+    // Main is still at the commit the pins were read at (qits-3995): the dispatcher reads it first.
+    peers.answer(
+        PeerTarget.GITHOST,
+        "/git/" + Fixture.PROJECT + "/" + repository + "/tree/main",
+        FakePeers.Scripted.ok("{\"entries\":[]}", Map.of("Git-Commit-Sha", "sha-" + repository)));
   }
 
   /**
