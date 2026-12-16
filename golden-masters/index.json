@@ -1,6 +1,7 @@
 {
   "formatVersion": 1,
   "provider": "qits-maintenance",
+  "publishesRecorded": true,
   "states": [
     {
       "name": "a bump that changed nothing",

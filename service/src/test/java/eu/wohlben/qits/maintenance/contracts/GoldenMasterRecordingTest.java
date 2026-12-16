@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import eu.wohlben.qits.eventstream.contracts.PublishedEvents;
 import eu.wohlben.qits.maintenance.api.SuiteBearers;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
@@ -42,6 +43,14 @@ import org.junit.jupiter.api.Test;
  * committed {@code .json} no interaction produces any more. {@code -Dgolden.update=true} (or {@code
  * QITS_GOLDEN_UPDATE=true}) rewrites instead, and deletes such stale files; see {@link
  * GoldenFiles}.
+ *
+ * <p><b>Each operation's entry names the events its request published</b> (qits-3410): {@code
+ * "publishes"}, the sorted distinct {@code QitsEvent.name()}s {@link PublishedEvents} saw between
+ * the state being set up and the response being read — one request's window, so nothing the state
+ * itself published counts, and nothing published after the response returned is recorded. Written
+ * only where the list is not empty; {@code "publishesRecorded": true} at the top says the index
+ * carries the key at all. qits-maintenance only listens on the bus today, so no operation names
+ * any, and the index says so rather than leaving a trace to report "not recorded".
  */
 @QuarkusTest
 class GoldenMasterRecordingTest {
@@ -702,6 +711,9 @@ class GoldenMasterRecordingTest {
 
   @Inject ProviderStates states;
 
+  /** The bus's test observer: which events one recorded request published (qits-3410). */
+  @Inject PublishedEvents published;
+
   /**
    * The committed index's frozen params, slug → param → frozen value: what pins a param's frozen id
    * numbers ({@link Freezer#seed(Map, Map)}), read once before recording.
@@ -767,6 +779,7 @@ class GoldenMasterRecordingTest {
       } else {
         frozen.put("listFilteredTo", interaction.listFilteredTo());
       }
+      putPublishes(operation, recorded.publishes());
       if (indexOperations
               .computeIfAbsent(slug, k -> new TreeMap<>())
               .put(interaction.operationId(), operation)
@@ -781,6 +794,7 @@ class GoldenMasterRecordingTest {
     ObjectNode index = JsonNodeFactory.instance.objectNode();
     index.put("formatVersion", FORMAT_VERSION);
     index.put("provider", PROVIDER);
+    index.put("publishesRecorded", true);
     ArrayNode stateArray = index.putArray("states");
     indexStates.forEach(
         (slug, state) -> {
@@ -817,16 +831,43 @@ class GoldenMasterRecordingTest {
     }
   }
 
-  /** One interaction's frozen answer, its frozen params and what was frozen where. */
-  record Recorded(JsonNode body, ObjectNode params, Freezer freezer) {}
+  /**
+   * One interaction's frozen answer, its frozen params, what was frozen where, and the events its
+   * request published.
+   */
+  record Recorded(JsonNode body, ObjectNode params, Freezer freezer, List<String> publishes) {
+
+    Recorded withPublishes(List<String> names) {
+      return new Recorded(body, params, freezer, names);
+    }
+  }
+
+  /**
+   * An operation's {@code publishes}: the sorted distinct event names its request published, and no
+   * key at all when there are none. Package-private for the machinery test.
+   */
+  static void putPublishes(ObjectNode operation, List<String> publishes) {
+    List<String> names = List.copyOf(new TreeSet<>(publishes));
+    if (!names.isEmpty()) {
+      operation.set("publishes", strings(names));
+    }
+  }
 
   private Recorded record(Interaction interaction) throws IOException {
     ProviderStates.Setup setup = states.setUp(interaction.state());
+    Recorded recorded;
+    List<String> publishes;
+    // The window is this one request: opened after the state is set up, so nothing it published
+    // counts, and closed once the answer is read (recordIn() reads it), before cleanUp() deletes
+    // what the state made.
+    published.start();
     try {
-      return recordIn(interaction, setup);
+      recorded = recordIn(interaction, setup);
     } finally {
+      publishes = published.stop();
       states.cleanUp();
     }
+    return recorded.withPublishes(publishes);
   }
 
   private Recorded recordIn(Interaction interaction, ProviderStates.Setup setup) throws IOException {
@@ -878,7 +919,7 @@ class GoldenMasterRecordingTest {
             .uniqueTokens(setup.uniqueTokens());
     ObjectNode frozenParams = JsonNodeFactory.instance.objectNode();
     params.forEach((k, v) -> frozenParams.put(k, freezer.freezeParam(v)));
-    return new Recorded(freezer.freeze(body), frozenParams, freezer);
+    return new Recorded(freezer.freeze(body), frozenParams, freezer, List.of());
   }
 
   /**
