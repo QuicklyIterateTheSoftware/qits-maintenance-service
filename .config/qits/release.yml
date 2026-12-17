@@ -30,7 +30,7 @@ contracts:
   pacts:
     # The certificate fetch of qits-certificates-client (qits-3258, CertificatesPactTest).
     qits-certificates-service: { packages: [maven] }
-    qits-projects-service: { packages: [maven] }
+    qits-projects-goservice: { packages: [maven] }
     qits-deployments-service: { packages: [maven] }
     qits-artifacts-goservice: { packages: [maven] }
     qits-githost-goservice: { packages: [maven] }

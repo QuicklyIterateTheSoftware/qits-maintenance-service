@@ -80,7 +80,7 @@ public final class GoldenMasters {
   public static final String CONSUMER = "qits-maintenance-service";
 
   /** The provider, as the pact names it: the repository name, never the bare application name. */
-  public static final String PROVIDER = "qits-projects-service";
+  public static final String PROVIDER = "qits-projects-goservice";
 
   /** The provider as the golden-master index names it: the application name. */
   public static final String INDEX_PROVIDER = "qits-projects";

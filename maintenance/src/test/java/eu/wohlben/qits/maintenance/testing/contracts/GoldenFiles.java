@@ -10,7 +10,7 @@ import java.util.function.UnaryOperator;
 
 /**
  * <b>The compare-or-rewrite switch for this module's committed contract files</b> — today the
- * consumer pact {@code pacts/qits-maintenance-service_qits-projects-service.json}. A copy of
+ * consumer pact {@code pacts/qits-maintenance-service_qits-projects-goservice.json}. A copy of
  * qits-projects' {@code contracts/GoldenFiles} (the provider side of epic qits-546, carried here for
  * qits-965/qits-974's consumer half) and of qits-workspaces-service's copy of the same file, so every
  * end of every contract on the estate answers to the SAME switch even though the repositories share

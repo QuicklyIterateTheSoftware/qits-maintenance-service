@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * <b>The committed consumer pact, {@code
- * pacts/qits-maintenance-service_qits-projects-service.json}</b>, and the references every
+ * pacts/qits-maintenance-service_qits-projects-goservice.json}</b>, and the references every
  * interaction in it must carry (epic qits-965, qits-974). A copy of qits-workspaces-service's class
  * of the same name and purpose. Plain JUnit: building and writing a pact needs no application.
  *
@@ -43,7 +43,7 @@ import org.junit.jupiter.api.Test;
  */
 class ProjectsPactFileTest {
 
-  static final String FILE = "qits-maintenance-service_qits-projects-service.json";
+  static final String FILE = "qits-maintenance-service_qits-projects-goservice.json";
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 

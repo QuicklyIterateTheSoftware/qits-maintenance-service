@@ -35,13 +35,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
  * pins that jar as a test dependency, and qits-maintenance bumps the pin when the consumer releases
  * a changed pact. {@link ClasspathPactLoader} finds them all.
  *
- * <p><b>Pinned today: qits-projects-service</b> ({@code
- * qits-projects-service-pacts-qits-maintenance-service}), <b>qits-artifacts-goservice</b> ({@code
+ * <p><b>Pinned today: qits-artifacts-goservice</b> ({@code
  * qits-artifacts-goservice-pacts-qits-maintenance-service}, the pins it reads),
  * <b>qits-orchestrator-service</b> ({@code qits-orchestrator-service-pacts-qits-maintenance-service},
  * the pins its GC schedule reads) <b>and the qits CLI</b> ({@code
  * qits-platform-access-monorepo-pacts-qits-maintenance-service}: bumps and release-request automations),
- * ticket qits-1149. {@link
+ * ticket qits-1149. The retired Java qits-projects-service's pact is no longer pinned (qits-3398).
+ * {@link
  * ClasspathPactLoader#REQUIRED} is true, so a classpath that lost its pinned pacts fails rather than
  * verifying nothing.
  *
@@ -78,42 +78,7 @@ class ConsumerPactVerificationTest {
     }
   }
 
-  /**
-   * Retired Java release-request automation interactions still carried by qits-projects-service's
-   * 2026.1201.221321 pact: qits-maintenance removed the automation engine in qits-3382, while the
-   * Java release code in qits-projects-service stays until epic qits-3369 retires it.
-   */
-  private static final String RETIRED_PROJECTS_REASON =
-      "Java release-request automations retired in qits-3382; qits-projects-service retires in"
-          + " epic qits-3369";
-
-  static final List<KnownWrong> KNOWN_WRONG =
-      List.of(
-          new KnownWrong(
-              "qits-projects-service",
-              "2026.1201.221321",
-              "AutomationRefresh.attempt (unattended): triggerReleaseRequestAutomations",
-              RETIRED_PROJECTS_REASON),
-          new KnownWrong(
-              "qits-projects-service",
-              "2026.1201.221321",
-              "AutomationRefresh.attempt: listReleaseRequestAutomations",
-              RETIRED_PROJECTS_REASON),
-          new KnownWrong(
-              "qits-projects-service",
-              "2026.1201.221321",
-              "AutomationRefresh.attempt: triggerReleaseRequestAutomations",
-              RETIRED_PROJECTS_REASON),
-          new KnownWrong(
-              "qits-projects-service",
-              "2026.1201.221321",
-              "approveReleaseRequest: listAutomationKinds",
-              RETIRED_PROJECTS_REASON),
-          new KnownWrong(
-              "qits-projects-service",
-              "2026.1201.221321",
-              "rerunReleaseRequestAutomation: runReleaseRequestAutomation",
-              RETIRED_PROJECTS_REASON));
+  static final List<KnownWrong> KNOWN_WRONG = List.of();
 
   @Inject ProviderStates states;
 

@@ -151,7 +151,7 @@
                  operation), read by testing/contracts/GoldenMasters for ProjectsConsumerPactTest.
                  Pinned in the root pom. -->
             <groupId>${project.groupId}</groupId>
-            <artifactId>qits-projects-golden-masters</artifactId>
+            <artifactId>qits-projects-goservice-golden-masters</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

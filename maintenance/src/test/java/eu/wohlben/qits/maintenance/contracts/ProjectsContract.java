@@ -21,7 +21,7 @@ import java.util.function.Supplier;
  * <b>What qits-maintenance asks qits-projects, and why</b> (epics qits-965, qits-546; tickets
  * qits-974, qits-1149) — the one table both {@code ProjectsConsumerPactTest} (each row against a
  * pact mock server) and {@code ProjectsPactFileTest} (the committed {@code
- * pacts/qits-maintenance-service_qits-projects-service.json}) are built from, so the file and the
+ * pacts/qits-maintenance-service_qits-projects-goservice.json}) are built from, so the file and the
  * verified behaviour cannot drift apart.
  *
  * <p><b>One row per (trigger, call).</b> The trigger names the scheduled method whose path makes

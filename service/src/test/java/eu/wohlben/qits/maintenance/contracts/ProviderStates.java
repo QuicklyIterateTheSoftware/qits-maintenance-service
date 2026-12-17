@@ -330,7 +330,7 @@ public class ProviderStates {
 
   /**
    * The project the dependencies states seed: the id the landing app's harness opens, from
-   * {@code @qits/projects-golden-masters}' "a project exists".
+   * {@code @qits/projects-goservice-golden-masters}' "a project exists".
    */
   static final String PROJECT_ID = "00000000-0000-4000-8000-000000000001";
 
