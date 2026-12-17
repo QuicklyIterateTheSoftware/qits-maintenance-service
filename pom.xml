@@ -62,13 +62,13 @@
              chase a release.
              First carries /work (qits-965/qits-974) at 2026.1007.25926; 2026.1007.35430 only adds
              getWork recordings. -->
-        <qits.projects-golden-masters.version>2026.1209.200940</qits.projects-golden-masters.version>
+        <qits.projects-golden-masters.version>2026.1216.140923</qits.projects-golden-masters.version>
         <!-- THE OTHER PROVIDERS' GOLDEN MASTERS (ticket qits-1149), test scope, read off the classpath
              by qits-pact-consumer for this repository's consumer pacts against each of them
              (maintenance/src/test/.../contracts/*Contract, PeerConsumerPactTest). Each moves like
              every internal pin: a qits-maintenance bump on its property, gated here. Do not
              hand-edit one to chase a release. -->
-        <qits.deployments-golden-masters.version>2026.1211.125436</qits.deployments-golden-masters.version>
+        <qits.deployments-golden-masters.version>2026.1216.174828</qits.deployments-golden-masters.version>
         <qits.artifacts-goservice-golden-masters.version>2026.1213.221827</qits.artifacts-goservice-golden-masters.version>
         <qits.githost-golden-masters.version>2026.1215.14125</qits.githost-golden-masters.version>
         <qits.idp-golden-masters.version>2026.1215.110042</qits.idp-golden-masters.version>
@@ -76,11 +76,11 @@
              handshake, so a new one needs no restart. -->
         <qits.certificates-client.version>2026.1216.112301</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1211.95247</qits.certificates-golden-masters.version>
-        <qits.mirror-golden-masters.version>2026.1209.211010</qits.mirror-golden-masters.version>
+        <qits.mirror-golden-masters.version>2026.1216.170055</qits.mirror-golden-masters.version>
         <qits.system-golden-masters.version>2026.1216.212008</qits.system-golden-masters.version>
         <!-- qits-release (qits-3841): every release-request call, since qits-projects stopped
              serving them (contracts/ReleaseContract). -->
-        <qits.release-golden-masters.version>2026.1215.223540</qits.release-golden-masters.version>
+        <qits.release-golden-masters.version>2026.1216.220349</qits.release-golden-masters.version>
         <!-- The shared JVM consumer helper (qits-integrations-quarkus-javalib): golden-master reader,
              row builder, pact-file compare. Test scope. -->
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
@@ -95,7 +95,7 @@
         <qits.toggles-service-pacts-qits-maintenance-service.version>2026.1126.203614</qits.toggles-service-pacts-qits-maintenance-service.version>
         <qits.artifacts-goservice-pacts-qits-maintenance-service.version>2026.1209.174224</qits.artifacts-goservice-pacts-qits-maintenance-service.version>
         <qits.artifacts-service-pacts-qits-maintenance-service.version>2026.1018.153037</qits.artifacts-service-pacts-qits-maintenance-service.version>
-        <qits.projects-service-pacts-qits-maintenance-service.version>2026.1201.221321</qits.projects-service-pacts-qits-maintenance-service.version>
+        <qits.projects-service-pacts-qits-maintenance-service.version>2026.1216.140923</qits.projects-service-pacts-qits-maintenance-service.version>
         <!-- THE PLATFORM'S OWN MAVEN REPOSITORY, and this repo's artifacts from it: qits-db-core
              (PatientPgDriver, which the datasource opens every connection through, and
              DbRetry.inNewTx, which every write path runs in), qits-auth-core (the forward-auth
@@ -106,7 +106,7 @@
              The url is a property so the image build can point it at the address the builder
              container can actually reach — see docker/Dockerfile and .qits-maven-settings.xml. -->
         <qits.db-core.version>2026.1107.191249</qits.db-core.version>
-        <qits.auth-core.version>2026.1214.5827</qits.auth-core.version>
+        <qits.auth-core.version>2026.1216.92249</qits.auth-core.version>
         <!-- The v7 id generator, qits-2910. -->
         <qits.id-core.version>2026.1130.221817</qits.id-core.version>
         <qits.arch-rules.version>2026.1130.202517</qits.arch-rules.version>
@@ -114,7 +114,7 @@
              java.net.http.HttpClient into one that opens a CLIENT span and sends traceparent plus
              X-Qits-Caller; the server filter (jandex-discovered off this jar alone) records an
              inbound caller on the server span. Not released yet (qits-1198). -->
-        <qits.http-core.version>2026.1214.5827</qits.http-core.version>
+        <qits.http-core.version>2026.1216.92249</qits.http-core.version>
         <!-- qits-telemetry-core (epic qits-428): the three OTLP/HTTP exporters as CDI beans whose
              header supplier carries the `qits` oidc client's current bearer, so spans, logs and
              metrics reach qits-observability at its edge host. Published by
@@ -155,7 +155,7 @@
              lineage and the durable-consumer tables — so joining it added
              `postgresql:eventstream:qits_platform_maintenance_eventstream` to
              .config/qits/deployments.yml. See service/pom.xml. -->
-        <qits.eventstream.version>2026.1214.142102</qits.eventstream.version>
+        <qits.eventstream.version>2026.1216.94118</qits.eventstream.version>
         <!-- The manifest parsers, the discovery over one repository's files and the project graph
              BumpOrder walks (qits-3), released out of components/qits-bootstrap/qits-bootstrap-javalib.
              Plain Java over jackson-databind and snakeyaml, both aligned by the same quarkus-bom. -->
@@ -211,7 +211,7 @@
         <!-- qits-ingress-core (qits-3260): TLS on 443 from the deployer's certificate, and the gate
              that takes over the private edge's credential checks. Off until the deployer hands
              over the certificate (tls: wildcard), decided at run time. -->
-        <qits.ingress-core.version>2026.1209.170101</qits.ingress-core.version>
+        <qits.ingress-core.version>2026.1216.92249</qits.ingress-core.version>
     </properties>
 
     <dependencyManagement>
