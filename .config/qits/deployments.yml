@@ -11,6 +11,10 @@
 # it manages, the extras family, the database — so letting it follow the repository would
 # decommission the running service and start a stranger beside it.
 application: qits-maintenance
+# Yield `maintenance` host to qits-maintenance-goservice during cutover (qits-4039).
+# Legacy Java stays reachable at http://dev-qits-maintenance:8080 for the toggle-gated proxy
+# (maintenance-go=false) and instant rollback until cutover is proven.
+host: maintenance-java
 
 # One route for the whole WIRE segment: the API at /maintenance/api and the document at
 # /maintenance/q, both on this service's own host. The client is not under it — it is served at the
